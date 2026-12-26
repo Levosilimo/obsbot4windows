@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! The queue's limits (spec 4.1 rule 9, 5.6, 10.3 B): the 15 s deadline, `busy` at 32,
 //! requests of a closed connection dropped, and the queue of a device that goes.

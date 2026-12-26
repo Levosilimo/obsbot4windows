@@ -5,4 +5,5 @@
 
 pub mod checked;
 pub mod replay;
+#[cfg(unix)]
 pub mod usb;

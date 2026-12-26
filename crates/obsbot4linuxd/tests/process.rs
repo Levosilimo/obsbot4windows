@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! The process (spec 5.9, 5.10, 11): the single-instance lock, socket activation through
 //! `LISTEN_FDS`, the exit codes of the binary and a clean stop.

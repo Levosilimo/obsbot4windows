@@ -7,6 +7,7 @@
 //! State, patches and action parameters are generic: leaf path → JSON value, checked at run
 //! time against the device description. There are no per-setting types or methods.
 
+#[cfg(unix)]
 pub mod client;
 pub mod description;
 pub mod ids;

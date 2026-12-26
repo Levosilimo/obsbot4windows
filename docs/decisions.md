@@ -29,3 +29,13 @@ Every measured decision and its evidence belongs here. Append; do not rewrite ol
 **Decision.** Forked `hellwand/obsbot4linux` default branch `main` at `119c23e` (v1.5.0 plus project page) to `Levosilimo/obsbot4windows`, public, issues enabled, upstream remote retained. Linux test baseline: workspace tests pass except `check_model` which requires `numpy` in the test Python environment; it ran 23 passed, 1 failed for that missing dependency before environment setup.
 
 **Evidence.** `gh repo fork hellwand/obsbot4linux --clone=false --fork-name obsbot4windows`; `gh repo view Levosilimo/obsbot4windows` shows `isFork: true`, parent `hellwand/obsbot4linux`.
+
+## 2026-12-26: Windows build baseline (#2)
+
+**Decision.** Windows builds compile the shared protocol, model, replay/fake and gate code; Linux-only subsystems (`nix`, V4L2 ioctls, sysfs, Unix sockets, signals, `/proc`) are behind `cfg(unix)`. Until issues #7 and #8 replace them, the Windows `obsbot4linuxd` and `obsbot4linux` binaries exit with an explicit not-implemented message, and Unix-only integration tests are `cfg(unix)`.
+
+**Why.** This gives a real Windows compile/test baseline and CI without pretending the Linux transport or IPC exists on Windows. The shared model, replay transport, protocol schema/transcripts/validator and doctrine gates run on Windows now; daemon/CLI porting remains issues #7-#9.
+
+**Evidence.** `cargo check --locked --target x86_64-pc-windows-msvc -p obsbot-device -p obsbot-proto -p obsbot4linux -p obsbot4linuxd --all-targets` finished successfully; Linux workspace tests pass after the cfg split. Windows CI job runs the same gates on `windows-latest`.
+
+**Hook optimization.** The workspace suite takes ~170 s on this tree because `check_model` alone takes ~108 s and the daemon/CLI suites add ~30 s. Pre-commit now runs only format, clippy, `obsbot-gates` (~0.1 s) and aislop; the full `cargo test --workspace --locked` moved to pre-push and CI. A commit now costs about 5 s instead of ~170 s; a push still pays the full suite once.

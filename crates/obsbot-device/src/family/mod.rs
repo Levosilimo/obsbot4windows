@@ -5,4 +5,5 @@
 
 pub mod frame;
 pub mod link;
+#[cfg(unix)]
 pub mod streaming;

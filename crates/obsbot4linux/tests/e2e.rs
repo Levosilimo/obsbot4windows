@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! End to end against an in-process `obsbot4linuxd --fake fake-a,fake-b,unknown` (design spec
 //! 10.3 track C, 11): the command line, the daemon of track B and the fakes of W0 together.

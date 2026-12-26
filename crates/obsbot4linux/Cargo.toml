@@ -18,9 +18,11 @@ path = "src/lib.rs"
 name = "obsbot4linux"
 path = "src/main.rs"
 
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["signal"] }
+
 [dependencies]
 clap.workspace = true
-nix = { workspace = true, features = ["signal"] }
 obsbot-proto.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! Issue #250: text from the daemon (names stored on the camera, device names, string
 //! values, error texts) reaches a terminal only through `escape`. Each test lets a scripted

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! The blocking client (spec 6.1) against a scripted daemon: the exact lines it sends, the
 //! replies it returns, and how it reports an older daemon, a protocol mismatch, a refusal,

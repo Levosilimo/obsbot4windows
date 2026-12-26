@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! `scripts/check-model.sh` (design spec 9.4) against `fake-a` and `fake-b` with
 //! `--assume-pass`, as stage W2's acceptance asks ("the check script passes against fake-a and

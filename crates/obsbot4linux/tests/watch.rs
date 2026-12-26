@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! `watch` against a scripted daemon (design spec 6.2): the hello reply as its first line,
 //! then every line as received; exit 4 when the connection ends; exit 0 on SIGINT and

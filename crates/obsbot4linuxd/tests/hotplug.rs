@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! Hotplug and identity (spec 4.1 Events, 5.3 to 5.5, 10.3 B): a device-number change as an
 //! unplug plus a plug, the `port:` → `sn:` hand-over with `replaced_by` and its rev, an

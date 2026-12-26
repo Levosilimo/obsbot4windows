@@ -381,10 +381,9 @@ impl Transport for Replay {
         self.here()?;
         let off = |auto: &u32| self.ctrls.get(auto) == Some(&0);
         if self.inactive.contains(&id) || self.gated.get(&id).is_some_and(|a| !off(a)) {
-            return Err(crate::transport::usb::ctrl_set_error(
-                id,
-                nix::errno::Errno::EACCES,
-            ));
+            return Err(CameraError::Rejected(format!(
+                "control {id:#010x}: the kernel takes no value for it while its automatic control is on"
+            )));
         }
         self.log.push(Sent::Ctrl { id, value });
         self.ctrls.insert(id, value);

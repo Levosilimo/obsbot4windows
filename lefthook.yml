@@ -20,8 +20,14 @@ pre-commit:
       fail_text: "fix clippy warnings; warnings are errors"
     gates:
       glob: "*.{rs,toml,md}"
-      run: cargo test --workspace --locked --quiet
-      fail_text: "workspace tests or doctrine gates failed"
+      run: cargo test --locked --quiet -p obsbot-gates
+      fail_text: "doctrine gates failed; run cargo test -p obsbot-gates"
     aislop:
       run: aislop ci --staged
       fail_text: "aislop checks failed on staged changes"
+
+pre-push:
+  commands:
+    tests:
+      run: cargo test --workspace --locked --quiet
+      fail_text: "workspace tests failed; run cargo test --workspace --locked and read the failing test"

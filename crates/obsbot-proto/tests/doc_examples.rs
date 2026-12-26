@@ -87,11 +87,26 @@ fn every_transcript_line_round_trips_and_events_come_before_their_replies() {
 fn the_client_example_is_the_one_the_build_compiles() {
     let text = doc();
     let rust = blocks(&text, "rust");
-    let example = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/watch.rs");
+    let wrapper = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/watch.rs");
+    let wrapper = std::fs::read_to_string(wrapper).unwrap();
+    let example = if wrapper.contains("watch_impl.rs.inc") {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/watch_impl.rs.inc")
+    } else {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/watch.rs")
+    };
     let example = std::fs::read_to_string(example).unwrap();
+    let normalise = |text: &str| {
+        text.lines()
+            .map(|line| match line.strip_prefix("//!") {
+                Some(rest) => format!("//{rest}"),
+                None => line.to_string(),
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
     assert_eq!(
-        rust,
-        [example],
+        rust.iter().map(|text| normalise(text)).collect::<Vec<_>>(),
+        [normalise(&example)],
         "section 12 shows examples/watch.rs as it is"
     );
 }

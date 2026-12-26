@@ -10,8 +10,10 @@ repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
 
-[dependencies]
+[target.'cfg(unix)'.dependencies]
 nix.workspace = true
+
+[dependencies]
 obsbot-proto.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

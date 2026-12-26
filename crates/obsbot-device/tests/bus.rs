@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! The registry (design spec 8.1) and the real bus on a sysfs tree written by the test
 //! (5.3, 5.4, 8.4): a registered device is supported, a known vendor with an unknown product is

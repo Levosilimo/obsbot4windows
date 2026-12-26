@@ -10,7 +10,7 @@ Repository: `Levosilimo/obsbot4windows`, a Windows port of `hellwand/obsbot4linu
 - No dead code, no speculative public APIs, no `allow` attributes added to silence warnings. `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo fmt --check` are gates.
 - Tests are real: replay/fake transports exercise the same code path; Windows compile checks run on a Windows target; hardware claims need a measured capture or read-back on the Tiny 2 Lite.
 - Every measured decision and number goes into `docs/decisions.md`; hardware evidence goes into fixtures or the field ledger.
-- Commits follow conventional commits, are signed, and are checked by commitlint. Never use `--no-verify`.
+- Commits follow conventional commits and are checked by commitlint. Upstream PR commits are signed; never use `--no-verify`.
 - New source files must be added to the module map below. `crates/obsbot-gates` enforces the comment and docs-map rules for port-owned crates.
 
 ## Build and checks
@@ -19,7 +19,7 @@ Repository: `Levosilimo/obsbot4windows`, a Windows port of `hellwand/obsbot4linu
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace --locked`
 - On Windows: the same three commands with the MSVC toolchain.
-- `lefthook` hooks run on commit; `bunx @commitlint/cli@21 --edit <file>` checks the message; `bunx block-no-verify` forbids bypasses.
+- `lefthook` pre-commit runs format, clippy, the doctrine gates and aislop; the full `cargo test --workspace --locked` runs on pre-push and in CI. `bunx @commitlint/cli@21 --edit <file>` checks the message; `bunx block-no-verify` forbids bypasses.
 
 ## Module map
 

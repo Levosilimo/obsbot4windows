@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! Stage W2 hook-up (design spec 10.3 W2): the command line, the daemon and the Tiny 2 Lite
 //! model end to end, on a camera recorded on the owner's device. The model runs on the replay

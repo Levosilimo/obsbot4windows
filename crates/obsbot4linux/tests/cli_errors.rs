@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! Usage errors, help and version (design spec 6.2, "Errors"): nothing here needs a daemon.
 

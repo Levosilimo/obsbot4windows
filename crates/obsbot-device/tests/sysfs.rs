@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! The sysfs scan (design spec 5.3) on a sysfs tree written by the test, laid out as the kernel
 //! lays it out: `class/video4linux/videoN` with `index` and a `device` link to the USB

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! A device another program has leased (M5 design spec, section 6), against a scripted daemon:
 //! human output names the holder in place of `unavailable`, `--json` prints the protocol

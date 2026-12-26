@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! The test harness compiles from the skeleton on, and its timing keeps the spec's request
 //! deadline: only tier periods and scans are shortened for tests (spec 11).

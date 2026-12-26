@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! B-1: the smallest daemon tracks C and D run their live tests against (spec 10.3): the
 //! fake devices over the socket, the five verbs, the validator's errors, the write path with

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! The subscribed client (spec 6.1) replays the golden session transcript of W0 and reports
 //! a lost connection and an overdue reply (5.8).

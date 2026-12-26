@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#![cfg(unix)]
 
 //! `status`, `get`, `describe` and `devices` against a scripted daemon (design spec 6.2):
 //! the one request each sends (the script fails on any further line), device selection,
