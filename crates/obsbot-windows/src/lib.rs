@@ -1,3 +1,4 @@
+pub mod controls;
 pub mod device_path;
 pub mod error;
 pub mod guid;

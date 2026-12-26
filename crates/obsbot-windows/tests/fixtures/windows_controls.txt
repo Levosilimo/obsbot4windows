@@ -1,0 +1,79 @@
+asleep_before=true
+asleep_after_wake=false
+range image.brightness Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 50 }))
+initial image.brightness Ok(50)
+range image.contrast Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 50 }))
+initial image.contrast Ok(0)
+range image.saturation Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 50 }))
+initial image.saturation Ok(50)
+range image.hue Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 50 }))
+initial image.hue Ok(50)
+range image.sharpness Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 50 }))
+initial image.sharpness Ok(50)
+range exposure.compensation Ok(Some(ControlRange { min: 0, max: 18, step: 1, default: 9 }))
+initial exposure.compensation Ok(9)
+range exposure.gain Ok(Some(ControlRange { min: 1, max: 64, step: 1, default: 1 }))
+initial exposure.gain Ok(64)
+range image.white_balance.auto Ok(Some(ControlRange { min: 0, max: 1, step: 1, default: 1 }))
+initial image.white_balance.auto Ok(1)
+range image.white_balance.temperature Ok(Some(ControlRange { min: 2000, max: 10000, step: 100, default: 5000 }))
+initial image.white_balance.temperature Ok(4100)
+range exposure.mode Ok(Some(ControlRange { min: 0, max: 1, step: 1, default: 0 }))
+initial exposure.mode Ok(0)
+range exposure.time Ok(Some(ControlRange { min: 1, max: 2500, step: 1, default: 313 }))
+initial exposure.time Ok(2500)
+range focus.mode Ok(Some(ControlRange { min: 0, max: 1, step: 1, default: 1 }))
+initial focus.mode Ok(1)
+range focus.position Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 0 }))
+initial focus.position Ok(7)
+range exposure.anti_flicker Ok(Some(ControlRange { min: 0, max: 3, step: 1, default: 3 }))
+initial exposure.anti_flicker Ok(2)
+range zoom.factor Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 0 }))
+initial zoom.factor Ok(0)
+roundtrip image.brightness initial=50 set(75)=Ok(()) read=Ok(75) restore=Ok(()) final=Ok(50)
+roundtrip image.contrast initial=0 set(40)=Ok(()) read=Ok(40) restore=Ok(()) final=Ok(0)
+roundtrip image.saturation initial=50 set(40)=Ok(()) read=Ok(40) restore=Ok(()) final=Ok(50)
+roundtrip image.hue initial=50 set(40)=Ok(()) read=Ok(40) restore=Ok(()) final=Ok(50)
+roundtrip image.sharpness initial=50 set(40)=Ok(()) read=Ok(40) restore=Ok(()) final=Ok(50)
+roundtrip exposure.compensation initial=9 set(5)=Ok(()) read=Ok(5) restore=Ok(()) final=Ok(9)
+roundtrip exposure.anti_flicker set(0)=Ok(()) read=Ok(0)
+roundtrip exposure.anti_flicker set(1)=Ok(()) read=Ok(1)
+roundtrip exposure.anti_flicker set(2)=Ok(()) read=Ok(2)
+roundtrip exposure.anti_flicker set(3)=Ok(()) read=Ok(3)
+roundtrip exposure.anti_flicker restore(2)=Ok(()) final=Ok(2)
+rejected image.brightness 101 expected_rejected=true
+after_rejected image.brightness=Ok(50)
+rejected exposure.time auto expected_rejected=true
+rejected exposure.gain auto expected_rejected=true
+exposure.mode manual set=Ok(()) read=Ok(1)
+roundtrip exposure.time set(1250)=Ok(()) read=Ok(1250)
+roundtrip exposure.time set(625)=Ok(()) read=Ok(625)
+roundtrip exposure.time set(2500)=Ok(()) read=Ok(2500)
+roundtrip exposure.time set(1)=Ok(()) read=Ok(1)
+clamp exposure.time set(3000)=Ok(()) read=Ok(2500)
+rejected exposure.time 0 expected_rejected=true
+roundtrip exposure.time restore(2500)=Ok(()) final=Ok(2500)
+roundtrip exposure.gain initial=64 set(10)=Ok(()) read=Ok(10) restore=Ok(()) final=Ok(64)
+rejected exposure.mode 2 expected_rejected=true
+roundtrip exposure.mode restore(0)=Ok(()) final=Ok(0)
+rejected image.white_balance.temperature auto expected_rejected=true
+white_balance.auto manual set=Ok(()) read=Ok(0)
+roundtrip image.white_balance.temperature initial=4100 set(3800)=Ok(()) read=Ok(3800) restore=Ok(()) final=Ok(4100)
+rejected white_balance.auto 2 expected_rejected=true
+white_balance.auto auto set=Ok(()) read=Ok(1) temp=Ok(4100)
+rejected image.white_balance.temperature auto after manual expected_rejected=true
+white_balance.auto final=Ok(1) temp=Ok(4100)
+rejected focus.position auto expected_rejected=true
+focus.mode manual set=Ok(()) read=Ok(0)
+roundtrip focus.position initial=7 set(20)=Ok(()) read=Ok(20) restore=Ok(()) final=Ok(7)
+rejected focus.position 101 expected_rejected=true
+rejected focus.mode 2 expected_rejected=true
+focus.mode auto set=Ok(()) read=Ok(1) pos=Ok(7)
+rejected focus.position auto after manual expected_rejected=true
+focus.mode final=Ok(1) pos=Ok(7)
+roundtrip zoom.factor initial=0 set(50)=Ok(()) read=50 settled_ms=Some(1658) query=Some({"zoom.factor": Number(2.51)})
+roundtrip zoom.factor restore(0)=Ok(()) read=0 settled_ms=Some(1654)
+unknown_range=Ok(None)
+sleep sent=Ok(())
+asleep_after_restore=true
+failures=[]

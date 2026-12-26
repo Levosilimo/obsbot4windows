@@ -1,3 +1,4 @@
+use crate::controls::StandardControls;
 use crate::error::KsError;
 use crate::guid::XuGuid;
 use obsbot_device::contract::camera::Result;
@@ -30,6 +31,7 @@ pub struct Xu<C> {
     channel: C,
     property_set: XuGuid,
     node_id: u32,
+    controls: Option<Box<dyn StandardControls + Send>>,
 }
 
 impl<C> Xu<C> {
@@ -38,6 +40,21 @@ impl<C> Xu<C> {
             channel,
             property_set,
             node_id,
+            controls: None,
+        }
+    }
+
+    pub fn with_controls(mut self, controls: Box<dyn StandardControls + Send>) -> Self {
+        self.controls = Some(controls);
+        self
+    }
+
+    pub fn standard_controls_mut(
+        &mut self,
+    ) -> Option<&mut (dyn StandardControls + Send + 'static)> {
+        match self.controls.as_mut() {
+            Some(controls) => Some(&mut **controls),
+            None => None,
         }
     }
 
@@ -148,21 +165,15 @@ impl<C: KsChannel + Send> Transport for Xu<C> {
     }
 
     fn ctrl_get(&mut self, id: u32) -> Result<i32> {
-        Err(CameraError::Io(format!(
-            "standard UVC control {id:#010x} is not mapped on Windows yet"
-        )))
+        self.ctrl_get_mapped(id)
     }
 
-    fn ctrl_set(&mut self, id: u32, _value: i32) -> Result<()> {
-        Err(CameraError::Io(format!(
-            "standard UVC control {id:#010x} is not mapped on Windows yet"
-        )))
+    fn ctrl_set(&mut self, id: u32, value: i32) -> Result<()> {
+        self.ctrl_set_mapped(id, value)
     }
 
     fn ctrl_range(&mut self, id: u32) -> Result<Option<ControlRange>> {
-        Err(CameraError::Io(format!(
-            "standard UVC control {id:#010x} is not mapped on Windows yet"
-        )))
+        self.ctrl_range_mapped(id)
     }
 
     fn usb(&mut self) -> Result<Usb> {

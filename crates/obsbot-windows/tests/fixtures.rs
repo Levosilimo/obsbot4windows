@@ -61,3 +61,58 @@ fn the_windows_probe_metadata_names_the_captured_unit_and_lengths() {
         "9a1e7291-6843-4683-6d92-39bc7906ee49"
     );
 }
+
+const WINDOWS_CONTROLS: &str = include_str!("fixtures/windows_controls.txt");
+
+#[test]
+fn the_windows_controls_probe_records_ranges_roundtrips_refusals_and_restore() {
+    for expected in [
+        "asleep_before=true",
+        "asleep_after_wake=false",
+        "asleep_after_restore=true",
+        "failures=[]",
+        "range image.brightness Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 50 }))",
+        "range exposure.compensation Ok(Some(ControlRange { min: 0, max: 18, step: 1, default: 9 }))",
+        "range exposure.gain Ok(Some(ControlRange { min: 1, max: 64, step: 1, default: 1 }))",
+        "range image.white_balance.auto Ok(Some(ControlRange { min: 0, max: 1, step: 1, default: 1 }))",
+        "range image.white_balance.temperature Ok(Some(ControlRange { min: 2000, max: 10000, step: 100, default: 5000 }))",
+        "range exposure.mode Ok(Some(ControlRange { min: 0, max: 1, step: 1, default: 0 }))",
+        "range exposure.time Ok(Some(ControlRange { min: 1, max: 2500, step: 1, default: 313 }))",
+        "range focus.mode Ok(Some(ControlRange { min: 0, max: 1, step: 1, default: 1 }))",
+        "range focus.position Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 0 }))",
+        "range exposure.anti_flicker Ok(Some(ControlRange { min: 0, max: 3, step: 1, default: 3 }))",
+        "range zoom.factor Ok(Some(ControlRange { min: 0, max: 100, step: 1, default: 0 }))",
+        "roundtrip image.brightness initial=50 set(75)=Ok(()) read=Ok(75) restore=Ok(()) final=Ok(50)",
+        "roundtrip exposure.anti_flicker set(3)=Ok(()) read=Ok(3)",
+        "rejected image.brightness 101 expected_rejected=true",
+        "after_rejected image.brightness=Ok(50)",
+        "rejected exposure.time auto expected_rejected=true",
+        "rejected exposure.gain auto expected_rejected=true",
+        "roundtrip exposure.time set(1250)=Ok(()) read=Ok(1250)",
+        "roundtrip exposure.time set(625)=Ok(()) read=Ok(625)",
+        "roundtrip exposure.time set(2500)=Ok(()) read=Ok(2500)",
+        "roundtrip exposure.time set(1)=Ok(()) read=Ok(1)",
+        "clamp exposure.time set(3000)=Ok(()) read=Ok(2500)",
+        "rejected exposure.time 0 expected_rejected=true",
+        "roundtrip exposure.gain initial=64 set(10)=Ok(()) read=Ok(10) restore=Ok(()) final=Ok(64)",
+        "rejected exposure.mode 2 expected_rejected=true",
+        "rejected image.white_balance.temperature auto expected_rejected=true",
+        "white_balance.auto manual set=Ok(()) read=Ok(0)",
+        "roundtrip image.white_balance.temperature initial=4100 set(3800)=Ok(()) read=Ok(3800) restore=Ok(()) final=Ok(4100)",
+        "rejected white_balance.auto 2 expected_rejected=true",
+        "white_balance.auto auto set=Ok(()) read=Ok(1) temp=Ok(4100)",
+        "rejected focus.position auto expected_rejected=true",
+        "focus.mode manual set=Ok(()) read=Ok(0)",
+        "roundtrip focus.position initial=7 set(20)=Ok(()) read=Ok(20) restore=Ok(()) final=Ok(7)",
+        "rejected focus.position 101 expected_rejected=true",
+        "rejected focus.mode 2 expected_rejected=true",
+        "focus.mode auto set=Ok(()) read=Ok(1) pos=Ok(7)",
+        "roundtrip zoom.factor initial=0 set(50)=Ok(()) read=50 settled_ms=Some(",
+        "query=Some({\"zoom.factor\": Number(2.51)})",
+        "roundtrip zoom.factor restore(0)=Ok(()) read=0 settled_ms=Some(",
+        "unknown_range=Ok(None)",
+        "sleep sent=Ok(())",
+    ] {
+        assert!(WINDOWS_CONTROLS.contains(expected), "missing {expected:?}");
+    }
+}

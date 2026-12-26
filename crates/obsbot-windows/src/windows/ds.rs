@@ -3,6 +3,7 @@ use crate::guid::XuGuid;
 use crate::hresult::{classify_hresult, open_error};
 use crate::topology::{TopologyNode, XuSource, open_xu};
 use crate::windows::com::ComSession;
+use crate::windows::controls::WindowsControls;
 use crate::windows::ks::{KeepAlive, KsControl, from_guid};
 use crate::xu::Xu;
 use obsbot_device::contract::CameraError;
@@ -74,11 +75,13 @@ pub fn open(symbolic_link: &str, xu_guid: XuGuid) -> Result<Xu<KsControl>> {
             _filter: filter.clone(),
             _topology: topology.clone(),
         });
+        let controls = WindowsControls::from_topology(&topology, Rc::clone(&keep));
         let mut adapter = DsTopology {
             topology,
             keep: Rc::clone(&keep),
         };
-        return open_xu(&mut adapter, xu_guid);
+        let xu = open_xu(&mut adapter, xu_guid)?;
+        return Ok(xu.with_controls(Box::new(controls)));
     }
     Err(CameraError::Io(format!(
         "no DirectShow video input matches {symbolic_link}"

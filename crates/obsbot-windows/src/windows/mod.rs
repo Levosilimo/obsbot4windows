@@ -1,4 +1,5 @@
 mod com;
+mod controls;
 mod ds;
 mod ks;
 mod mf;

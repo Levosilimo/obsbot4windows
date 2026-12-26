@@ -42,17 +42,21 @@ Port-owned crates:
 - `crates/obsbot-windows/src/guid.rs` - extension-unit GUID type, parser and display.
 - `crates/obsbot-windows/src/error.rs` - Kernel Streaming error categories and mapping to `CameraError`.
 - `crates/obsbot-windows/src/hresult.rs` - HRESULT classification for gone, refused, timeout, more-data and open errors.
-- `crates/obsbot-windows/src/xu.rs` - extension-unit transport over a mockable KS channel, selector length/get/set and `Transport` delegation.
+- `crates/obsbot-windows/src/xu.rs` - extension-unit transport over a mockable KS channel, selector length/get/set, standard-control delegation and `Transport` implementation.
+- `crates/obsbot-windows/src/controls.rs` - V4L2-to-IAM control mapping, exposure conversion, ranges, automatic-mode gating and the mockable `StandardControls` backend trait.
 - `crates/obsbot-windows/src/topology.rs` - KS topology node selection and extension-unit open flow.
 - `crates/obsbot-windows/src/device_path.rs` - Media Foundation and DirectShow device-path normalisation and matching.
 - `crates/obsbot-windows/src/windows/mod.rs` - Windows `open`: Media Foundation first, DirectShow fallback.
 - `crates/obsbot-windows/src/windows/com.rs` - COM apartment session guard.
 - `crates/obsbot-windows/src/windows/ks.rs` - `IKsControl::KsProperty` channel and COM keep-alive.
+- `crates/obsbot-windows/src/windows/controls.rs` - `IAMVideoProcAmp`/`IAMCameraControl` backend opened on topology nodes and COM error classification.
 - `crates/obsbot-windows/src/windows/mf.rs` - Media Foundation device activation, topology adapter and MF session.
 - `crates/obsbot-windows/src/windows/ds.rs` - DirectShow fallback enumeration, filter binding and topology adapter.
 - `crates/obsbot-windows/tests/xu.rs` - mock KS channel/topology, selector frame, 60-byte, error, stale-answer and path tests.
+- `crates/obsbot-windows/tests/controls.rs` - mock standard-control backend tests for ranges, every V4L2 mapping, flag preservation, automatic-mode refusals, exposure conversion and error classification.
 - `crates/obsbot-windows/examples/probe.rs` - read-only Windows hardware probe for MF/DirectShow device enumeration and selector `0x06`/`0x02` reads.
-- `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block and firmware reply.
+- `crates/obsbot-windows/examples/controls_probe.rs` - Windows hardware probe for standard-control ranges, write/read round-trips, automatic-mode refusals, exposure clamps, zoom settling and state restore.
+- `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block, firmware reply and controls probe output.
 
 ## Hardware
 
