@@ -51,6 +51,8 @@ Port-owned crates:
 - `crates/obsbot-windows/src/windows/mf.rs` - Media Foundation device activation, topology adapter and MF session.
 - `crates/obsbot-windows/src/windows/ds.rs` - DirectShow fallback enumeration, filter binding and topology adapter.
 - `crates/obsbot-windows/tests/xu.rs` - mock KS channel/topology, selector frame, 60-byte, error, stale-answer and path tests.
+- `crates/obsbot-windows/examples/probe.rs` - read-only Windows hardware probe for MF/DirectShow device enumeration and selector `0x06`/`0x02` reads.
+- `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block and firmware reply.
 
 ## Hardware
 

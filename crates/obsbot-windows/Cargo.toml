@@ -22,3 +22,7 @@ windows = { version = "0.62", features = [
     "Win32_Media_DirectShow",
     "Win32_System_Com",
 ] }
+
+[dev-dependencies]
+hex.workspace = true
+serde_json.workspace = true

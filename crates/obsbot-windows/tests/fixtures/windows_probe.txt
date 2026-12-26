@@ -1,0 +1,14 @@
+Windows version: Microsoft Windows NT 10.0.22621.0 (build 22621)
+Probe: cargo run --example probe -p obsbot-windows (Windows 10.0.22621, Rust 1.92.0)
+Device name: USB Video Device
+Symbolic link: \\?\usb#vid_3564&pid_fef9&mi_00#8&34a56107&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global
+Source: media_foundation
+Node id: 2
+Extension unit GUID: 9a1e7291-6843-4683-6d92-39bc7906ee49
+Selector lengths: 0x06=60, 0x02=60, 0x0c=60, 0x0d=60
+Selector 0x06 status: 270101020000000100037800000001070100000001002100000103000000553c00011200020000000000000000000000000000000000000000000000
+Selector 0x06 decoded: asleep=true, exposure.anti_flicker=60hz, exposure.hdr=false, exposure.region=face, audio.noise_reduction=off, audio.in_sleep=true, sleep.auto.enabled=true, sleep.auto.seconds=120, focus.region=global, zoom.field_of_view=wide, image.mirror=false, sleep.wake_zoom=1.99, tracking.mode=static, audio.auto_gain=true, sleep.background=black, sleep.background_mirror=false, image.frame_rate=60, power_on.mode=static, led.brightness=1, tracking.profile=sport
+Firmware query 0x0408 rcv 0x0d sequence 0x97f8 reply: aa29f8970c00af9f0d0a08040800e6d50305020600000000000000000000000000000000000000000000000000000000000000000000000000000000
+Firmware value: 0305020600000000
+Firmware decoded: 6.2.5.3
+Notes: Media Foundation activation and topology succeeded; DirectShow fallback was not needed. No vendor state was written; the only write was the standard identity query 0x0408 on selector 0x02 (in the model send table). Camera settings were left as found.

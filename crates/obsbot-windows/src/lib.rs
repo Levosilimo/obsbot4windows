@@ -9,4 +9,4 @@ pub mod xu;
 pub mod windows;
 
 #[cfg(windows)]
-pub use windows::{WindowsXu, open};
+pub use windows::{WindowsXu, open, open_directshow, open_media_foundation};

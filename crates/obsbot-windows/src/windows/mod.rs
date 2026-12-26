@@ -11,10 +11,18 @@ use obsbot_device::contract::camera::Result;
 pub type WindowsXu = Xu<ks::KsControl>;
 pub use ks::KsControl;
 
+pub fn open_media_foundation(symbolic_link: &str, xu_guid: XuGuid) -> Result<WindowsXu> {
+    mf::open(symbolic_link, xu_guid)
+}
+
+pub fn open_directshow(symbolic_link: &str, xu_guid: XuGuid) -> Result<WindowsXu> {
+    ds::open(symbolic_link, xu_guid)
+}
+
 pub fn open(symbolic_link: &str, xu_guid: XuGuid) -> Result<WindowsXu> {
-    match mf::open(symbolic_link, xu_guid) {
+    match open_media_foundation(symbolic_link, xu_guid) {
         Ok(transport) => Ok(transport),
-        Err(media_foundation) => match ds::open(symbolic_link, xu_guid) {
+        Err(media_foundation) => match open_directshow(symbolic_link, xu_guid) {
             Ok(transport) => Ok(transport),
             Err(directshow) => match media_foundation {
                 CameraError::Gone => Err(CameraError::Gone),

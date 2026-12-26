@@ -51,3 +51,22 @@ Every measured decision and its evidence belongs here. Append; do not rewrite ol
 **Scope boundary.** `Xu<C>` implements the existing `Transport` extension-unit methods now; standard UVC controls, USB facts, video name and on-air still return an explicit `Io` error until issues #5 and #6 fill them. `KsControl` is `unsafe impl Send` because the windows-rs COM interface is not `Send`; the transport is moved to one worker thread at a time under MTA COM initialization, and the daemon must call COM initialization on the worker in #7. The keep-alive handle is `Rc`, not shared; moving the transport moves the only handle. This is recorded so the port does not treat the interface as shareable.
 
 **Evidence.** Linux `cargo test -p obsbot-windows`: 17 tests passed (selector GUID/node/flags, 60-byte GET/SET, GET_LEN MoreData and invalid lengths, zero padding, absent unit with GUID in error, disconnected device, refusal without retry, timeout to NoAnswer, stale answer overwritten, HRESULT classification, DirectShow path matching). Windows target `cargo check --all-targets` compiles the MF and DirectShow modules; hardware probing of the Tiny 2 Lite remains issue #4, so no real-device claim is made here.
+
+## 2026-12-26: Tiny 2 Lite hardware probe and Windows fixtures (#4)
+
+**Probe.** On the owned camera (`3564:fef9`, USB instance `USB\VID_3564&PID_FEF9&MI_00\8&34A56107&0&0000`, attached to Windows, not usbipd) on Windows 10.0.22621.0 (build 22621), Rust 1.92.0, `cargo run --example probe -p obsbot-windows` enumerated MF video inputs:
+`USB Video Device`, link `\\?\usb#vid_3564&pid_fef9&mi_00#8&34a56107&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\global`. Media Foundation activation and topology succeeded (`source=media_foundation`, `node_id=2`, XU GUID `9a1e7291-6843-4683-6d92-39bc7906ee49`); DirectShow fallback was not needed.
+
+**Selectors.** `GET_LEN` returned 60 bytes for `0x06`, `0x02`, `0x0c`, and `0x0d`.
+
+**Status block (selector `0x06`, 60 bytes).**
+`270101020000000100037800000001070100000001002100000103000000553c00011200020000000000000000000000000000000000000000000000`
+Decodes through `tiny2lite::decode::status` to asleep=true, anti_flicker=60hz, HDR=false, region=face, noise_reduction=off, auto sleep enabled 120 s, focus.region=global, field_of_view=wide, mirror=false, wake_zoom=1.99, tracking.mode=static, auto_gain=true, sleep.background=black, frame_rate=60, power_on.mode=static, led.brightness=1, tracking.profile=sport. These are the camera's current user settings, not the upstream capture 01 values; the values differ accordingly.
+
+**Firmware reply (query `0x0408` rcv `0x0d`, sequence `0x97f8`, selector `0x02`, 60 bytes).**
+`aa29f8970c00af9f0d0a08040800e6d50305020600000000000000000000000000000000000000000000000000000000000000000000000000000000`
+`parse_answer` accepts it as `Answer::Value([03 05 02 06 00 00 00 00])`; `decode::firmware` gives **6.2.5.3**. The raw selector reply header has byte 8 = `0x0d` and byte 9 = `0x0a`; the parser checks the header/data CRCs and command word, so the fixture assertion does not assume a fixed reply header order beyond the codec.
+
+**Writes.** No vendor state was written. The only outgoing frame was the standard identity query `0x0408` on selector `0x02` (in the Tiny 2 Lite send table); the camera settings were left as found.
+
+**Fixtures.** `crates/obsbot-windows/tests/fixtures/windows_status.hex`, `windows_firmware_reply.hex`, and the probe output `windows_probe.txt` are asserted in `tests/fixtures.rs` (3 tests: status decode, query codec plus firmware decode, metadata/guid/lengths). The probe is `crates/obsbot-windows/examples/probe.rs`; `open_media_foundation`/`open_directshow` are separate functions so a probe can record which path worked. Linux workspace tests plus Windows target clippy/check are rerun before commit.

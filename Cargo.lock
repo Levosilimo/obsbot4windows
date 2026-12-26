@@ -227,8 +227,10 @@ dependencies = [
 name = "obsbot-windows"
 version = "1.5.0"
 dependencies = [
+ "hex",
  "obsbot-device",
  "obsbot-proto",
+ "serde_json",
  "windows",
 ]
 
