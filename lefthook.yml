@@ -1,0 +1,27 @@
+commit-msg:
+  commands:
+    message:
+      run: bunx @commitlint/cli@21 --edit {1}
+      fail_text: "commit message failed commitlint; use conventional commits (for example docs: add windows port plan)"
+    no-verify:
+      run: bunx block-no-verify "$1"
+      fail_text: "bypassing hooks with --no-verify is forbidden"
+
+pre-commit:
+  parallel: true
+  commands:
+    format:
+      glob: "*.rs"
+      run: cargo fmt --check
+      fail_text: "run cargo fmt and restage the files"
+    lint:
+      glob: "*.{rs,toml}"
+      run: cargo clippy --workspace --all-targets --locked --quiet -- -D warnings
+      fail_text: "fix clippy warnings; warnings are errors"
+    gates:
+      glob: "*.{rs,toml,md}"
+      run: cargo test --workspace --locked --quiet
+      fail_text: "workspace tests or doctrine gates failed"
+    aislop:
+      run: aislop ci --staged
+      fail_text: "aislop checks failed on staged changes"

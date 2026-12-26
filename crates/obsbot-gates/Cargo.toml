@@ -1,0 +1,15 @@
+[package]
+name = "obsbot-gates"
+description = "Doctrine gates for the obsbot4windows port-owned crates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dev-dependencies]
+tree-sitter.workspace = true
+tree-sitter-rust.workspace = true

@@ -1,0 +1,49 @@
+# AGENTS.md
+
+Repository: `Levosilimo/obsbot4windows`, a Windows port of `hellwand/obsbot4linux`. Read `PLAN.md` before starting. Work is driven by GitHub issues in this repo; issue bodies carry `Done when:` and `blocked-by:` lines that `project-state` derives the next task from.
+
+## Port doctrine
+
+- One issue in progress at a time. `state`/project-state shows the next ready issue; do not start another before the current one is closed.
+- Every change belongs to an issue and a pull request is optional (docs-only changes can commit directly when justified); reference the issue in the commit body with `Fixes #N`.
+- Rust source owned by the port has no comments. Upstream `obsbot-device`, `obsbot-proto`, `obsbot4linux` and `obsbot4linuxd` files keep upstream comments until rewritten; that exception is recorded in `docs/decisions.md`.
+- No dead code, no speculative public APIs, no `allow` attributes added to silence warnings. `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo fmt --check` are gates.
+- Tests are real: replay/fake transports exercise the same code path; Windows compile checks run on a Windows target; hardware claims need a measured capture or read-back on the Tiny 2 Lite.
+- Every measured decision and number goes into `docs/decisions.md`; hardware evidence goes into fixtures or the field ledger.
+- Commits follow conventional commits, are signed, and are checked by commitlint. Never use `--no-verify`.
+- New source files must be added to the module map below. `crates/obsbot-gates` enforces the comment and docs-map rules for port-owned crates.
+
+## Build and checks
+
+- `cargo fmt --check`
+- `cargo clippy --workspace --all-targets --locked -- -D warnings`
+- `cargo test --workspace --locked`
+- On Windows: the same three commands with the MSVC toolchain.
+- `lefthook` hooks run on commit; `bunx @commitlint/cli@21 --edit <file>` checks the message; `bunx block-no-verify` forbids bypasses.
+
+## Module map
+
+Upstream crates (kept, comments retained per decision):
+
+- `crates/obsbot-proto/src/**` - protocol 2 types, schemas, client, socket path.
+- `crates/obsbot-device/src/**` - transport contract, UVC frame/link, Tiny 2 Lite model, replay/fake transports, sysfs enumeration on Linux.
+- `crates/obsbot4linuxd/src/**` - Linux daemon: acceptor, registry, workers, queue, table, hotplug, fake control socket.
+- `crates/obsbot4linux/src/**` - Linux CLI: args, read/write/describe/select/render/session/watch.
+
+Port-owned crates:
+
+- `crates/obsbot-gates/Cargo.toml` - doctrine gate package.
+- `crates/obsbot-gates/src/lib.rs` - owned-crate discovery and Rust source listing used by gate tests.
+- `crates/obsbot-gates/tests/no_comments.rs` - comment-free check for port-owned crates.
+- `crates/obsbot-gates/tests/no_duplicates.rs` - duplicate production item check for port-owned crates.
+- `crates/obsbot-gates/tests/docs.rs` - module-map and documentation presence check.
+
+## Hardware
+
+Owned camera: OBSBOT Tiny 2 Lite, USB `3564:fef9` (Remo Tech), `bcdDevice` 5.10, composite UVC `MI_00` + UAC `MI_02`, no HID. Vendor control is UVC XU unit 2 GUID `9a1e7291-6843-4683-6d92-39bc7906ee49`; selector `6` = status/short settings, selector `2` = framed `AA` V3-16 messages with CRC-16/USB; modules `0x02` camera, `0x03` gimbal, `0x04` AI, `0x0d` upgrade. Read-only probes first; preserve factory state and restore before detaching; malformed vendor writes can drop the camera off USB. The camera may be attached to Windows; write that fact and firmware in `docs/decisions.md` after probing.
+
+## Rules for issues
+
+- Create task issues from `.github/ISSUE_TEMPLATE/port-task.md`.
+- `Done when:` is one measurable line. `blocked-by: #N` lists hard dependencies; the next ready issue is the lowest-numbered unblocked issue.
+- Close an issue only after the command evidence in its Done-when line is recorded in the issue/commit and gates pass.
