@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/obsbot-device", "crates/obsbot-gates", "crates/obsbot4linux", "crates/obsbot-proto", "crates/obsbot4linuxd"]
+members = ["crates/obsbot-device", "crates/obsbot-gates", "crates/obsbot-windows", "crates/obsbot4linux", "crates/obsbot-proto", "crates/obsbot4linuxd"]
 
 [workspace.package]
 version = "1.5.0"
@@ -16,6 +16,7 @@ publish = false
 obsbot-device = { path = "crates/obsbot-device" }
 obsbot-gates = { path = "crates/obsbot-gates" }
 obsbot-proto = { path = "crates/obsbot-proto" }
+obsbot-windows = { path = "crates/obsbot-windows" }
 obsbot4linuxd = { path = "crates/obsbot4linuxd" }
 schemars = "1.2"
 clap = { version = "4", features = ["derive"] }

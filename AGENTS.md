@@ -37,6 +37,20 @@ Port-owned crates:
 - `crates/obsbot-gates/tests/no_comments.rs` - comment-free check for port-owned crates.
 - `crates/obsbot-gates/tests/no_duplicates.rs` - duplicate production item check for port-owned crates.
 - `crates/obsbot-gates/tests/docs.rs` - module-map and documentation presence check.
+- `crates/obsbot-windows/Cargo.toml` - Windows transport package with target-gated `windows` dependency.
+- `crates/obsbot-windows/src/lib.rs` - module exports and the Windows `open` re-export.
+- `crates/obsbot-windows/src/guid.rs` - extension-unit GUID type, parser and display.
+- `crates/obsbot-windows/src/error.rs` - Kernel Streaming error categories and mapping to `CameraError`.
+- `crates/obsbot-windows/src/hresult.rs` - HRESULT classification for gone, refused, timeout, more-data and open errors.
+- `crates/obsbot-windows/src/xu.rs` - extension-unit transport over a mockable KS channel, selector length/get/set and `Transport` delegation.
+- `crates/obsbot-windows/src/topology.rs` - KS topology node selection and extension-unit open flow.
+- `crates/obsbot-windows/src/device_path.rs` - Media Foundation and DirectShow device-path normalisation and matching.
+- `crates/obsbot-windows/src/windows/mod.rs` - Windows `open`: Media Foundation first, DirectShow fallback.
+- `crates/obsbot-windows/src/windows/com.rs` - COM apartment session guard.
+- `crates/obsbot-windows/src/windows/ks.rs` - `IKsControl::KsProperty` channel and COM keep-alive.
+- `crates/obsbot-windows/src/windows/mf.rs` - Media Foundation device activation, topology adapter and MF session.
+- `crates/obsbot-windows/src/windows/ds.rs` - DirectShow fallback enumeration, filter binding and topology adapter.
+- `crates/obsbot-windows/tests/xu.rs` - mock KS channel/topology, selector frame, 60-byte, error, stale-answer and path tests.
 
 ## Hardware
 
