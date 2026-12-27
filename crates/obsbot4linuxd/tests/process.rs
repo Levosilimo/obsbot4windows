@@ -1,25 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! The process (spec 5.9, 5.10, 11): the single-instance lock, socket activation through
 //! `LISTEN_FDS`, the exit codes of the binary and a clean stop.
 
 mod common;
 
 use common::*;
+use obsbot_proto::ipc::Stream;
 use obsbot4linuxd::{Config, run_with};
+#[cfg(unix)]
 use std::os::fd::AsRawFd;
+#[cfg(unix)]
 use std::os::unix::net::UnixListener;
+#[cfg(unix)]
 use std::os::unix::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::process::Command;
+#[cfg(unix)]
+use std::process::Stdio;
 use std::time::Duration;
 
 const T: Duration = Duration::from_secs(5);
 
 /// A child process that is killed and reaped when the guard drops, so a failing assertion leaves
 /// no daemon running.
+#[cfg(unix)]
 struct KillOnDrop(std::process::Child);
 
+#[cfg(unix)]
 impl Drop for KillOnDrop {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -36,7 +42,10 @@ fn a_second_daemon_on_the_same_socket_is_refused_by_the_lock() {
         obsbot_device::models::fake::FakeBus::new(&["fake-a"]).unwrap(),
     ));
     let err = run_with(second, fast()).expect_err("refused");
+    #[cfg(unix)]
     assert!(err.to_string().contains("s.sock.lock"), "{err}");
+    #[cfg(windows)]
+    assert!(err.to_string().contains("another daemon holds"), "{err}");
     let (_c, ok) = d.hello(false, &[]);
     assert_eq!(ids(&ok["devices"]).len(), 3, "the first one goes on");
 }
@@ -46,18 +55,24 @@ fn a_clean_stop_returns_ok_and_removes_the_sockets() {
     let d = Daemon::start();
     let socket = d.socket.clone();
     d.stop().expect("Ok");
-    assert!(!socket.exists());
+    assert!(Stream::connect(&socket).is_err());
     let mut test = socket.as_os_str().to_owned();
     test.push(".test");
-    assert!(!std::path::Path::new(&test).exists());
+    assert!(Stream::connect(std::path::Path::new(&test)).is_err());
+    #[cfg(unix)]
+    {
+        assert!(!socket.exists());
+        assert!(!std::path::Path::new(&test).exists());
+    }
 }
 
 /// 11 and 5.10: under systemd the daemon serves the socket it inherits (fd 3, `LISTEN_PID`
 /// and `LISTEN_FDS`), takes the lock beside its path, and leaves the socket file to systemd.
+#[cfg(unix)]
 #[test]
 fn socket_activation_serves_the_inherited_socket() {
     let dir = temp_dir();
-    let socket = dir.join("s.sock");
+    let socket = endpoint_in(&dir, "s.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     let fd = listener.as_raw_fd();
     let mut cmd = Command::new("sh");
@@ -89,7 +104,7 @@ fn socket_activation_serves_the_inherited_socket() {
     let ok = c.hello(false, &[]);
     assert_eq!(ids(&ok["devices"]), [A]);
     assert!(
-        dir.join("s.sock.lock").exists(),
+        obsbot_proto::ipc::lock_path(&socket).exists(),
         "the lock is taken for an inherited socket too"
     );
     nix::sys::signal::kill(
@@ -112,24 +127,28 @@ fn the_binary_refuses_bad_arguments_and_a_missing_socket_path() {
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&out.stderr).contains("unknown fake model"));
-    let out = Command::new(bin)
-        .args(["--fake", "fake-a"])
-        .env_remove("OBSBOT4LINUX_SOCKET")
-        .env_remove("XDG_RUNTIME_DIR")
-        .output()
-        .unwrap();
-    assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("XDG_RUNTIME_DIR"));
+    #[cfg(unix)]
+    {
+        let out = Command::new(bin)
+            .args(["--fake", "fake-a"])
+            .env_remove("OBSBOT4LINUX_SOCKET")
+            .env_remove("XDG_RUNTIME_DIR")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("XDG_RUNTIME_DIR"));
+    }
     let out = Command::new(bin).arg("--version").output().unwrap();
     assert_eq!(out.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&out.stdout).starts_with("obsbot4linuxd "));
 }
 
 /// SIGINT ends the daemon like SIGTERM (5.9).
+#[cfg(unix)]
 #[test]
 fn sigint_ends_the_daemon_with_0() {
     let dir = temp_dir();
-    let socket = dir.join("s.sock");
+    let socket = endpoint_in(&dir, "s.sock");
     let mut child = Command::new(env!("CARGO_BIN_EXE_obsbot4linuxd"))
         .args(["--fake", "unknown"])
         .env("OBSBOT4LINUX_SOCKET", &socket)
@@ -137,10 +156,7 @@ fn sigint_ends_the_daemon_with_0() {
         .env_remove("LISTEN_FDS")
         .spawn()
         .unwrap();
-    assert!(eventually(T, || std::os::unix::net::UnixStream::connect(
-        &socket
-    )
-    .is_ok()));
+    assert!(eventually(T, || Stream::connect(&socket).is_ok()));
     nix::sys::signal::kill(
         nix::unistd::Pid::from_raw(child.id() as i32),
         nix::sys::signal::Signal::SIGINT,
@@ -165,4 +181,26 @@ fn a_stop_returns_while_a_camera_operation_hangs() {
     let t0 = std::time::Instant::now();
     d.stop().expect("Ok");
     assert!(t0.elapsed() < Duration::from_secs(3), "{:?}", t0.elapsed());
+}
+
+#[cfg(windows)]
+#[test]
+fn the_windows_binary_serves_fake_mode_over_the_named_pipe() {
+    let dir = temp_dir();
+    let socket = endpoint_in(&dir, "s.sock");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_obsbot4linuxd"))
+        .args(["--fake", "fake-a,fake-b,unknown"])
+        .env(obsbot_proto::ipc::PIPE_ENV, &socket)
+        .spawn()
+        .unwrap();
+    assert!(eventually(T, || Stream::connect(&socket).is_ok()));
+    let mut c = Client::connect(&socket);
+    let ok = c.hello(false, &[]);
+    assert_eq!(ids(&ok["devices"]), [A, B, UNKNOWN]);
+    let mut test = socket.as_os_str().to_owned();
+    test.push(".test");
+    assert!(Stream::connect(std::path::Path::new(&test)).is_ok());
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(dir);
 }

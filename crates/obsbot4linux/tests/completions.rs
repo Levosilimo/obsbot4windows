@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! The completions (design spec 6.2): the committed files under `packaging/completions/` are
 //! current (`scripts/regenerate.sh` rewrites them, `OBSBOT_REGENERATE=1`), and the bash script
 //! completes what the spec lists.
@@ -34,6 +32,7 @@ fn the_completion_files_are_current() {
 
 /// What bash offers for `line` (the cursor at its end), with `=` in COMP_WORDBREAKS (bash's
 /// default) or without it.
+#[cfg(unix)]
 fn complete(line: &str, equals_breaks: bool) -> Vec<String> {
     let breaks = if equals_breaks {
         " \t\n\"'><=;|&(:"
@@ -64,6 +63,8 @@ fn complete(line: &str, equals_breaks: bool) -> Vec<String> {
         .collect()
 }
 
+#[cfg(unix)]
+#[cfg(unix)]
 #[test]
 fn bash_completes_subcommands_and_flags() {
     assert_eq!(complete("obsbot4linux s", true), ["status", "set"]);
@@ -80,6 +81,8 @@ fn bash_completes_subcommands_and_flags() {
     assert_eq!(complete("obsbot4linux watch --live p", true), ["pose"]);
 }
 
+#[cfg(unix)]
+#[cfg(unix)]
 #[test]
 fn bash_completes_paths_values_actions_and_parameters() {
     assert_eq!(

@@ -261,6 +261,7 @@ dependencies = [
  "obsbot-proto",
  "obsbot-windows",
  "serde_json",
+ "windows",
 ]
 
 [[package]]

@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! Start-up (spec 4.1 `hello` timing, 5.2): `hello` waits for the first enumeration and the
 //! first read attempts, at most 15 s; a device still reading is listed with its leaves `null`
 //! and in `unread`; requests that follow `hello` are handled after its reply.

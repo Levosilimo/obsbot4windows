@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! The queue's limits (spec 4.1 rule 9, 5.6, 10.3 B): the 15 s deadline, `busy` at 32,
 //! requests of a closed connection dropped, and the queue of a device that goes.
 
@@ -87,6 +85,7 @@ fn queued_requests_of_a_closed_connection_are_never_sent() {
 /// queued behind a slow one, are all handled and answered; then the daemon closes. A daemon
 /// that took the end of the stream for a close dropped them and sent only the hello reply
 /// (seen in CS-2 test G on 2026-11-26, reproduced with `obsbot4linuxd --fake`).
+#[cfg(unix)]
 #[test]
 fn a_half_closed_connection_still_gets_every_reply() {
     let d = Daemon::start();

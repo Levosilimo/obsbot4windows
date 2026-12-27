@@ -21,17 +21,34 @@ use std::path::{Path, PathBuf};
 /// `.test` (5 bytes) to its path. A `$TMPDIR` that is itself too long (a user's makepkg
 /// environment) falls back to `/tmp`.
 pub fn socket(name: &str) -> PathBuf {
-    let file = format!("o4l-c-{}-{name}", std::process::id());
-    let mut path = std::env::temp_dir().join(&file);
-    if path.as_os_str().len() > 100 {
-        path = PathBuf::from("/tmp").join(file);
+    #[cfg(unix)]
+    {
+        let file = format!("o4l-c-{}-{name}", std::process::id());
+        let mut path = std::env::temp_dir().join(&file);
+        if path.as_os_str().len() > 100 {
+            path = PathBuf::from("/tmp").join(file);
+        }
+        assert!(
+            path.as_os_str().len() <= 100,
+            "socket path too long for a Unix socket: {}",
+            path.display()
+        );
+        path
     }
-    assert!(
-        path.as_os_str().len() <= 100,
-        "socket path too long for a Unix socket: {}",
-        path.display()
-    );
-    path
+    #[cfg(windows)]
+    {
+        let clean: String = name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        PathBuf::from(format!(r"\\.\pipe\o4l-c-{}-{clean}", std::process::id()))
+    }
 }
 
 /// Runs the command line in-process against `socket`: (exit code, stdout, stderr).

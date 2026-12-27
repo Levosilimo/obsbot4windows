@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! `status`, `get`, `describe` and `devices` against a scripted daemon (design spec 6.2):
 //! the one request each sends (the script fails on any further line), device selection,
 //! the refusal of an unsupported device before anything is sent, the `--json` shapes, and
@@ -385,15 +383,12 @@ fn no_socket_is_exit_4_with_the_enable_line() {
     assert_eq!(out, "");
     assert!(
         err.trim_end()
-            .ends_with("start it with: systemctl --user enable --now obsbot4linux.socket"),
+            .ends_with(&format!("start it with: {}", obsbot4linux::session::ENABLE)),
         "{err}"
     );
     let (code, _, err) = cli(None, &["devices"]);
     assert_eq!(code, 4);
-    assert!(
-        err.contains("systemctl --user enable --now obsbot4linux.socket"),
-        "{err}"
-    );
+    assert!(err.contains(obsbot4linux::session::ENABLE), "{err}");
 }
 
 /// Spec 5.10 and 10.3 C: a non-protocol-2 hello reply gives exit 4 and the restart message.

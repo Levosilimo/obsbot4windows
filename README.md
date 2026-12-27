@@ -76,8 +76,9 @@ cd packaging/arch && makepkg -si    # Arch package of the committed HEAD
 
 ## Windows
 
-The Windows build provides `obsbot4windowsd.exe` and `obsbot4windows.exe` with the same
-protocol-2 commands and JSON formats. The daemon serves the named pipe
+The Windows build provides `obsbot4windowsd.exe` and `obsbot4windows.exe` (and the shared
+`obsbot4linuxd.exe` / `obsbot4linux.exe` build the same way) with the same protocol-2 commands
+and JSON formats. The daemon serves the named pipe
 `\\.\pipe\obsbot4windows`; set `OBSBOT4WINDOWS_PIPE` to use another pipe for both the daemon
 and the command line. Unix uses `OBSBOT4LINUX_SOCKET`, otherwise
 `$XDG_RUNTIME_DIR/obsbot4linux.sock`.

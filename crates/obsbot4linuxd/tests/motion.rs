@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! Stops and continuing motion (spec 4.1 rule 2, 5.6, 5.9, 15.1 rows 88 and 89): a stop
 //! overtakes the queue and cuts a group read; a `gimbal.turn` without `keep: true` is stopped
 //! when its connection closes, a shutdown included; no other stop is ever sent: not when the

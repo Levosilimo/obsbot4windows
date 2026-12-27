@@ -19,6 +19,7 @@ nix = { workspace = true, features = ["fs", "poll", "signal"] }
 
 [target.'cfg(windows)'.dependencies]
 obsbot-windows.workspace = true
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [dependencies]
 obsbot-device.workspace = true

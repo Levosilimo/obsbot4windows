@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! B-1: the smallest daemon tracks C and D run their live tests against (spec 10.3): the
 //! fake devices over the socket, the five verbs, the validator's errors, the write path with
 //! its touched re-read, `pending` and `rev`, events before replies, periodic reads, the
@@ -263,10 +261,11 @@ fn the_test_control_socket_drives_hotplug() {
 /// 5.12 and 10.3: `obsbot4linuxd --fake fake-a,fake-b,unknown` serves the fakes on the
 /// socket that `OBSBOT4LINUX_SOCKET` names, with the test-control socket beside it, and
 /// exits 0 on SIGTERM (5.9).
+#[cfg(unix)]
 #[test]
 fn the_binary_serves_fake_mode_and_ends_on_sigterm() {
     let dir = temp_dir();
-    let socket = dir.join("s.sock");
+    let socket = endpoint_in(&dir, "s.sock");
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_obsbot4linuxd"))
         .args(["--fake", "fake-a,fake-b,unknown"])
         .env("OBSBOT4LINUX_SOCKET", &socket)

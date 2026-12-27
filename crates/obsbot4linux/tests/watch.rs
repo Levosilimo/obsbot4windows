@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! `watch` against a scripted daemon (design spec 6.2): the hello reply as its first line,
 //! then every line as received; exit 4 when the connection ends; exit 0 on SIGINT and
 //! SIGTERM (the binary, in a child process).
@@ -9,7 +7,9 @@ mod common;
 
 use common::{cli, hello_reply_line, socket, three};
 use obsbot_proto::client::script::ScriptServer;
+#[cfg(unix)]
 use std::io::{BufRead, BufReader};
+#[cfg(unix)]
 use std::process::{Command, Stdio};
 
 fn watch_hello(live: &str) -> String {
@@ -59,6 +59,7 @@ fn watch_takes_no_device() {
 }
 
 /// Spec 6.2: `watch` exits 0 on SIGINT or SIGTERM.
+#[cfg(unix)]
 #[test]
 fn watch_exits_0_on_sigint_and_sigterm() {
     for (n, signal) in ["INT", "TERM"].into_iter().enumerate() {

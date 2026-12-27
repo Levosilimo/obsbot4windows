@@ -172,6 +172,78 @@ pub fn run_on(
     daemon::run_on(config, timing, bus)
 }
 
+#[cfg(windows)]
+pub fn windows_main(program: &str) -> std::process::ExitCode {
+    use obsbot_device::models::fake::FakeBus;
+    use crate::args::{self, Args, USAGE};
+    use std::process::ExitCode;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, OnceLock};
+    use windows::Win32::System::Console::{
+        CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_SHUTDOWN_EVENT,
+        SetConsoleCtrlHandler,
+    };
+
+    static STOP: OnceLock<Arc<AtomicBool>> = OnceLock::new();
+
+    unsafe extern "system" fn console_handler(ctrl_type: u32) -> windows::core::BOOL {
+        if matches!(
+            ctrl_type,
+            CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT | CTRL_SHUTDOWN_EVENT
+        ) && let Some(stop) = STOP.get()
+        {
+            stop.store(true, Ordering::SeqCst);
+            return windows::core::BOOL(1);
+        }
+        windows::core::BOOL(0)
+    }
+
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let fake = match args::parse(&argv) {
+        Err(error) => {
+            eprintln!("{program}: {error}");
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+        Ok(Args::Help) => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        Ok(Args::Version) => {
+            println!("{program} {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        Ok(Args::Run { fake }) => fake,
+    };
+    let Some(endpoint) = obsbot_proto::ipc::endpoint_path() else {
+        eprintln!("{program}: cannot determine the named pipe path");
+        return ExitCode::FAILURE;
+    };
+    let mut config = Config::new(endpoint);
+    if let Some(models) = fake {
+        let keys: Vec<&str> = models.iter().map(String::as_str).collect();
+        match FakeBus::new(&keys) {
+            Ok(bus) => config.fake = Some(Arc::new(bus)),
+            Err(error) => {
+                eprintln!("{program}: {error}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let _ = STOP.set(config.stop.clone());
+    if let Err(error) = unsafe { SetConsoleCtrlHandler(Some(console_handler), true) } {
+        eprintln!("{program}: cannot install the console handler: {error}");
+        return ExitCode::FAILURE;
+    }
+    match crate::run(config) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{program}: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

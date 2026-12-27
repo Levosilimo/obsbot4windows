@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! The device lease (M5 design spec, sections 4.1 to 4.4, 5, and the daemon tests 1 to 6 of
 //! section 10): the firmware updater leases the USB path of a camera; while it holds the
 //! lease the daemon sends nothing to whatever enumerates at that path, and the camera comes

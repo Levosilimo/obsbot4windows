@@ -7,8 +7,8 @@
 #![allow(dead_code)]
 
 use obsbot_device::models::fake::{FakeBus, Op};
+use obsbot_proto::ipc::Stream;
 use obsbot4linuxd::Config;
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,6 +28,7 @@ impl FakeDaemon {
     /// it accepts connections.
     pub fn start(name: &str) -> FakeDaemon {
         let socket = crate::common::socket(&format!("e-{name}"));
+        #[cfg(unix)]
         let _ = std::fs::remove_file(&socket);
         let bus = Arc::new(FakeBus::new(&["fake-a", "fake-b", "unknown"]).expect("the fakes"));
         let mut config = Config::new(socket.clone());
@@ -35,7 +36,7 @@ impl FakeDaemon {
         let stop = Arc::clone(&config.stop);
         let thread = thread::spawn(move || obsbot4linuxd::run(config));
         let until = Instant::now() + Duration::from_secs(20);
-        while UnixStream::connect(&socket).is_err() {
+        while Stream::connect(&socket).is_err() {
             if thread.is_finished() {
                 panic!("the fake daemon ended: {:?}", thread.join());
             }
@@ -85,9 +86,12 @@ impl FakeDaemon {
         if let Some(thread) = self.thread.take() {
             let ended = thread.join().expect("the daemon thread does not panic");
             // the daemon keeps its `<socket>.lock` (5.9); the test's daemon is gone, so is it
-            let mut lock = self.socket.clone().into_os_string();
-            lock.push(".lock");
-            let _ = std::fs::remove_file(lock);
+            #[cfg(unix)]
+            {
+                let mut lock = self.socket.clone().into_os_string();
+                lock.push(".lock");
+                let _ = std::fs::remove_file(lock);
+            }
             assert!(ended.is_ok(), "run returned {ended:?}");
         }
     }

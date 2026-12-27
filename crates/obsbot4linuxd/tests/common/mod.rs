@@ -8,11 +8,11 @@
 #![allow(dead_code)]
 
 use obsbot_device::models::fake::{FakeBus, KEYS, Op};
+use obsbot_proto::ipc::Stream;
 use obsbot4linuxd::{Config, Timing, run_with};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::thread::JoinHandle;
@@ -37,26 +37,66 @@ pub const UNKNOWN: &str = "port:9-3";
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
-/// A fresh, short directory for one daemon's sockets (a Unix socket path has at most 107
-/// bytes, and the daemon adds `.lock` and `.test`): `$TMPDIR/o4ld-<pid>-<n>`, or the same
-/// under `/tmp` when `$TMPDIR` is too long for that. Asserts that `s.sock` in it is at most
-/// 100 bytes.
+/// A fresh, short directory for one daemon's temporary files and locks.
 pub fn temp_dir() -> PathBuf {
     let n = NEXT.fetch_add(1, Ordering::SeqCst);
     let name = format!("o4ld-{}-{n}", std::process::id());
-    let mut dir = std::env::temp_dir().join(&name);
-    if dir.join("s.sock").as_os_str().len() > 100 {
-        dir = PathBuf::from("/tmp").join(name);
+    let base = std::env::temp_dir().join(&name);
+    #[cfg(unix)]
+    let dir = if base.join("s.sock").as_os_str().len() > 100 {
+        PathBuf::from("/tmp").join(name)
+    } else {
+        base
+    };
+    #[cfg(windows)]
+    let dir = base;
+    #[cfg(unix)]
+    {
+        let socket = dir.join("s.sock");
+        assert!(
+            socket.as_os_str().len() <= 100,
+            "socket path too long for a Unix socket: {}",
+            socket.display()
+        );
     }
-    let socket = dir.join("s.sock");
-    assert!(
-        socket.as_os_str().len() <= 100,
-        "socket path too long for a Unix socket: {}",
-        socket.display()
-    );
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+/// The local IPC endpoint for `file` inside a test temporary directory.
+pub fn endpoint_in(dir: &Path, file: &str) -> PathBuf {
+    #[cfg(unix)]
+    {
+        dir.join(file)
+    }
+    #[cfg(windows)]
+    {
+        let dir_name: String = dir
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let file_name: String = file
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        PathBuf::from(format!(r"\\.\pipe\{dir_name}-{file_name}"))
+    }
 }
 
 /// One in-process daemon in fake mode.
@@ -78,7 +118,7 @@ impl Daemon {
     /// a `fail_next`).
     pub fn start_with(models: &[&str], timing: Timing, setup: impl FnOnce(&FakeBus)) -> Daemon {
         let dir = temp_dir();
-        let socket = dir.join("s.sock");
+        let socket = endpoint_in(&dir, "s.sock");
         let bus = Arc::new(FakeBus::new(models).expect("fake models"));
         setup(&bus);
         let stop = Arc::new(AtomicBool::new(false));
@@ -89,7 +129,7 @@ impl Daemon {
         };
         let handle = std::thread::spawn(move || run_with(config, timing));
         let until = Instant::now() + Duration::from_secs(5);
-        while UnixStream::connect(&socket).is_err() {
+        while Stream::connect(&socket).is_err() {
             assert!(
                 Instant::now() < until,
                 "the daemon did not bind {}",
@@ -128,7 +168,7 @@ impl Daemon {
     pub fn control(&self, line: &str) -> Value {
         let mut path = self.socket.as_os_str().to_owned();
         path.push(".test");
-        let mut s = UnixStream::connect(PathBuf::from(path)).expect("the test-control socket");
+        let mut s = Stream::connect(Path::new(&path)).expect("the test-control socket");
         s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         writeln!(s, "{line}").unwrap();
         let mut reply = String::new();
@@ -179,8 +219,8 @@ impl Drop for Daemon {
 
 /// A protocol-2 connection that keeps the events it reads while it waits for a reply.
 pub struct Client {
-    stream: UnixStream,
-    reader: BufReader<UnixStream>,
+    stream: Stream,
+    reader: BufReader<Stream>,
     /// Events read and not yet taken, oldest first.
     pub events: Vec<Value>,
     next: i64,
@@ -188,7 +228,7 @@ pub struct Client {
 
 impl Client {
     pub fn connect(path: &std::path::Path) -> Client {
-        let stream = UnixStream::connect(path).expect("connect");
+        let stream = Stream::connect(path).expect("connect");
         let reader = BufReader::new(stream.try_clone().unwrap());
         Client {
             stream,
@@ -200,7 +240,7 @@ impl Client {
 
     /// Like `connect`, but a refused connect is `None`.
     pub fn try_connect(path: &std::path::Path) -> Option<Client> {
-        let stream = UnixStream::connect(path).ok()?;
+        let stream = Stream::connect(path).ok()?;
         let reader = BufReader::new(stream.try_clone().ok()?);
         Some(Client {
             stream,
@@ -237,7 +277,16 @@ impl Client {
             Ok(0) => None,
             Ok(_) => Some(serde_json::from_str(&text).expect("the daemon sends JSON lines")),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => None,
-            Err(e) if e.kind() == ErrorKind::ConnectionReset => None,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    ErrorKind::ConnectionReset
+                        | ErrorKind::ConnectionAborted
+                        | ErrorKind::BrokenPipe
+                ) =>
+            {
+                None
+            }
             Err(e) => panic!("read: {e}"),
         }
     }

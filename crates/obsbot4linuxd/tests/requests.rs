@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! The write path and the queue rules (spec 10.3 B): rev order and event-before-reply,
 //! pipelined requests, shared re-reads, single-leaf coalescing, whole-patch validation, the
 //! apply order, `applied`/`failed`, `requires`, live-topic filtering, and a request sending

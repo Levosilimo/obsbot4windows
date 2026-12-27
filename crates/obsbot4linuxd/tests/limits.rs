@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! The daemon's limits (spec 4.1, 5.1, 10.3 B): the 64 KiB request line, 64 connections, and
 //! a subscriber that does not read.
 

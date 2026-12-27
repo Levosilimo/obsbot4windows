@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! Stage W2 hook-up (design spec 10.3 W2): the command line, the daemon and the Tiny 2 Lite
 //! model end to end, on a camera recorded on the owner's device. The model runs on the replay
 //! transport of track A with the recorded answers of `obsbot-device`'s test support, behind a
@@ -17,9 +15,9 @@ use obsbot_device::contract::camera::Result as CameraResult;
 use obsbot_device::contract::{Bus, Camera, CameraError, Found, Frame};
 use obsbot_device::models::tiny2lite;
 use obsbot_device::transport::replay::{Log, Replay};
+use obsbot_proto::ipc::Stream;
 use obsbot4linuxd::{Config, Timing};
 use serde_json::{Value, json};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -82,6 +80,7 @@ impl Hookup {
     /// `start` on another recording.
     fn start_on(name: &str, replay: Replay) -> Hookup {
         let socket = common::socket(&format!("r-{name}"));
+        #[cfg(unix)]
         let _ = std::fs::remove_file(&socket);
         let log = replay.log();
         let opens = Arc::new(AtomicUsize::new(0));
@@ -93,7 +92,7 @@ impl Hookup {
         let stop = Arc::clone(&config.stop);
         let thread = thread::spawn(move || obsbot4linuxd::run_on(config, Timing::SPEC, bus));
         let until = Instant::now() + Duration::from_secs(20);
-        while UnixStream::connect(&socket).is_err() {
+        while Stream::connect(&socket).is_err() {
             if thread.is_finished() {
                 panic!("the daemon ended: {:?}", thread.join());
             }
@@ -139,10 +138,12 @@ impl Drop for Hookup {
                 );
             }
         }
-        // the daemon keeps its `<socket>.lock` (5.9); the test's daemon is gone, so is it
-        let mut lock = self.socket.clone().into_os_string();
-        lock.push(".lock");
-        let _ = std::fs::remove_file(lock);
+        #[cfg(unix)]
+        {
+            let mut lock = self.socket.clone().into_os_string();
+            lock.push(".lock");
+            let _ = std::fs::remove_file(lock);
+        }
     }
 }
 

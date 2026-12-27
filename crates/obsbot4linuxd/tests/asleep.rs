@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! Asleep, wake and retries (spec 5.7, 10.3 B): `asleep: ignored` refused, `asleep: unknown`
 //! written and pending until the first read after wake, the wake read of `unread` groups, the
 //! retry of a `touched` read that failed or could not run, and the settle bound.

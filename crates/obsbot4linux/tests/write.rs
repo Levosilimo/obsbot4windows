@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! `set` and `do` against a scripted daemon (design spec 6.2): the one request each sends and
 //! nothing after it (spec 2), the value syntax on the wire, `keep: true` for a continuing
 //! action, and one test per error code the daemon sends, for its exit code.

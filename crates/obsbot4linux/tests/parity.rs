@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
-
 //! Every row of the parity table (design spec 9.1) turned into its 1.0 command and run
 //! against `fake-a` of an in-process `obsbot4linuxd --fake fake-a,fake-b,unknown`: the exit
 //! code, and exactly the camera writes the row names. A `set` reaches the fake as one
