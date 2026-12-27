@@ -1,6 +1,10 @@
 mod bridge;
 #[cfg(windows)]
 mod desktop;
+#[cfg(any(windows, test))]
+mod diagnostics;
+#[cfg(any(windows, test))]
+mod tray_model;
 
 pub use bridge::{
     BridgeError, BridgeEvent, CommandReply, DesktopBridge, StateReply, parse_fake_args,

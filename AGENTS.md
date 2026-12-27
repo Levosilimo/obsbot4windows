@@ -87,11 +87,13 @@ Desktop app (#13):
 - `app/src-tauri/src/lib.rs` - crate root exposing the bridge and Windows `run` entry.
 - `app/src-tauri/src/main.rs` - binary entry point calling the Windows app entry and rejecting other platforms.
 - `app/src-tauri/src/bridge.rs` - protocol-2 daemon bridge: endpoint attachment or embedded fake/real daemon, typed hello/get replies, event watch loop, fake CLI argument parser and bridge tests.
-- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`), single-instance plugin, event emission and app lifecycle.
+- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `diagnostics_info`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
+- `app/src-tauri/src/diagnostics.rs` - app version, bounded application log, sanitized devices report, project link allow-list and Windows shell open.
+- `app/src-tauri/src/tray_model.rs` - tray status, tooltip, wake/sleep, tracking-mode and preset view model built from bridge events, with unit tests.
 - `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts (`check`, `test`, `build`).
 - `app/vite.config.ts`, `app/svelte.config.js`, `app/tsconfig.json`, `app/index.html` - frontend build, Vitest, type-check and JSON fixture configuration.
 - `app/src/main.ts` - Svelte mount point.
-- `app/src/App.svelte`, `app/src/styles.css` - generated Overview, grouped control panels, Devices and Describe views with live state, gating, confirmations and disconnect handling over the protocol bridge.
+- `app/src/App.svelte`, `app/src/styles.css` - generated Overview, grouped control panels, Devices, Describe and Diagnostics views with live state, gating, confirmations, autostart toggle, report/log copy and disconnect handling over the protocol bridge.
 - `app/src/SettingRow.svelte`, `app/src/FieldControl.svelte`, `app/src/ActionCard.svelte`, `app/src/PromptModal.svelte` - setting/action editors, typed controls, validation and confirmation prompts.
 - `app/src/labels.ts`, `app/src/logic.ts` - Tiny 2 Lite labels, help text, enum value labels, panel generation, validation, gating and display logic.
 - `app/src/logic.test.ts` - Vitest tests over the real Tiny 2 Lite description, labels, gating, validation, drafts, action parameters and display formatting.

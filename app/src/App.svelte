@@ -27,6 +27,7 @@
     BridgeError,
     BridgeEvent,
     Device,
+    DiagnosticsReply,
     HelloOk,
     RevState,
     Setting,
@@ -60,12 +61,16 @@
   let busy = $state<string | null>(null);
   let promptRequest = $state<PromptRequest | null>(null);
   let promptResolve: ((value: string | null) => void) | null = null;
+  let diagnostics = $state<DiagnosticsReply | null>(null);
+  let diagnosticsLoading = $state(false);
+  let diagnosticsError = $state<BridgeError | null>(null);
+  let autostartBusy = $state(false);
 
   let selected = $derived(devices.find((device) => device.id === selectedId) ?? devices[0] ?? null);
   let selectedState = $derived<State | null>(selected && states[selected.id] ? states[selected.id].state : null);
   let selectedRev = $derived(selected && states[selected.id] ? states[selected.id].rev : null);
   let panels = $derived(selected ? panelsForDevice(selected) : []);
-  let isTools = $derived(view === "devices" || view === "describe");
+  let isTools = $derived(view === "devices" || view === "describe" || view === "diagnostics");
   let activePanel = $derived(
     panels.find((panel) => panel.id === view) ?? panels.find((panel) => panel.id === "overview") ?? panels[0] ?? null,
   );
@@ -203,6 +208,61 @@
     }
   }
 
+  async function loadDiagnostics(): Promise<void> {
+    diagnosticsLoading = true;
+    diagnosticsError = null;
+    try {
+      diagnostics = await api.diagnosticsInfo();
+    } catch (failure) {
+      diagnosticsError = api.toBridgeError(failure);
+    } finally {
+      diagnosticsLoading = false;
+    }
+  }
+
+  async function changeAutostart(enabled: boolean): Promise<void> {
+    autostartBusy = true;
+    error = null;
+    try {
+      const actual = await api.setAutostart(enabled);
+      if (diagnostics) {
+        diagnostics = { ...diagnostics, autostart: actual };
+      }
+      notice = actual ? "Start with Windows enabled" : "Start with Windows disabled";
+    } catch (failure) {
+      error = api.toBridgeError(failure);
+      await loadDiagnostics();
+    } finally {
+      autostartBusy = false;
+    }
+  }
+
+  async function copyText(text: string, label: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      notice = `${label} copied`;
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      notice = copied ? `${label} copied` : "Copy failed";
+    }
+  }
+
+  async function openLink(url: string): Promise<void> {
+    error = null;
+    try {
+      await api.openExternalLink(url);
+    } catch (failure) {
+      error = api.toBridgeError(failure);
+    }
+  }
+
   async function refreshState(): Promise<void> {
     const id = selectedId;
     if (!id) {
@@ -234,7 +294,7 @@
     error = null;
     notice = null;
     const device = devices.find((item) => item.id === id);
-    if (device && view !== "devices" && view !== "describe") {
+    if (device && !isTools) {
       const available = panelsForDevice(device);
       if (!available.some((panel) => panel.id === view)) {
         view = "overview";
@@ -490,24 +550,37 @@
   }
 
   onMount(() => {
-    let dispose: UnlistenFn | null = null;
+    const disposers: UnlistenFn[] = [];
     let stopped = false;
-    void (async () => {
+    async function register(listener: () => Promise<UnlistenFn>): Promise<void> {
       try {
-        const unlisten = await api.onBridgeEvent(handleEvent);
+        const unlisten = await listener();
         if (stopped) {
           unlisten();
         } else {
-          dispose = unlisten;
+          disposers.push(unlisten);
         }
       } catch (failure) {
         error = api.toBridgeError(failure);
       }
+    }
+    void (async () => {
+      await register(() => api.onBridgeEvent(handleEvent));
+      await register(() => api.onTrayNotice((message) => (notice = message)));
+      await register(() =>
+        api.onAutostartChanged((actual) => {
+          if (diagnostics) {
+            diagnostics = { ...diagnostics, autostart: actual };
+          }
+        }),
+      );
       await loadInitial();
     })();
     return () => {
       stopped = true;
-      dispose?.();
+      for (const dispose of disposers) {
+        dispose();
+      }
     };
   });
 </script>
@@ -587,6 +660,20 @@
       >
         <span>Description</span>
       </button>
+      <button
+        type="button"
+        class="nav-item"
+        class:active={view === "diagnostics"}
+        data-panel="diagnostics"
+        onclick={() => {
+          view = "diagnostics";
+          error = null;
+          notice = null;
+          void loadDiagnostics();
+        }}
+      >
+        <span>Diagnostics</span>
+      </button>
     </nav>
 
     <div class="sidebar-footer">
@@ -610,7 +697,7 @@
   <main class="main">
     <header class="topbar">
       <div>
-        <h1>{#if view === "devices"}Devices{:else if view === "describe"}Device description{:else}{activePanel?.label ?? "Camera"}{/if}</h1>
+        <h1>{#if view === "devices"}Devices{:else if view === "describe"}Device description{:else if view === "diagnostics"}Diagnostics{:else}{activePanel?.label ?? "Camera"}{/if}</h1>
         <p class="subtitle">
           {#if selected}
             {selected.name} · {selected.model}
@@ -787,6 +874,94 @@
             <p>Connect a camera to inspect its description.</p>
           </div>
         {/if}
+      </section>
+    {:else if view === "diagnostics"}
+      <section class="view-section diagnostics-view" data-view="diagnostics">
+        {#if diagnosticsError}
+          <div class="banner error-banner" role="alert">
+            <div>
+              <strong>{diagnosticsError.code}</strong>
+              <span>{diagnosticsError.message}</span>
+            </div>
+            <button type="button" class="btn ghost small" onclick={() => (diagnosticsError = null)}>Dismiss</button>
+          </div>
+        {/if}
+        <div class="card diagnostics-card">
+          <div class="card-head">
+            <div>
+              <h2>Settings and diagnostics</h2>
+              <p class="panel-help">
+                Application version, log file, sanitized device report for issue reports, and project links.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="btn"
+              disabled={diagnosticsLoading}
+              data-testid="diagnostics-refresh"
+              onclick={() => void loadDiagnostics()}
+            >
+              {diagnosticsLoading ? "Loading…" : "Refresh diagnostics"}
+            </button>
+          </div>
+          {#if diagnostics}
+            <div class="stats-grid">
+              <div><span>Version</span><strong>{diagnostics.version}</strong></div>
+              <div><span>Daemon report</span><strong>{diagnostics.report_error ?? "ok"}</strong></div>
+              <div><span>Log file</span><strong>{diagnostics.log_path}</strong></div>
+            </div>
+            <label class="diagnostics-toggle">
+              <input
+                type="checkbox"
+                checked={diagnostics.autostart}
+                disabled={autostartBusy}
+                data-testid="autostart-toggle"
+                onchange={(event) => void changeAutostart(event.currentTarget.checked)}
+              />
+              <span>Start with Windows {diagnostics.autostart ? "(enabled)" : "(disabled)"}</span>
+            </label>
+            <div class="diagnostics-actions">
+              <button
+                type="button"
+                class="btn"
+                onclick={() => void copyText(diagnostics!.report, "Device report")}
+              >
+                Copy device report
+              </button>
+              <button
+                type="button"
+                class="btn"
+                onclick={() => void copyText(diagnostics!.logs, "Logs")}
+              >
+                Copy logs
+              </button>
+              <button type="button" class="btn ghost" onclick={() => void openLink(diagnostics!.readme_url)}>
+                Open README
+              </button>
+              <button type="button" class="btn ghost" onclick={() => void openLink(diagnostics!.limitations_url)}>
+                Open known limitations
+              </button>
+              <button type="button" class="btn ghost" onclick={() => void openLink(diagnostics!.releases_url)}>
+                Open releases
+              </button>
+            </div>
+            <div>
+              <h3>Sanitized device report</h3>
+              <p class="panel-help">
+                USB facts only; device IDs, names and serial numbers are omitted.
+              </p>
+              <pre class="diagnostics-pre" data-testid="diagnostics-report">{diagnostics.report}</pre>
+            </div>
+            <div>
+              <h3>Application log</h3>
+              <pre class="diagnostics-pre" data-testid="diagnostics-logs">{diagnostics.logs || "No log entries yet."}</pre>
+            </div>
+          {:else if diagnosticsLoading}
+            <p class="panel-help">Loading diagnostics…</p>
+          {:else}
+            <p class="panel-help">Open diagnostics to load the version, report and logs.</p>
+          {/if}
+        </div>
       </section>
     {:else if !selected}
       <div class="empty-state">

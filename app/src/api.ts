@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { BridgeError, BridgeEvent, CommandReply, HelloOk, StateReply } from "./types";
+import type {
+  BridgeError,
+  BridgeEvent,
+  CommandReply,
+  DiagnosticsReply,
+  HelloOk,
+  StateReply,
+} from "./types";
 
 export function hello(): Promise<HelloOk> {
   return invoke<HelloOk>("bridge_hello");
@@ -24,6 +31,26 @@ export function act(
 
 export function onBridgeEvent(handler: (event: BridgeEvent) => void): Promise<UnlistenFn> {
   return listen<BridgeEvent>("bridge-event", (event) => handler(event.payload));
+}
+
+export function onTrayNotice(handler: (message: string) => void): Promise<UnlistenFn> {
+  return listen<string>("tray-notice", (event) => handler(event.payload));
+}
+
+export function onAutostartChanged(handler: (enabled: boolean) => void): Promise<UnlistenFn> {
+  return listen<boolean>("autostart-changed", (event) => handler(event.payload));
+}
+
+export function diagnosticsInfo(): Promise<DiagnosticsReply> {
+  return invoke<DiagnosticsReply>("diagnostics_info");
+}
+
+export function setAutostart(enabled: boolean): Promise<boolean> {
+  return invoke<boolean>("set_autostart", { enabled });
+}
+
+export function openExternalLink(url: string): Promise<void> {
+  return invoke<void>("open_external_link", { url });
 }
 
 export function toBridgeError(error: unknown): BridgeError {

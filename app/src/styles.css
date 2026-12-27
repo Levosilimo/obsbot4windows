@@ -2016,6 +2016,50 @@ h3 {
   font-size: 13.5px;
 }
 
+.diagnostics-card {
+  max-width: 960px;
+}
+
+.diagnostics-card h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.diagnostics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.diagnostics-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.diagnostics-toggle input {
+  width: 16px;
+  height: 16px;
+}
+
+.diagnostics-pre {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-soft);
+  color: var(--ink);
+  font-family: "Cascadia Code", "Consolas", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+}
+
 .prompt-details {
   margin: 0;
   padding-left: 18px;

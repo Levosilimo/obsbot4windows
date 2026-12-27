@@ -120,3 +120,15 @@ export type BridgeEvent =
   | { kind: "state"; device: string; rev: number; state: State }
   | { kind: "devices"; devices: Device[] }
   | { kind: "disconnected"; message: string };
+
+export interface DiagnosticsReply {
+  version: string;
+  log_path: string;
+  logs: string;
+  report: string;
+  report_error: string | null;
+  autostart: boolean;
+  readme_url: string;
+  limitations_url: string;
+  releases_url: string;
+}
