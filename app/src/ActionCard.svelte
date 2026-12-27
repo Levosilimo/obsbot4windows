@@ -165,7 +165,7 @@
       {/if}
     </div>
     <div class="tags">
-      {#each actionTags as tag (tag)}
+      {#each actionTags as tag, index (`${tag}-${index}`)}
         <span class="tag" class:warn-tag={actionTags.includes(tag) && warnings.includes(tag)}>{tag}</span>
       {/each}
     </div>
@@ -244,7 +244,7 @@
   {#if gate.requires.length > 0}
     <div class="requires-row">
       <span class="requires-label">Requires</span>
-      {#each gate.requires as requirement (requirement)}
+      {#each gate.requires as requirement, index (`${requirement}-${index}`)}
         <code class="requires-chip">{requirement}</code>
       {/each}
     </div>

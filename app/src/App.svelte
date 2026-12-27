@@ -903,7 +903,7 @@
               {#if usbFacts.interfaces.length > 0}
                 <div class="tags">
                   <span class="tag-label">Interfaces</span>
-                  {#each usbFacts.interfaces as iface (iface)}
+                  {#each usbFacts.interfaces as iface, index (`${iface}-${index}`)}
                     <span class="tag">{iface}</span>
                   {/each}
                 </div>

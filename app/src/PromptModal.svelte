@@ -17,7 +17,7 @@
       <p class="prompt-message">{request.message}</p>
       {#if request.details && request.details.length > 0}
         <ul class="prompt-details">
-          {#each request.details as detail (detail)}
+          {#each request.details as detail, index (`${detail}-${index}`)}
             <li>{detail}</li>
           {/each}
         </ul>
