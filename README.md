@@ -191,6 +191,18 @@ current decoded frame as a `snapshot-<epoch-ms>.png` in
 stops when the window is minimized or hidden, the camera sleeps, or the app quits. It reports
 host delivery health only, not click-to-photon latency.
 
+### Desktop gimbal pad
+
+The **Gimbal** panel and the compact Overview card provide an interactive pad with the live pan/tilt
+marker plotted against the camera's described bounds. **Move** mode sends one `gimbal.move` when you
+release after clicking or dragging, with an optional duration; **Center** returns to pan 0° / tilt 0°,
+arrow keys nudge the target by 1°, 5° or 10° and Enter sends it. **Hold to jog** sends throttled
+`gimbal.turn` commands while pressed and always sends `gimbal.stop` on release, Escape, window blur,
+window hide or leaving the panel. Moves and turns while a tracking mode other than `static` is active
+ask whether to move without stopping tracking or to stop tracking first, and a sleeping camera blocks
+the pad with the daemon's reason. The raw parameter action cards remain available under **Advanced
+parameter forms**.
+
 ### Known limitations
 
 - **Hardware support is Tiny 2 Lite only.** The transport, standard controls, bus facts,
@@ -218,6 +230,8 @@ host delivery health only, not click-to-photon latency.
   confirmation when the daemon reports another app using the camera, refuses while the
   camera is asleep (use Wake first), and stops on minimize, close-to-tray, quit, sleep or
   window hide. Snapshots are PNG files under `%APPDATA%\dev.levosilimo.obsbot4windows\snapshots`.
+- **Gimbal pad uses described bounds.** The pad maps its rectangle to the `gimbal.move` pan/tilt ranges and turn speeds from `describe`; the camera's own gimbal turn starts moving only after its firmware latency (about 1–4 s to reach the first degree in the hold-to-jog measurement), and the fake daemon does not model continuous turn poses. Jog speed and nudge steps are UI controls; the daemon remains the authority for each command.
+
 - **CLI is not added to PATH.** The installer places `obsbot4windows.exe` next to the GUI in
   `%LOCALAPPDATA%\OBSBot4Windows` without changing PATH; add that directory to PATH manually
   or use the portable zip. The standalone foreground daemon `obsbot4windowsd.exe` is in the

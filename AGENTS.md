@@ -110,8 +110,9 @@ Desktop app (#13):
 - `app/src/main.ts` - Svelte mount point.
 - `app/src/App.svelte`, `app/src/styles.css` - generated Overview, grouped control panels, Devices, Describe, Preview and Diagnostics views with live state, gating, confirmations, autostart toggle, report/log copy and disconnect handling over the protocol bridge.
 - `app/src/SettingRow.svelte`, `app/src/FieldControl.svelte`, `app/src/ActionCard.svelte`, `app/src/PromptModal.svelte` - setting/action editors, typed controls, validation and confirmation prompts.
-- `app/src/labels.ts`, `app/src/logic.ts` - Tiny 2 Lite labels, help text, enum value labels, panel generation, validation, gating and display logic.
-- `app/src/logic.test.ts` - Vitest tests over the real Tiny 2 Lite description, labels, gating, validation, drafts, action parameters and display formatting.
+- `app/src/GimbalPad.svelte` - interactive gimbal pad (click/drag release-to-move, arrow-key nudges, hold-to-jog and safety stop) wired to `gimbal.move`/`gimbal.turn`/`gimbal.stop` and the tracking-step prompt.
+- `app/src/labels.ts`, `app/src/logic.ts`, `app/src/gimbal.ts` - Tiny 2 Lite labels, help text, enum value labels, panel generation, validation, gating and display logic; gimbal geometry, bounds, command construction and jog session safety.
+- `app/src/logic.test.ts`, `app/src/gimbal.test.ts` - Vitest tests over the real Tiny 2 Lite description, labels, gating, validation, drafts, action parameters and display formatting, plus gimbal geometry/nudge/command/jog-session tests.
 - `app/src/api.ts`, `app/src/types.ts` - Tauri invoke/listen wrappers and protocol 2 TypeScript types.
 
 ## Hardware
