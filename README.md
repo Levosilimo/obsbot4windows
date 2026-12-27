@@ -85,25 +85,57 @@ OBS, Teams or a browser from using the camera. Other OBSBOT cameras are listed a
 
 ### Requirements and download
 
-- Windows 10 or 11, x64.
-- A downloaded release is an unsigned portable zip. Windows SmartScreen may warn when the
-executables are first run; there is currently no installer and no code signing.
-- Download `obsbot4windows-<version>-windows-x86_64.zip` from the
+- Windows 10 or 11, x64, with WebView2 (the installer embeds the bootstrapper when a system WebView2 runtime is missing).
+- Download the latest release from the
   [releases](https://github.com/Levosilimo/obsbot4windows/releases) page (or the `windows`
-  workflow artifact of the build run). `SHA256SUMS.txt` lists the zip's SHA-256. The zip
-  contains `obsbot4windowsd.exe`, `obsbot4windows.exe`, `README.md`, `LICENSE`,
-  `CHANGELOG.md`, and its own `SHA256SUMS.txt` for those files.
+  workflow artifact of the build run):
+  - `obsbot4windows-<version>-windows-x86_64-setup.exe` - per-user NSIS installer, no admin
+    required. It installs `obsbot4windows-gui.exe` and `obsbot4windows.exe` into
+    `%LOCALAPPDATA%\OBSBot4Windows`, adds a Start Menu entry and an uninstaller, and offers
+    Start with Windows. The GUI tray and Diagnostics screen can check for updates; the
+    updater downloads a signed installer and runs it passively after confirmation.
+  - `obsbot4windows-<version>-windows-x86_64-setup.exe.sig` and `latest.json` - updater
+    signature and manifest. Updates are verified with the minisign public key embedded in
+    `app/src-tauri/tauri.conf.json`; the signature also binds the app version.
+  - `obsbot4windows-<version>-windows-x86_64.zip` - portable CLI/headless package with
+    `obsbot4windowsd.exe`, `obsbot4windows.exe`, `README.md`, `LICENSE`, `CHANGELOG.md` and
+    its own `SHA256SUMS.txt`.
+  - `SHA256SUMS.txt` - SHA-256 checksums for every release asset.
+- The installer is unsigned unless the repository Authenticode secrets are configured;
+  Windows SmartScreen may warn on first run and Smart App Control may block it. Check
+  `SHA256SUMS.txt` before running any downloaded file.
 
-To build and package from source (Rust 1.88 or newer with the MSVC toolchain, PowerShell):
+To build and package from source (Rust 1.94 or newer with the MSVC toolchain, Node.js and
+PowerShell):
 
 ```powershell
 cargo build --release --locked -p obsbot4windows --bins
+.\scripts\prepare-desktop.ps1
+$env:TAURI_SIGNING_PRIVATE_KEY = "C:\path\to\private-key"
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<key password>"
+Push-Location app
+npm ci
+npm run tauri build
+Pop-Location
+.\scripts\package-desktop.ps1   # writes dist\...-setup.exe, .sig and latest.json
 .\scripts\package-windows.ps1    # writes dist\obsbot4windows-<version>-windows-x86_64.zip
 ```
 
-GitHub Actions `.github/workflows/windows.yml` runs formatting, clippy, the workspace tests,
-the release build and this packaging step on `windows-latest`, uploads the zip and
-`SHA256SUMS.txt` as an artifact, and on a `v*.*.*` tag uploads them to the GitHub release.
+Optional Authenticode signing reads `WINDOWS_CERTIFICATE_PFX_BASE64` and
+`WINDOWS_CERTIFICATE_PASSWORD`: run `scripts\sign-windows.ps1 -Stage binaries` before
+`npm run tauri build` and `scripts\sign-windows.ps1 -Stage installer` after it. The installer
+step re-signs the installer and refreshes its updater signature. Without those variables both
+steps leave the binaries unsigned.
+
+GitHub Actions `.github/workflows/windows.yml` runs the frontend checks, formatting, clippy,
+the workspace tests, release CLI build, sidecar staging, Tauri NSIS and updater build,
+optional Authenticode signing, and both packaging steps on `windows-latest`. It uploads the
+installer, `.sig`, `latest.json`, portable zip and `SHA256SUMS.txt` as an artifact, and on a
+`v*.*.*` tag verifies the tag matches the Cargo version, verifies the checksums and publishes
+those assets to the GitHub release. Configure `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as repository secrets for a signed update build;
+Authenticode signing additionally uses `WINDOWS_CERTIFICATE_PFX_BASE64` and
+`WINDOWS_CERTIFICATE_PASSWORD`.
 
 ### Start the daemon and use the CLI
 
@@ -156,9 +188,19 @@ protocol on Windows when invoked from a source build.
   was not driven in a signed-in meeting, and untested features remain unverified.
 - **The camera must be attached to Windows.** Passing it through to WSL or another VM is not
   a supported Windows port path.
-- **Unsigned portable build.** There is no installer, automatic startup at login, service
-  manager, tray icon or GUI. Start `obsbot4windowsd.exe` manually; closing its console stops
-  the daemon.
+- **Unsigned installer by default.** Authenticode signing runs only when
+  `WINDOWS_CERTIFICATE_PFX_BASE64` and `WINDOWS_CERTIFICATE_PASSWORD` are configured;
+  SmartScreen may warn and Smart App Control may block an unsigned installer. Update
+  signatures are minisign signatures over the installer and manifest, not Authenticode.
+- **Installer and GUI hardware matrix pending.** The installed package, tray, updater and
+  uninstall flows were verified locally against a fake daemon and a per-user
+  install/reinstall/uninstall cycle; a clean Windows VM matrix and control of the real
+  Tiny 2 Lite through the installed app are tracked in issue #17. The owned unit's UVC
+  extension unit is currently wedged pending a physical USB replug.
+- **CLI is not added to PATH.** The installer places `obsbot4windows.exe` next to the GUI in
+  `%LOCALAPPDATA%\OBSBot4Windows` without changing PATH; add that directory to PATH manually
+  or use the portable zip. The standalone foreground daemon `obsbot4windowsd.exe` is in the
+  portable zip; the GUI hosts the daemon while it runs.
 - **Linux V4L2 tooling does not apply.** The udev rule, `obsbot4linux-v4l2map` helper and
   `v4l2-ctl` control mapping are Linux-only. Use the Windows daemon and CLI as the source of
   truth for settings.
@@ -174,7 +216,7 @@ protocol on Windows when invoked from a source build.
   write side closes the connection. `obsbot4windows.exe watch` exits on Ctrl+C or Ctrl+Break
   after finishing the current line.
 - **Linux-only packaging and scripts** (`.deb`/`.rpm`/Arch packages, systemd units, shell
-  completions, `scripts/check-model.sh`) are not part of the Windows zip.
+  completions, `scripts/check-model.sh`) are not part of the Windows installer or zip.
 
 ## Use
 

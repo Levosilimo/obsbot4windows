@@ -64,9 +64,19 @@ try {
 } finally {
     $archive.Dispose()
 }
-$zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-[System.IO.File]::WriteAllText($sums, "$zipHash  $stageName.zip`n", $utf8)
+$artifacts = @(Get-Item -LiteralPath $zip)
+$setupName = "obsbot4windows-$version-windows-x86_64-setup.exe"
+foreach ($extra in @($setupName, "$setupName.sig", "latest.json")) {
+    $candidate = Join-Path $output $extra
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+        $artifacts += Get-Item -LiteralPath $candidate
+    }
+}
+$checksumLines = $artifacts | Sort-Object Name -Unique | ForEach-Object {
+    $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $($_.Name)"
+}
+[System.IO.File]::WriteAllText($sums, (($checksumLines -join "`n") + "`n"), $utf8)
 Remove-Item -LiteralPath $stage -Recurse -Force
 
 Write-Output "packaged $zip"
-Write-Output "$zipHash  $stageName.zip"

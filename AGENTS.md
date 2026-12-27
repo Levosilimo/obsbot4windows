@@ -18,7 +18,7 @@ Repository: `Levosilimo/obsbot4windows`, a Windows port of `hellwand/obsbot4linu
 - `cargo fmt --check`
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace --locked`
-- On Windows: the same three commands with the MSVC toolchain, plus `npm ci`, `npm run check`, `npm test` and `npm run build` in `app/` before cargo clippy/test so the Tauri context has `app/dist`; build the production desktop app with `npm run tauri build -- --no-bundle` in `app/` (plain `cargo build` embeds the dev URL).
+- On Windows: the same three commands with the MSVC toolchain, plus `npm ci`, `npm run check`, `npm test` and `npm run build` in `app/` before cargo clippy/test so the Tauri context has `app/dist`; build the production desktop app with `npm run tauri build` in `app/` for installers and updater artifacts, or `npm run tauri build -- --no-bundle` for a quick desktop compile (plain `cargo build` embeds the dev URL). The NSIS build expects `scripts/prepare-desktop.ps1` and signing expects `TAURI_SIGNING_PRIVATE_KEY`/`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 - `lefthook` pre-commit runs format, clippy, the doctrine gates and aislop; the full `cargo test --workspace --locked` runs on pre-push and in CI. `bunx @commitlint/cli@21 --edit <file>` checks the message; `bunx block-no-verify` forbids bypasses.
 
 ## Module map
@@ -74,20 +74,25 @@ Port-owned crates:
 - `crates/obsbot4windows/src/bin/obsbot4windowsd.rs` - Windows daemon entry point: arguments, fake mode, console Ctrl handler and clean shutdown.
 - `crates/obsbot4windows/src/bin/obsbot4windows.rs` - Windows CLI entry point dispatching to the shared command-line library.
 - `crates/obsbot4windows/tests/cli.rs` - CLI integration tests over the local IPC endpoint: commands, JSON output, watch events and error paths.
-- `scripts/package-windows.ps1` - portable Windows zip packaging: version from `cargo metadata`, release binaries, docs, internal and external `SHA256SUMS.txt`.
-- `.github/workflows/windows.yml` - Windows CI: fmt, clippy, workspace tests, desktop frontend and app build, release build, packaged artifact upload and tag release asset upload.
+- `scripts/prepare-desktop.ps1` - stages the desktop sidecar `obsbot4windows.exe` and license for the Tauri NSIS build.
+- `scripts/package-desktop.ps1` - collects the NSIS installer, updater signature, `.sig` and `latest.json` into `dist/`.
+- `scripts/sign-windows.ps1` - optional Authenticode signing of binaries before bundling and the installer after bundling, refreshing the updater signature.
+- `scripts/package-windows.ps1` - Windows packaging: version from `cargo metadata`, portable zip with docs and internal `SHA256SUMS.txt`, plus external checksums for all release assets.
+- `.github/workflows/windows.yml` - Windows CI: frontend checks, fmt, clippy, workspace tests, release CLI build, sidecar staging, NSIS/updater build, optional signing, packaging, artifact upload and tag release asset publication.
 
 Desktop app (#13):
 
 - `app/src-tauri/Cargo.toml` - Tauri desktop package `obsbot4windows-gui`, Windows-gated Tauri dependencies and workspace members shared with the daemon.
 - `app/src-tauri/build.rs` - runs `tauri-build::build()` on Windows only.
-- `app/src-tauri/tauri.conf.json` - Tauri 2 product, window, CSP, frontend build commands and NSIS bundle metadata.
+- `app/src-tauri/tauri.conf.json` - Tauri 2 product, window, CSP, frontend build commands, updater public key/endpoint and NSIS bundle metadata.
+- `app/src-tauri/installer/hooks.nsh` - NSIS hooks that stop the app and daemon before install/uninstall, clear autostart values and refresh shell icons.
 - `app/src-tauri/capabilities/default.json` - main-window capability with core permissions.
 - `app/src-tauri/icons/32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico` - generated application icons.
 - `app/src-tauri/src/lib.rs` - crate root exposing the bridge and Windows `run` entry.
 - `app/src-tauri/src/main.rs` - binary entry point calling the Windows app entry and rejecting other platforms.
 - `app/src-tauri/src/bridge.rs` - protocol-2 daemon bridge: endpoint attachment or embedded fake/real daemon, typed hello/get replies, event watch loop, fake CLI argument parser and bridge tests.
-- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `diagnostics_info`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
+- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `diagnostics_info`, `check_update`, `install_update`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state/updater plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
+- `app/src-tauri/src/updater.rs` - updater check/install bridge over `tauri-plugin-updater`, typed update info and shutdown-before-install handling.
 - `app/src-tauri/src/diagnostics.rs` - app version, bounded application log, sanitized devices report, project link allow-list and Windows shell open.
 - `app/src-tauri/src/tray_model.rs` - tray status, tooltip, wake/sleep, tracking-mode and preset view model built from bridge events, with unit tests.
 - `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts (`check`, `test`, `build`).

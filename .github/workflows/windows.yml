@@ -41,22 +41,48 @@ jobs:
           $version = ($metadata.packages | Where-Object { $_.name -eq 'obsbot4windows' }).version
           if (-not $version) { throw 'obsbot4windows version missing from cargo metadata' }
           "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Build release binaries
+        run: cargo build --release --locked -p obsbot4windows --bins
+      - name: Prepare desktop sidecar
+        shell: pwsh
+        run: ./scripts/prepare-desktop.ps1
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
-      - name: Build desktop app
+      - name: Sign application binaries
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./scripts/sign-windows.ps1 -Stage binaries
+      - name: Build desktop installer and updater artifacts
         working-directory: app
-        run: npm run tauri build -- --no-bundle
-      - name: Build release binaries
-        run: cargo build --release --locked -p obsbot4windows --bins
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build
+      - name: Sign installer and refresh updater signature
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_PFX_BASE64 }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./scripts/sign-windows.ps1 -Stage installer
+      - name: Package desktop installer and updater manifest
+        shell: pwsh
+        run: ./scripts/package-desktop.ps1
       - name: Package portable zip
         shell: pwsh
         run: ./scripts/package-windows.ps1
-      - name: Upload portable artifact
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: obsbot4windows-${{ steps.meta.outputs.version }}-windows-x64
           path: |
+            dist/obsbot4windows-${{ steps.meta.outputs.version }}-windows-x86_64-setup.exe
+            dist/obsbot4windows-${{ steps.meta.outputs.version }}-windows-x86_64-setup.exe.sig
+            dist/latest.json
             dist/obsbot4windows-${{ steps.meta.outputs.version }}-windows-x86_64.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
@@ -89,8 +115,10 @@ jobs:
           VERSION: ${{ needs.windows.outputs.version }}
         run: |
           set -euo pipefail
+          setup="obsbot4windows-${VERSION}-windows-x86_64-setup.exe"
           zip="obsbot4windows-${VERSION}-windows-x86_64.zip"
+          notes="Windows x64 installer and portable CLI zip for OBSBot4Windows ${TAG}. Updates verify with the bundled minisign public key through latest.json. Installers are unsigned unless an Authenticode certificate secret is configured; SmartScreen may warn on first run. Verify all assets with SHA256SUMS.txt."
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "OBSBot4Windows $TAG" --notes "Unsigned portable Windows x64 build of OBSBot4Windows $TAG. Download ${zip} and verify it with SHA256SUMS.txt." || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "OBSBot4Windows $TAG" --notes "$notes" || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
           fi
-          gh release upload "$TAG" "dist/${zip}" "dist/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$TAG" "dist/${setup}" "dist/${setup}.sig" "dist/latest.json" "dist/${zip}" "dist/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
