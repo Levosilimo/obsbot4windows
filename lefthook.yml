@@ -19,7 +19,12 @@ pre-commit:
       run: cargo clippy --workspace --all-targets --locked --quiet -- -D warnings
       fail_text: "fix clippy warnings; warnings are errors"
     gates:
-      glob: "*.{rs,toml,md}"
+      glob:
+        - "*.rs"
+        - "*.toml"
+        - "AGENTS.md"
+        - "PLAN.md"
+        - ".github/ISSUE_TEMPLATE/port-task.md"
       run: cargo test --locked --quiet -p obsbot-gates
       fail_text: "doctrine gates failed; run cargo test -p obsbot-gates"
     aislop:
@@ -29,5 +34,9 @@ pre-commit:
 pre-push:
   commands:
     tests:
+      glob:
+        - "*.rs"
+        - "*.toml"
+        - "*.lock"
       run: cargo test --workspace --locked --quiet
       fail_text: "workspace tests failed; run cargo test --workspace --locked and read the failing test"
