@@ -98,7 +98,7 @@ Desktop app (#13):
 - `app/src-tauri/icons/32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico` - generated application icons.
 - `app/src-tauri/src/lib.rs` - crate root exposing the bridge and Windows `run` entry.
 - `app/src-tauri/src/main.rs` - binary entry point calling the Windows app entry and rejecting other platforms.
-- `app/src-tauri/src/bridge.rs` - protocol-2 daemon bridge: endpoint attachment or embedded fake/real daemon, typed hello/get replies, event watch loop, fake CLI argument parser and bridge tests.
+- `app/src-tauri/src/bridge.rs` - re-export of the shared `obsbot4windows-gui-bridge` crate for the frozen Tauri shell.
 - `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `preview_status`, `preview_start`, `preview_stop`, `preview_snapshot`, `diagnostics_info`, `check_update`, `install_update`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state/updater plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
 - `app/src-tauri/src/updater.rs` - updater check/install bridge over `tauri-plugin-updater`, typed update info and shutdown-before-install handling.
 - `app/src-tauri/src/diagnostics.rs` - app version, bounded application log, sanitized devices report, project link allow-list and Windows shell open.
@@ -121,7 +121,8 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/lib.rs` - core UI module exports.
 - `crates/obsbot4windows-gui-core/src/theme.rs` - dark/light color palettes, WCAG contrast helper and layout constants.
 - `crates/obsbot4windows-gui-core/src/layout.rs` - responsive card layout for the status-first shell.
-- `crates/obsbot4windows-gui-core/src/model.rs` - UI state, hit regions, pointer/drag handling, effects, gimbal mapping and keyboard shortcuts.
+- `crates/obsbot4windows-gui-core/src/model.rs` - UI state, hit regions, pointer/drag handling, effects, gimbal mapping, commands and keyboard shortcuts.
+- `crates/obsbot4windows-gui-core/src/binding.rs` - protocol description/state mapping into labels, values, units, constraints, requirements, pending/unread flags, actions and gating-ready field views.
 - `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview frame/format data shared by the core and platform layers.
 - `crates/obsbot4windows-gui-core/src/painter.rs` - minimal `Painter` trait, `TextStyle` and text alignment contract implemented by backends.
 - `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, preview, redraw, clipboard and file dialogs.
@@ -132,11 +133,15 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/views/settings.rs` - dense image settings rows for brightness, frame rate, auto zoom and exposure.
 - `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - Media Foundation preview card, live/format badges and footer stats.
 - `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card and Center/Stop controls.
-- `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views, effects, clipboard and file dialogs on Linux CI.
+- `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI.
 - `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
 - `crates/obsbot4windows-gui-native/src/lib.rs` - Windows entry export and non-Windows stub.
-- `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light` and `--no-preview`.
-- `crates/obsbot4windows-gui-native/src/app.rs` - native app state, Direct2D paint pass, event dispatch, Host implementation, clipboard and file dialogs.
+- `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light`, `--no-preview` and `--fake` (through the shared bridge parser), plus the daemon endpoint.
+- `crates/obsbot4windows-gui-native/src/app.rs` - native app state, Direct2D paint pass, event dispatch, daemon command sending, Host implementation, clipboard and file dialogs.
+- `crates/obsbot4windows-gui-native/src/backend.rs` - daemon bridge worker thread: attach/embedded daemon, initial hello/state, live watch subscription, command execution and backend event queue.
+- `crates/obsbot4windows-gui-bridge/Cargo.toml` - shared protocol-2 daemon bridge crate used by both the native and frozen Tauri GUIs.
+- `crates/obsbot4windows-gui-bridge/src/lib.rs` - daemon endpoint attachment or embedded fake/real daemon, hello/get/set/do replies, event watch loop with interruptible receiver, fake CLI argument parser and bridge tests.
+- `crates/obsbot4windows-gui-bridge/tests/native_state.rs` - real fake-daemon integration tests driving the native core `State` through hello/state/live-pose, write/action readback, pending/error and disconnect cleanup.
 - `crates/obsbot4windows-gui-native/src/platform.rs` - Win32 window, DWM dark/light theme, DPI handling, message loop and input dispatch.
 - `crates/obsbot4windows-gui-native/src/painter.rs` - Direct2D/DirectWrite `Painter` implementation, preview bitmap upload and BGRA conversion.
 - `crates/obsbot4windows-gui-native/src/preview.rs` - Media Foundation preview worker thread and frame handoff.

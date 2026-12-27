@@ -106,6 +106,36 @@ pub struct Receiver {
 }
 
 impl Receiver {
+    pub fn recv_timeout(&mut self, timeout: Duration) -> Option<Result<Incoming, ClientError>> {
+        if self.done {
+            return None;
+        }
+        let due = lock(&self.pending).values().min().copied();
+        let wait = match due {
+            None => timeout,
+            Some(at) => timeout.min(at.saturating_duration_since(Instant::now())),
+        };
+        match self.rx.recv_timeout(wait) {
+            Ok(Ok(item)) => Some(Ok(item)),
+            Ok(Err(error)) => {
+                self.done = true;
+                Some(Err(error))
+            }
+            Err(RecvTimeoutError::Timeout) if self.overdue() => {
+                self.done = true;
+                let _ = self.stream.shutdown(Shutdown::Both);
+                Some(Err(ClientError::Timeout))
+            }
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => {
+                self.done = true;
+                None
+            }
+        }
+    }
+}
+
+impl Receiver {
     fn overdue(&self) -> bool {
         let now = Instant::now();
         lock(&self.pending).values().any(|due| *due <= now)

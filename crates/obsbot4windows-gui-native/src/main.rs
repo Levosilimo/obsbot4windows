@@ -1,6 +1,16 @@
 fn main() {
-    let arguments: Vec<String> = std::env::args().collect();
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
     let light = arguments.iter().any(|argument| argument == "--light");
     let preview_enabled = !arguments.iter().any(|argument| argument == "--no-preview");
-    obsbot4windows_gui_native::run(light, preview_enabled);
+    #[cfg(windows)]
+    {
+        let fake = obsbot4windows_gui_bridge::parse_fake_args(&arguments)
+            .unwrap_or_else(|message| panic!("{message}"));
+        let endpoint = obsbot_proto::ipc::endpoint_path().unwrap_or_default();
+        obsbot4windows_gui_native::run_app(light, preview_enabled, endpoint, fake);
+    }
+    #[cfg(not(windows))]
+    {
+        obsbot4windows_gui_native::run_app(light, preview_enabled, std::path::PathBuf::new(), None);
+    }
 }

@@ -2561,6 +2561,7 @@ dependencies = [
  "obsbot-proto",
  "obsbot-windows",
  "obsbot4linuxd",
+ "obsbot4windows-gui-bridge",
  "serde",
  "serde_json",
  "tauri",
@@ -2572,14 +2573,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "obsbot4windows-gui-bridge"
+version = "1.5.0"
+dependencies = [
+ "obsbot-device",
+ "obsbot-proto",
+ "obsbot4linuxd",
+ "obsbot4windows-gui-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "obsbot4windows-gui-core"
 version = "1.5.0"
+dependencies = [
+ "obsbot-device",
+ "obsbot-proto",
+ "serde_json",
+]
 
 [[package]]
 name = "obsbot4windows-gui-native"
 version = "1.5.0"
 dependencies = [
+ "obsbot-proto",
  "obsbot-windows",
+ "obsbot4windows-gui-bridge",
  "obsbot4windows-gui-core",
  "windows",
  "windows-numerics",

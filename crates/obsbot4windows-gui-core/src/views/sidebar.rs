@@ -1,4 +1,4 @@
-use crate::model::{Hit, RectF};
+use crate::model::{ConnectionState, Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
 use crate::theme::SIDEBAR_WIDTH;
 use crate::view::View;
@@ -67,9 +67,13 @@ impl Sidebar {
             view.pal.text,
             TextAlign::Left,
         );
+        let tagline = match view.state.device_model() {
+            Some(model) => format!("{model} · Native UI"),
+            None => "Native UI".into(),
+        };
         view.text(
             RectF::new(58.0, 38.0, 150.0, 16.0),
-            "Tiny 2 Lite · Native UI",
+            &tagline,
             TextStyle::new(10.5, 450),
             view.pal.muted,
             TextAlign::Left,
@@ -103,24 +107,46 @@ impl Sidebar {
             view.pal.border,
             1.0,
         );
-        view.circle((26.0, top + 19.0), 3.5, view.pal.green);
+        let dot = match &view.state.connection {
+            ConnectionState::Disconnected(_) => view.pal.red,
+            ConnectionState::Connecting => view.pal.amber,
+            ConnectionState::Connected if view.state.error.is_some() => view.pal.red,
+            ConnectionState::Connected if !view.state.available => view.pal.amber,
+            ConnectionState::Connected if view.state.asleep => view.pal.amber,
+            ConnectionState::Connected => view.pal.green,
+        };
+        view.circle((26.0, top + 19.0), 3.5, dot);
+        let name = view
+            .state
+            .device_name()
+            .map(str::to_string)
+            .unwrap_or_else(|| "No camera".into());
         view.text(
-            RectF::new(36.0, top + 10.0, 150.0, 18.0),
-            "OBSBOT Tiny 2 Lite",
+            RectF::new(36.0, top + 10.0, 164.0, 18.0),
+            &name,
             TextStyle::new(11.5, 650),
             view.pal.text,
             TextAlign::Left,
         );
+        let firmware = view.state.firmware().unwrap_or("—");
+        let usb = view.state.usb_id().unwrap_or_else(|| "—".into());
+        let facts = format!("Firmware {firmware} · USB {usb}");
         view.text(
-            RectF::new(24.0, top + 30.0, 170.0, 16.0),
-            "Firmware 6.2.5.3 · USB 3564:fef9",
+            RectF::new(24.0, top + 30.0, 176.0, 16.0),
+            &facts,
             TextStyle::new(9.5, 450),
             view.pal.muted,
             TextAlign::Left,
         );
+        let rev = view
+            .state
+            .rev
+            .map(|rev| format!("rev {rev}"))
+            .unwrap_or_else(|| "rev —".into());
+        let status = format!("{rev} · {}", view.state.connection_label());
         view.text(
-            RectF::new(24.0, top + 46.0, 170.0, 16.0),
-            "rev 13 · daemon connected",
+            RectF::new(24.0, top + 46.0, 176.0, 16.0),
+            &status,
             TextStyle::new(9.5, 450),
             view.pal.muted,
             TextAlign::Left,

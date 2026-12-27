@@ -9,6 +9,7 @@ members = [
     "crates/obsbot-proto",
     "crates/obsbot4linuxd",
     "crates/obsbot4windows",
+    "crates/obsbot4windows-gui-bridge",
     "crates/obsbot4windows-gui-core",
     "crates/obsbot4windows-gui-native",
 ]
@@ -31,6 +32,7 @@ obsbot-windows = { path = "crates/obsbot-windows" }
 obsbot4linux = { path = "crates/obsbot4linux" }
 obsbot4linuxd = { path = "crates/obsbot4linuxd" }
 obsbot4windows = { path = "crates/obsbot4windows" }
+obsbot4windows-gui-bridge = { path = "crates/obsbot4windows-gui-bridge" }
 obsbot4windows-gui-core = { path = "crates/obsbot4windows-gui-core" }
 schemars = "1.2"
 base64 = "0.23"

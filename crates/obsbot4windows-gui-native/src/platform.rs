@@ -1,6 +1,8 @@
 use crate::app::NativeApp;
+use crate::backend::BACKEND_MESSAGE;
 use obsbot4windows_gui_core::host::Host;
 use std::ffi::c_void;
+use std::path::PathBuf;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_ALPHA_MODE_IGNORE};
 use windows::Win32::Graphics::Direct2D::{
@@ -32,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-pub fn run(light: bool, preview_enabled: bool) {
+pub fn run(light: bool, preview_enabled: bool, endpoint: PathBuf, fake: Option<Vec<String>>) {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let instance = GetModuleHandleW(None).expect("module handle");
@@ -57,7 +59,7 @@ pub fn run(light: bool, preview_enabled: bool) {
         let window = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class_name,
-            w!("OBSBOT4Windows — Native Direct2D spike"),
+            w!("OBSBOT4Windows"),
             style | WS_VISIBLE,
             80,
             60,
@@ -81,6 +83,8 @@ pub fn run(light: bool, preview_enabled: bool) {
             dwrite,
             light,
             preview_enabled,
+            endpoint,
+            fake,
         ));
         let mut client = RECT::default();
         let _ = GetClientRect(window, &mut client);
@@ -88,6 +92,7 @@ pub fn run(light: bool, preview_enabled: bool) {
         let height = (client.bottom - client.top).max(1) as u32;
         app.on_size(width, height, GetDpiForWindow(window));
         SetWindowLongPtrW(window, GWLP_USERDATA, &mut *app as *mut NativeApp as isize);
+        app.start_backend();
         if preview_enabled {
             app.start_preview();
         }
@@ -240,6 +245,10 @@ unsafe extern "system" fn wndproc(
             value if value == WM_APP + 1 => {
                 app.sync_preview();
                 app.request_redraw();
+                LRESULT(0)
+            }
+            value if value == BACKEND_MESSAGE => {
+                app.sync_backend();
                 LRESULT(0)
             }
             WM_DESTROY => {

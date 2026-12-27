@@ -18,6 +18,8 @@ obsbot4windows-gui-core.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 obsbot-windows.workspace = true
+obsbot-proto.workspace = true
+obsbot4windows-gui-bridge.workspace = true
 windows = { version = "0.62", features = [
     "Foundation",
     "Win32_Foundation",

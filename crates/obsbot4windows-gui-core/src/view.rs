@@ -68,13 +68,26 @@ impl<'a> View<'a> {
         self.state.hits.push((hit, rect));
     }
 
+    pub fn register_hit(&mut self, hit: Hit, rect: RectF) {
+        if self.state.hit_disabled_reason(hit).is_none() {
+            self.hit(hit, rect);
+        }
+    }
+
+    pub fn hit_disabled_reason(&self, hit: Hit) -> Option<String> {
+        self.state.hit_disabled_reason(hit)
+    }
+
     pub fn is_hover(&self, hit: Hit) -> bool {
         self.state.hover == Some(hit)
     }
 
     pub fn button(&mut self, hit: Hit, rect: RectF, label: &str, primary: bool) {
-        let hovered = self.is_hover(hit);
-        let (bg, border, text) = if primary {
+        let disabled = self.state.hit_disabled_reason(hit);
+        let hovered = !disabled.is_some() && self.is_hover(hit);
+        let (bg, border, text) = if disabled.is_some() {
+            (self.pal.subtle, self.pal.border, self.pal.muted)
+        } else if primary {
             (
                 if hovered {
                     self.pal.accent_hover
@@ -109,7 +122,9 @@ impl<'a> View<'a> {
             text,
             TextAlign::Center,
         );
-        self.hit(hit, rect);
+        if disabled.is_none() {
+            self.hit(hit, rect);
+        }
     }
 
     pub fn pill(&mut self, rect: RectF, label: &str, color: Color, dot: Option<Color>) {

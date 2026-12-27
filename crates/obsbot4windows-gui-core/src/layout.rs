@@ -18,7 +18,7 @@ impl Layout {
         let avail_h = client_h - CONTENT_TOP - 20.0;
         let left_w = content_w - RIGHT_COLUMN_WIDTH - CARD_GAP;
         let health_h = 148.0;
-        let quick_h = 136.0;
+        let quick_h = 170.0;
         let settings_h = avail_h - health_h - quick_h - CARD_GAP * 2.0;
         let preview_h = 300.0;
         let gimbal_h = avail_h - preview_h - CARD_GAP;

@@ -1,9 +1,11 @@
+use crate::backend::{BackendEvent, BackendHandle};
 use crate::painter::Direct2DPainter;
 use crate::platform;
 use crate::preview::{PreviewHandle, PreviewShared, spawn_preview};
+use obsbot4windows_gui_bridge::BridgeEvent;
 use obsbot4windows_gui_core::host::Host;
 use obsbot4windows_gui_core::layout::Layout;
-use obsbot4windows_gui_core::model::{Effect, State};
+use obsbot4windows_gui_core::model::{Effect, State, UiCommand};
 use obsbot4windows_gui_core::preview::PreviewData;
 use obsbot4windows_gui_core::theme::Palette;
 use obsbot4windows_gui_core::view::View;
@@ -35,6 +37,10 @@ pub struct NativeApp {
     preview_data: PreviewData,
     shared: Arc<Mutex<PreviewShared>>,
     preview: Option<PreviewHandle>,
+    endpoint: PathBuf,
+    fake: Option<Vec<String>>,
+    backend_shared: Arc<Mutex<Vec<BackendEvent>>>,
+    backend: Option<BackendHandle>,
 }
 
 impl NativeApp {
@@ -44,6 +50,8 @@ impl NativeApp {
         dwrite: IDWriteFactory,
         light: bool,
         preview_enabled: bool,
+        endpoint: PathBuf,
+        fake: Option<Vec<String>>,
     ) -> Self {
         let preview_data = PreviewData {
             enabled: preview_enabled,
@@ -57,7 +65,57 @@ impl NativeApp {
             preview_data,
             shared: Arc::new(Mutex::new(PreviewShared::default())),
             preview: None,
+            endpoint,
+            fake,
+            backend_shared: Arc::new(Mutex::new(Vec::new())),
+            backend: None,
         }
+    }
+
+    pub fn start_backend(&mut self) {
+        let (handle, shared) =
+            crate::backend::spawn(self.hwnd, self.endpoint.clone(), self.fake.clone());
+        self.backend_shared = shared;
+        self.backend = Some(handle);
+    }
+
+    pub fn sync_backend(&mut self) {
+        let events = {
+            let mut queue = self.backend_shared.lock().unwrap();
+            std::mem::take(&mut *queue)
+        };
+        if events.is_empty() {
+            return;
+        }
+        for event in events {
+            match event {
+                BackendEvent::Bridge(event) => match event {
+                    BridgeEvent::Connected { hello } => self.state.apply_hello(&hello),
+                    BridgeEvent::Devices { devices } => self.state.apply_devices(&devices),
+                    BridgeEvent::State { device, rev, state } => {
+                        self.state.apply_state(&device, rev, &state)
+                    }
+                    BridgeEvent::Disconnected { message } => self.state.disconnected(&message),
+                },
+                BackendEvent::CommandFinished { command, result } => {
+                    self.state.apply_command_finished(&command, result)
+                }
+            }
+        }
+        self.request_redraw();
+    }
+
+    fn send_command(&mut self, command: UiCommand) {
+        self.state.apply_command_started(&command);
+        let result = self
+            .backend
+            .as_ref()
+            .map(|backend| backend.send(command.clone()))
+            .unwrap_or_else(|| Err("backend is not running".into()));
+        if let Err(message) = result {
+            self.state.apply_command_finished(&command, Err(message));
+        }
+        self.request_redraw();
     }
 
     pub fn on_size(&mut self, width: u32, height: u32, dpi: u32) {
@@ -142,6 +200,9 @@ impl NativeApp {
         if let Some(mut handle) = self.preview.take() {
             handle.stop();
         }
+        if let Some(mut backend) = self.backend.take() {
+            backend.stop();
+        }
     }
 
     fn dispatch_effects(&mut self, effects: &[Effect]) {
@@ -151,6 +212,7 @@ impl NativeApp {
                 Effect::PreviewStart => self.start_preview(),
                 Effect::PreviewStop => self.stop_preview(),
                 Effect::Redraw => self.request_redraw(),
+                Effect::Command(command) => self.send_command(command.clone()),
             }
         }
     }

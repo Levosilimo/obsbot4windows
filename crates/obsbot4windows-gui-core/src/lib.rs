@@ -1,3 +1,4 @@
+pub mod binding;
 pub mod host;
 pub mod layout;
 pub mod model;

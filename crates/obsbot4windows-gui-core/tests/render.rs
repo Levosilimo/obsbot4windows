@@ -1,11 +1,15 @@
+use obsbot_proto::description::Description;
+use obsbot_proto::{Device, HelloOk, RevState, State as ProtoState, Support, Usb};
 use obsbot4windows_gui_core::host::Host;
 use obsbot4windows_gui_core::layout::Layout;
-use obsbot4windows_gui_core::model::{Effect, Hit, RectF, State};
+use obsbot4windows_gui_core::model::{Effect, Hit, RectF, State, UiCommand};
 use obsbot4windows_gui_core::painter::{Painter, TextAlign, TextStyle};
 use obsbot4windows_gui_core::preview::PreviewData;
 use obsbot4windows_gui_core::theme::Color;
 use obsbot4windows_gui_core::view::View;
 use obsbot4windows_gui_core::views::draw_views;
+use serde_json::json;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 struct MockPainter {
@@ -74,6 +78,7 @@ impl Painter for MockPainter {
 struct MockHost {
     events: Vec<String>,
     clipboard: Option<String>,
+    commands: Vec<UiCommand>,
 }
 
 impl MockHost {
@@ -81,6 +86,7 @@ impl MockHost {
         Self {
             events: Vec::new(),
             clipboard: None,
+            commands: Vec::new(),
         }
     }
 
@@ -91,6 +97,7 @@ impl MockHost {
                 Effect::PreviewStart => self.start_preview(),
                 Effect::PreviewStop => self.stop_preview(),
                 Effect::Redraw => self.request_redraw(),
+                Effect::Command(command) => self.commands.push(command.clone()),
             }
         }
     }
@@ -130,11 +137,80 @@ impl Host for MockHost {
     }
 }
 
+pub fn description() -> Description {
+    obsbot_device::models::tiny2lite::description::description()
+}
+
+pub fn proto_state() -> ProtoState {
+    let mut state = ProtoState::new(true);
+    state.set("asleep", json!(false));
+    state.set("on_air.active", json!(false));
+    state.set("on_air.apps", json!([]));
+    state.set("gimbal.pan", json!(37.2));
+    state.set("gimbal.tilt", json!(-12.4));
+    state.set("tracking.mode", json!("normal"));
+    state.set("tracking.target.detected", json!(false));
+    state.set("image.brightness", json!(55));
+    state.set("image.frame_rate", json!(30));
+    state.set("framing.auto_zoom", json!(true));
+    state.set("exposure.mode", json!("manual"));
+    state.set("exposure.time", json!(7800));
+    state.set("zoom.field_of_view", json!("wide"));
+    state.set("usb.name", json!("OBSBOT Tiny 2 Lite"));
+    state
+}
+
+pub fn device() -> Device {
+    Device {
+        id: "sn:test".into(),
+        name: "OBSBOT Tiny 2 Lite".into(),
+        model: "tiny2lite".into(),
+        support: Support::Tested,
+        serial: None,
+        firmware: Some("6.2.5.3".into()),
+        video_node: None,
+        available: true,
+        replaced_by: None,
+        leased_by: None,
+        usb: Usb {
+            vendor: "3564".into(),
+            product: "fef9".into(),
+            product_name: None,
+            bcd_device: "0510".into(),
+            path: "1-2".into(),
+            serial_present: false,
+            interfaces: Vec::new(),
+            extension_units: Vec::new(),
+        },
+        description: description(),
+    }
+}
+
+pub fn connected_state(light: bool) -> State {
+    let mut state = State::new(light);
+    let device = device();
+    let mut states = BTreeMap::new();
+    states.insert(
+        device.id.clone(),
+        RevState {
+            rev: 13,
+            state: proto_state(),
+        },
+    );
+    state.apply_hello(&HelloOk {
+        protocol: 2,
+        daemon: "test".into(),
+        devices: vec![device],
+        states,
+    });
+    state
+}
+
 #[test]
 fn native_ui_mock_backend_renders_all_views_in_both_themes() {
     for light in [false, true] {
         let mut painter = MockPainter::new();
-        let mut state = State::new(light);
+        let mut state = connected_state(light);
         let preview = PreviewData {
             pixels: vec![10, 20, 30, 255],
             size: (1, 1),
@@ -152,29 +228,77 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
         assert!(painter.labels.iter().any(|label| label == "Overview"));
         assert!(painter.labels.iter().any(|label| label == "Camera preview"));
         assert!(painter.labels.iter().any(|label| label == "Gimbal pad"));
+        assert!(painter.labels.iter().any(|label| label.contains("55")));
+        assert!(painter.labels.iter().any(|label| label.contains("37.2")));
+        assert!(painter.labels.iter().any(|label| label.contains("6.2.5.3")));
+        assert!(
+            painter
+                .labels
+                .iter()
+                .any(|label| label.contains("3564:fef9"))
+        );
         assert_eq!(painter.frames, 1);
         assert_eq!(painter.last_frame, Some((1, 1, 7)));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Sleep));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Refresh));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Theme));
         assert!(state.gimbal_pad.w > 0.0);
+        assert!(state.brightness_slider.w > 0.0);
     }
 }
 
 #[test]
-fn native_ui_mock_backend_receives_effects_and_services() {
+fn native_ui_mock_backend_receives_real_protocol_commands() {
     let mut host = MockHost::new();
-    let mut state = State::new(false);
+    let mut state = connected_state(false);
     state.gimbal_pad = RectF::new(500.0, 500.0, 236.0, 236.0);
     let sleep = RectF::new(300.0, 0.0, 100.0, 30.0);
     state.hits.push((Hit::Sleep, sleep));
     let effects = state.pointer_down(350.0, 10.0);
     host.apply(&effects);
-    assert!(host.events.contains(&"preview:stop".to_string()));
-    state.press_key('L');
+    assert_eq!(
+        host.commands,
+        vec![UiCommand::Act {
+            action: "sleep".into(),
+            params: json!({})
+        }]
+    );
+    let effects = state.press_key('L');
+    host.apply(&effects);
     host.apply(&state.press_key('x'));
+    assert!(host.events.iter().any(|event| event == "theme:false"));
     host.set_clipboard_text("native clipboard");
     assert_eq!(host.clipboard_text(), Some("native clipboard".to_string()));
     assert!(host.choose_file().is_some());
     assert!(host.save_file().is_some());
+}
+
+#[test]
+fn native_ui_protocol_values_drive_display_and_units() {
+    let mut painter = MockPainter::new();
+    let mut state = connected_state(false);
+    let preview = PreviewData::default();
+    let layout = Layout::for_client(1180.0, 820.0);
+    {
+        let mut view = View::new(&mut painter, &mut state, &preview);
+        draw_views(&mut view, &layout);
+    }
+    let labels = &painter.labels;
+    assert!(
+        labels
+            .iter()
+            .any(|label| label.contains("Firmware 6.2.5.3"))
+    );
+    assert!(labels.iter().any(|label| label.contains("rev 13")));
+    assert!(labels.iter().any(|label| label.contains("37.2 deg")));
+    assert!(labels.iter().any(|label| label.contains("-12.4 deg")));
+    assert!(labels.iter().any(|label| label.contains("7800 µs")));
+    assert!(labels.iter().any(|label| label.contains("30 fps")));
+    assert!(labels.iter().any(|label| label.contains("Brightness 55")));
+    assert!(
+        labels
+            .iter()
+            .any(|label| label.contains("image.brightness"))
+    );
+    assert!(labels.iter().any(|label| label.contains("Normal")));
 }

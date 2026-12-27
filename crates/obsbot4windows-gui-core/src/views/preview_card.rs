@@ -32,10 +32,18 @@ impl PreviewCard {
             Self::frame(view, frame);
             Self::live_badge(view, frame);
             Self::format_badge(view, frame);
-        } else {
+        } else if view.preview.enabled {
             view.text(
                 RectF::new(frame.x, frame.y + frame.h * 0.5 - 12.0, frame.w, 24.0),
                 "Opening Media Foundation preview…",
+                TextStyle::new(11.0, 500),
+                view.pal.muted,
+                TextAlign::Center,
+            );
+        } else {
+            view.text(
+                RectF::new(frame.x, frame.y + frame.h * 0.5 - 12.0, frame.w, 24.0),
+                "Preview stopped",
                 TextStyle::new(11.0, 500),
                 view.pal.muted,
                 TextAlign::Center,

@@ -8,3 +8,10 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
+
+[dependencies]
+obsbot-proto.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+obsbot-device.workspace = true
