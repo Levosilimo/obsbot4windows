@@ -1,27 +1,20 @@
 use crate::model::{Hit, RectF, State};
 use crate::painter::{Painter, TextAlign, TextStyle};
-use crate::preview::PreviewData;
 use crate::theme::{Color, Palette};
 
 pub struct View<'a> {
     pub painter: &'a mut dyn Painter,
     pub pal: Palette,
     pub state: &'a mut State,
-    pub preview: &'a PreviewData,
 }
 
 impl<'a> View<'a> {
-    pub fn new(
-        painter: &'a mut dyn Painter,
-        state: &'a mut State,
-        preview: &'a PreviewData,
-    ) -> Self {
+    pub fn new(painter: &'a mut dyn Painter, state: &'a mut State) -> Self {
         let pal = Palette::for_theme(state.dark);
         Self {
             painter,
             pal,
             state,
-            preview,
         }
     }
 

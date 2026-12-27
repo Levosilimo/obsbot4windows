@@ -1,12 +1,12 @@
 use crate::backend::{BackendEvent, BackendHandle};
 use crate::painter::Direct2DPainter;
 use crate::platform;
-use crate::preview::{PreviewHandle, PreviewShared, spawn_preview};
+use crate::preview::NativePreview;
 use obsbot4windows_gui_bridge::BridgeEvent;
 use obsbot4windows_gui_core::host::Host;
 use obsbot4windows_gui_core::layout::Layout;
 use obsbot4windows_gui_core::model::{Effect, State, UiCommand};
-use obsbot4windows_gui_core::preview::PreviewData;
+use obsbot4windows_gui_core::preview::PreviewState;
 use obsbot4windows_gui_core::theme::Palette;
 use obsbot4windows_gui_core::view::View;
 use obsbot4windows_gui_core::views::draw_views;
@@ -34,9 +34,8 @@ pub struct NativeApp {
     target: ID2D1HwndRenderTarget,
     dwrite: IDWriteFactory,
     state: State,
-    preview_data: PreviewData,
-    shared: Arc<Mutex<PreviewShared>>,
-    preview: Option<PreviewHandle>,
+    preview: NativePreview,
+    preview_device_block: Option<PreviewState>,
     endpoint: PathBuf,
     fake: Option<Vec<String>>,
     backend_shared: Arc<Mutex<Vec<BackendEvent>>>,
@@ -53,18 +52,16 @@ impl NativeApp {
         endpoint: PathBuf,
         fake: Option<Vec<String>>,
     ) -> Self {
-        let preview_data = PreviewData {
-            enabled: preview_enabled,
-            ..Default::default()
-        };
+        let mut state = State::new(light);
+        state.preview.available = preview_enabled;
+        let mock_preview = fake.is_some();
         Self {
             hwnd,
             target,
             dwrite,
-            state: State::new(light),
-            preview_data,
-            shared: Arc::new(Mutex::new(PreviewShared::default())),
-            preview: None,
+            state,
+            preview: NativePreview::new(hwnd, mock_preview, snapshots_dir()),
+            preview_device_block: None,
             endpoint,
             fake,
             backend_shared: Arc::new(Mutex::new(Vec::new())),
@@ -102,6 +99,7 @@ impl NativeApp {
                 }
             }
         }
+        self.reconcile_preview();
         self.request_redraw();
     }
 
@@ -144,7 +142,7 @@ impl NativeApp {
         {
             let mut painter = Direct2DPainter::new(target.clone(), self.dwrite.clone());
             let layout = Layout::for_client(self.state.client_w, self.state.client_h);
-            let mut view = View::new(&mut painter, &mut self.state, &self.preview_data);
+            let mut view = View::new(&mut painter, &mut self.state);
             draw_views(&mut view, &layout);
         }
         unsafe {
@@ -153,23 +151,80 @@ impl NativeApp {
     }
 
     pub fn sync_preview(&mut self) {
-        let snapshot = {
-            let shared = self.shared.lock().unwrap();
-            (
-                shared.seq,
-                shared.size,
-                shared.pixels.clone(),
-                shared.error.clone(),
-                shared.format.clone(),
-            )
-        };
-        if snapshot.0 != self.preview_data.seq {
-            self.preview_data.seq = snapshot.0;
-            self.preview_data.size = snapshot.1;
-            self.preview_data.pixels = snapshot.2;
+        self.preview.sync_into(&mut self.state.preview);
+    }
+
+    fn reconcile_preview(&mut self) {
+        let active = self.preview.is_active();
+        if !self.state.is_connected() || self.state.device_id.is_none() || !self.state.available {
+            if active {
+                self.preview.stop();
+            }
+            if self.preview.current_state() != PreviewState::Unavailable {
+                self.preview
+                    .note_unavailable("The camera is unavailable for preview.");
+            }
+            self.preview_device_block = Some(PreviewState::Unavailable);
+        } else if self.state.asleep {
+            if active {
+                self.preview.stop();
+            }
+            if self.preview.current_state() != PreviewState::Asleep {
+                self.preview
+                    .note_asleep("The camera is asleep. Wake it before preview.");
+            }
+            self.preview_device_block = Some(PreviewState::Asleep);
+        } else if self.preview_device_block.take().is_some() {
+            self.preview.clear_blocked();
         }
-        self.preview_data.error = snapshot.3;
-        self.preview_data.format = snapshot.4;
+        self.sync_preview();
+    }
+
+    pub fn on_minimize(&mut self) {
+        if self.preview.is_active() {
+            self.preview.stop();
+            self.state.last_event = "preview stopped on minimize".into();
+        }
+        self.sync_preview();
+        self.request_redraw();
+    }
+
+    fn start_preview(&mut self, confirmed: bool) {
+        if let Some(reason) = self.state.preview_start_gate() {
+            self.state.error = Some(reason.clone());
+            self.state.last_event = reason;
+            self.request_redraw();
+            return;
+        }
+        if !confirmed {
+            let apps = external_on_air_apps(&self.state);
+            if !apps.is_empty() {
+                self.preview.note_conflict(apps);
+                self.sync_preview();
+                self.request_redraw();
+                return;
+            }
+        }
+        self.preview.start();
+        self.sync_preview();
+        self.request_redraw();
+    }
+
+    fn stop_preview(&mut self) {
+        if self.preview.is_active() {
+            self.preview.stop();
+        } else {
+            self.preview.clear_blocked();
+        }
+        self.sync_preview();
+        self.request_redraw();
+    }
+
+    fn snapshot_preview(&mut self) {
+        let result = self.preview.snapshot();
+        self.state.apply_preview_snapshot(result);
+        self.sync_preview();
+        self.request_redraw();
     }
 
     pub fn pointer_move(&mut self, x: f32, y: f32) {
@@ -197,9 +252,8 @@ impl NativeApp {
     }
 
     pub fn shutdown(&mut self) {
-        if let Some(mut handle) = self.preview.take() {
-            handle.stop();
-        }
+        self.preview.stop_if_active();
+        self.sync_preview();
         if let Some(mut backend) = self.backend.take() {
             backend.stop();
         }
@@ -209,8 +263,9 @@ impl NativeApp {
         for effect in effects {
             match effect {
                 Effect::ThemeChanged(dark) => self.apply_theme(*dark),
-                Effect::PreviewStart => self.start_preview(),
+                Effect::PreviewStart { confirmed } => self.start_preview(*confirmed),
                 Effect::PreviewStop => self.stop_preview(),
+                Effect::PreviewSnapshot => self.snapshot_preview(),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.send_command(command.clone()),
             }
@@ -266,19 +321,16 @@ impl Host for NativeApp {
         }
     }
 
-    fn start_preview(&mut self) {
-        self.preview_data.enabled = true;
-        self.preview_data.error = None;
-        if self.preview.is_none() {
-            self.preview = Some(spawn_preview(self.hwnd, Arc::clone(&self.shared)));
-        }
+    fn start_preview(&mut self, confirmed: bool) {
+        self.start_preview(confirmed);
     }
 
     fn stop_preview(&mut self) {
-        self.preview_data.enabled = false;
-        if let Some(mut handle) = self.preview.take() {
-            handle.stop();
-        }
+        self.stop_preview();
+    }
+
+    fn snapshot_preview(&mut self) {
+        self.snapshot_preview();
     }
 
     fn request_redraw(&mut self) {
@@ -335,4 +387,27 @@ impl Host for NativeApp {
     fn save_file(&mut self) -> Option<PathBuf> {
         self.file_dialog(true)
     }
+}
+
+fn external_on_air_apps(state: &State) -> Vec<String> {
+    let own = std::env::current_exe().ok().and_then(|path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().to_ascii_lowercase())
+    });
+    let mut apps = Vec::new();
+    for name in &state.on_air_apps {
+        let lower = name.to_ascii_lowercase();
+        if !name.is_empty() && own.as_deref() != Some(lower.as_str()) && !apps.contains(name) {
+            apps.push(name.clone());
+        }
+    }
+    apps.sort();
+    apps
+}
+
+fn snapshots_dir() -> PathBuf {
+    let root = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    root.join("dev.levosilimo.obsbot4windows").join("snapshots")
 }

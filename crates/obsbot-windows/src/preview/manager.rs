@@ -1,4 +1,3 @@
-use crate::preview::frame::encode_png;
 use crate::preview::metrics::measured_fps;
 use crate::preview::types::{
     PreviewConfig, PreviewError, PreviewEvent, PreviewEventSink, PreviewFormat, PreviewFrame,
@@ -135,6 +134,13 @@ impl PreviewManager {
     pub fn status(&self) -> PreviewStatus {
         let inner = lock(&self.shared.inner);
         inner.status(Instant::now(), &self.shared.config)
+    }
+
+    pub fn is_active(&self) -> bool {
+        matches!(
+            self.status().state,
+            PreviewState::Starting | PreviewState::Running | PreviewState::Stopping
+        )
     }
 
     pub fn start(&self) -> PreviewStatus {
@@ -447,7 +453,7 @@ fn worker(
                     if emit_now {
                         inner.emitted_frames = inner.emitted_frames.saturating_add(1);
                         frame_event = Some(PreviewFrameEvent {
-                            png: Vec::new(),
+                            rgba: Vec::new(),
                             width: frame.width,
                             height: frame.height,
                             sequence: inner.emitted_frames,
@@ -466,25 +472,8 @@ fn worker(
                     }
                 }
                 if let Some(mut event) = frame_event {
-                    match encode_png(&frame) {
-                        Ok(png) => {
-                            event.png = png;
-                            emit(PreviewEvent::Frame(event));
-                        }
-                        Err(error) => {
-                            let status = {
-                                let mut inner = lock(&shared.inner);
-                                inner.state = PreviewState::Error;
-                                inner.errors = inner.errors.saturating_add(1);
-                                inner.source_opened = false;
-                                inner.latest_frame = None;
-                                inner.message = Some(error.message());
-                                inner.status(Instant::now(), &config)
-                            };
-                            emit(PreviewEvent::Status(status));
-                            break;
-                        }
-                    }
+                    event.rgba = frame.rgba;
+                    emit(PreviewEvent::Frame(event));
                 }
                 if let Some(status) = status_to_emit {
                     emit(PreviewEvent::Status(status));

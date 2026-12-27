@@ -1,5 +1,6 @@
 use crate::app::NativeApp;
 use crate::backend::BACKEND_MESSAGE;
+use crate::preview::PREVIEW_MESSAGE;
 use obsbot4windows_gui_core::host::Host;
 use std::ffi::c_void;
 use std::path::PathBuf;
@@ -27,8 +28,8 @@ use windows::Win32::UI::HiDpi::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA,
     GetClientRect, GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MSG, PostQuitMessage,
-    RegisterClassExW, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_APP, WM_DESTROY, WM_DPICHANGED,
+    RegisterClassExW, SIZE_MINIMIZED, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW,
+    SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_DESTROY, WM_DPICHANGED,
     WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT,
     WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
@@ -93,9 +94,6 @@ pub fn run(light: bool, preview_enabled: bool, endpoint: PathBuf, fake: Option<V
         app.on_size(width, height, GetDpiForWindow(window));
         SetWindowLongPtrW(window, GWLP_USERDATA, &mut *app as *mut NativeApp as isize);
         app.start_backend();
-        if preview_enabled {
-            app.start_preview();
-        }
         let _ = ShowWindow(window, SW_SHOW);
         let _ = UpdateWindow(window);
         let _ = windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(window);
@@ -197,6 +195,10 @@ unsafe extern "system" fn wndproc(
             }
             WM_ERASEBKGND => LRESULT(1),
             WM_SIZE => {
+                if wparam.0 as u32 == SIZE_MINIMIZED {
+                    app.on_minimize();
+                    return LRESULT(0);
+                }
                 let mut rect = RECT::default();
                 let _ = GetClientRect(window, &mut rect);
                 let width = (rect.right - rect.left).max(1) as u32;
@@ -242,7 +244,7 @@ unsafe extern "system" fn wndproc(
                 }
                 LRESULT(0)
             }
-            value if value == WM_APP + 1 => {
+            value if value == PREVIEW_MESSAGE => {
                 app.sync_preview();
                 app.request_redraw();
                 LRESULT(0)

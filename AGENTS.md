@@ -60,11 +60,11 @@ Port-owned crates:
 - `crates/obsbot-windows/src/windows/controls.rs` - `IAMVideoProcAmp`/`IAMCameraControl` backend opened on topology nodes and COM error classification.
 - `crates/obsbot-windows/src/windows/mf.rs` - Media Foundation device activation, topology adapter and MF session.
 - `crates/obsbot-windows/src/preview/mod.rs` - preview module exports.
-- `crates/obsbot-windows/src/preview/types.rs` - preview state, error, format, frame, status, snapshot types, `WindowsPreviewSource` trait and factory/sink aliases.
-- `crates/obsbot-windows/src/preview/frame.rs` - YUY2/NV12 to RGBA color conversion, PNG encoding and collision-safe snapshot files.
+- `crates/obsbot-windows/src/preview/types.rs` - preview state, error, format, raw RGBA frame event, status, snapshot types, `WindowsPreviewSource` trait and factory/sink aliases.
+- `crates/obsbot-windows/src/preview/frame.rs` - YUY2/NV12 to RGBA color conversion, explicit-snapshot PNG encoding and collision-safe snapshot files.
 - `crates/obsbot-windows/src/preview/metrics.rs` - rolling-window FPS sampling and latest-frame replacement/drop tracking.
 - `crates/obsbot-windows/src/preview/mock.rs` - mock preview source for tests and `--fake` development.
-- `crates/obsbot-windows/src/preview/manager.rs` - explicit Start/Stop worker, first-frame timeout, stalled warning, bounded UI-rate frame emission and snapshot access.
+- `crates/obsbot-windows/src/preview/manager.rs` - explicit Start/Stop worker, first-frame timeout, stalled warning, bounded UI-rate raw RGBA frame emission without per-frame PNG work, `is_active` and explicit snapshot access.
 - `crates/obsbot-windows/src/preview/tests.rs` - preview state-machine, timeout, stall, drop, error, snapshot collision, FPS and YUY2/NV12 tests.
 - `crates/obsbot-windows/src/windows/preview.rs` - Media Foundation `IMFSourceReader` preview transport selecting YUY2 640x480@30 or NV12 1280x720@30 and reporting the negotiated media type.
 - `crates/obsbot-windows/src/windows/ds.rs` - DirectShow fallback enumeration, filter binding and topology adapter.
@@ -102,7 +102,7 @@ Desktop app (#13):
 - `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `preview_status`, `preview_start`, `preview_stop`, `preview_snapshot`, `diagnostics_info`, `check_update`, `install_update`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state/updater plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
 - `app/src-tauri/src/updater.rs` - updater check/install bridge over `tauri-plugin-updater`, typed update info and shutdown-before-install handling.
 - `app/src-tauri/src/diagnostics.rs` - app version, bounded application log, sanitized devices report, project link allow-list and Windows shell open.
-- `app/src-tauri/src/preview.rs` - Tauri preview controller over the shared manager, mock/real source selection, preview status/frame events and typed start/stop/snapshot replies.
+- `app/src-tauri/src/preview.rs` - Tauri preview controller over the shared manager, mock/real source selection, status events, PNG conversion only for the frozen Tauri data-URL frame event, and typed start/stop/snapshot replies.
 - `app/src-tauri/src/tray_model.rs` - tray status, tooltip, wake/sleep, tracking-mode and preset view model built from bridge events, with unit tests.
 - `app/src-tauri/src/window_fit.rs` - work-area window clamping helper for high DPI and small desktops, with unit tests.
 - `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts (`check`, `test`, `build`).
@@ -123,15 +123,15 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/layout.rs` - responsive card layout for the status-first shell.
 - `crates/obsbot4windows-gui-core/src/model.rs` - UI state, hit regions, pointer/drag handling, effects, gimbal mapping, commands and keyboard shortcuts.
 - `crates/obsbot4windows-gui-core/src/binding.rs` - protocol description/state mapping into labels, values, units, constraints, requirements, pending/unread flags, actions and gating-ready field views.
-- `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview frame/format data shared by the core and platform layers.
+- `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview state, format, statistics, snapshot result and frame data shared by the core and platform layers.
 - `crates/obsbot4windows-gui-core/src/painter.rs` - minimal `Painter` trait, `TextStyle` and text alignment contract implemented by backends.
-- `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, preview, redraw, clipboard and file dialogs.
+- `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, confirmed preview start, preview stop/snapshot, redraw, clipboard and file dialogs.
 - `crates/obsbot4windows-gui-core/src/view.rs` - view drawing helpers for cards, buttons, pills and text over a mockable painter.
 - `crates/obsbot4windows-gui-core/src/views/mod.rs` - top-level native view composition.
 - `crates/obsbot4windows-gui-core/src/views/sidebar.rs` - grouped sidebar, device card and theme switch.
 - `crates/obsbot4windows-gui-core/src/views/overview.rs` - readiness header, status strip, health rows and quick controls.
 - `crates/obsbot4windows-gui-core/src/views/settings.rs` - dense image settings rows for brightness, frame rate, auto zoom and exposure.
-- `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - Media Foundation preview card, live/format badges and footer stats.
+- `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - preview card with explicit Start/Stop/Snapshot, idle/starting/running/stopping/asleep/conflict/unavailable/error states, conflict app names, live/stalled and format badges, FPS/age/drop/first-frame stats and snapshot/error result.
 - `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card and Center/Stop controls.
 - `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI.
 - `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
@@ -144,7 +144,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-bridge/tests/native_state.rs` - real fake-daemon integration tests driving the native core `State` through hello/state/live-pose, write/action readback, pending/error and disconnect cleanup.
 - `crates/obsbot4windows-gui-native/src/platform.rs` - Win32 window, DWM dark/light theme, DPI handling, message loop and input dispatch.
 - `crates/obsbot4windows-gui-native/src/painter.rs` - Direct2D/DirectWrite `Painter` implementation, preview bitmap upload and BGRA conversion.
-- `crates/obsbot4windows-gui-native/src/preview.rs` - Media Foundation preview worker thread and frame handoff.
+- `crates/obsbot4windows-gui-native/src/preview.rs` - `NativePreview` wrapping the shared `PreviewManager` with mock/real source selection, raw RGBA/status sink handoff to `PreviewData`, blocking/conflict notes, explicit snapshot directory and unit tests.
 
 ## Hardware
 

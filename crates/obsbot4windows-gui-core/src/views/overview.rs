@@ -2,6 +2,7 @@ use crate::binding::format_json_value;
 use crate::layout::Layout;
 use crate::model::{ConnectionState, Hit, RectF, State, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
+use crate::preview::PreviewState;
 use crate::theme::{CONTENT_X, Color};
 use crate::view::View;
 
@@ -73,12 +74,14 @@ impl Overview {
                 let _ = cursor;
             }
         }
-        let live = if view.preview.has_frame() {
-            "preview live"
-        } else if view.preview.enabled {
-            "preview starting"
-        } else {
-            "preview idle"
+        let live = match view.state.preview.state {
+            PreviewState::Running => "preview live",
+            PreviewState::Starting => "preview starting",
+            PreviewState::Stopping => "preview stopping",
+            PreviewState::Asleep => "preview asleep",
+            PreviewState::Conflict => "preview blocked",
+            PreviewState::Unavailable | PreviewState::Error => "preview error",
+            PreviewState::Idle => "preview idle",
         };
         let event = format!("Last event {}", abbreviate(&view.state.last_event, 38));
         let right = format!("{live} · {event}");
@@ -178,7 +181,13 @@ impl Overview {
             ),
             ConnectionState::Connected if state.on_air => (
                 "Camera on air".to_string(),
-                format!("Another app is streaming: {}", state.on_air_apps.join(", ")),
+                if state.preview.is_active() {
+                    "Streaming this camera from the preview.".to_string()
+                } else if state.on_air_apps.is_empty() {
+                    "Another application is streaming the camera.".to_string()
+                } else {
+                    format!("Another app is streaming: {}", state.on_air_apps.join(", "))
+                },
                 pal.accent,
             ),
             ConnectionState::Connected => (
@@ -207,9 +216,13 @@ impl Overview {
                 abbreviate(&state.unread_text(), 96),
                 pal.amber,
             )
-        } else if state.on_air {
+        } else if state.on_air && !state.preview.is_active() {
             (
-                state.on_air_text(),
+                if state.on_air_apps.is_empty() {
+                    "Camera on air".to_string()
+                } else {
+                    state.on_air_text()
+                },
                 "Camera held by another application".to_string(),
                 pal.accent,
             )

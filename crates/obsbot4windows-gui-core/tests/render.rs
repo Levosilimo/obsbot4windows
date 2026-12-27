@@ -4,7 +4,7 @@ use obsbot4windows_gui_core::host::Host;
 use obsbot4windows_gui_core::layout::Layout;
 use obsbot4windows_gui_core::model::{Effect, Hit, RectF, State, UiCommand};
 use obsbot4windows_gui_core::painter::{Painter, TextAlign, TextStyle};
-use obsbot4windows_gui_core::preview::PreviewData;
+use obsbot4windows_gui_core::preview::{PreviewData, PreviewFormatData, PreviewState};
 use obsbot4windows_gui_core::theme::Color;
 use obsbot4windows_gui_core::view::View;
 use obsbot4windows_gui_core::views::draw_views;
@@ -94,8 +94,9 @@ impl MockHost {
         for effect in effects {
             match effect {
                 Effect::ThemeChanged(dark) => self.apply_theme(*dark),
-                Effect::PreviewStart => self.start_preview(),
+                Effect::PreviewStart { confirmed } => self.start_preview(*confirmed),
                 Effect::PreviewStop => self.stop_preview(),
+                Effect::PreviewSnapshot => self.snapshot_preview(),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.commands.push(command.clone()),
             }
@@ -108,12 +109,23 @@ impl Host for MockHost {
         self.events.push(format!("theme:{dark}"));
     }
 
-    fn start_preview(&mut self) {
-        self.events.push("preview:start".into());
+    fn start_preview(&mut self, confirmed: bool) {
+        self.events.push(
+            if confirmed {
+                "preview:start-confirmed"
+            } else {
+                "preview:start"
+            }
+            .into(),
+        );
     }
 
     fn stop_preview(&mut self) {
         self.events.push("preview:stop".into());
+    }
+
+    fn snapshot_preview(&mut self) {
+        self.events.push("preview:snapshot".into());
     }
 
     fn request_redraw(&mut self) {
@@ -211,17 +223,26 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
     for light in [false, true] {
         let mut painter = MockPainter::new();
         let mut state = connected_state(light);
-        let preview = PreviewData {
+        state.preview = PreviewData {
             pixels: vec![10, 20, 30, 255],
             size: (1, 1),
             seq: 7,
-            format: Some("640×480 · 30 fps · YUY2".into()),
-            enabled: true,
+            state: PreviewState::Running,
+            frames: 7,
+            measured_fps: 30.0,
+            first_frame_ms: Some(174),
+            format: Some(PreviewFormatData {
+                width: 640,
+                height: 480,
+                frame_rate_num: 30,
+                frame_rate_den: 1,
+                media_type: "YUY2".into(),
+            }),
             ..Default::default()
         };
         let layout = Layout::for_client(1180.0, 820.0);
         {
-            let mut view = View::new(&mut painter, &mut state, &preview);
+            let mut view = View::new(&mut painter, &mut state);
             draw_views(&mut view, &layout);
         }
         assert!(painter.shapes > 50);
@@ -242,6 +263,14 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Sleep));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Refresh));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Theme));
+        assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStop));
+        assert!(
+            state
+                .hits
+                .iter()
+                .any(|(hit, _)| *hit == Hit::PreviewSnapshot)
+        );
+        assert!(!state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStart));
         assert!(state.gimbal_pad.w > 0.0);
         assert!(state.brightness_slider.w > 0.0);
     }
@@ -277,10 +306,9 @@ fn native_ui_mock_backend_receives_real_protocol_commands() {
 fn native_ui_protocol_values_drive_display_and_units() {
     let mut painter = MockPainter::new();
     let mut state = connected_state(false);
-    let preview = PreviewData::default();
     let layout = Layout::for_client(1180.0, 820.0);
     {
-        let mut view = View::new(&mut painter, &mut state, &preview);
+        let mut view = View::new(&mut painter, &mut state);
         draw_views(&mut view, &layout);
     }
     let labels = &painter.labels;
@@ -301,4 +329,101 @@ fn native_ui_protocol_values_drive_display_and_units() {
             .any(|label| label.contains("image.brightness"))
     );
     assert!(labels.iter().any(|label| label.contains("Normal")));
+}
+
+#[test]
+fn native_ui_preview_card_reports_states_conflict_stalls_and_snapshot() {
+    let layout = Layout::for_client(1180.0, 820.0);
+
+    let mut painter = MockPainter::new();
+    let mut state = connected_state(false);
+    state.preview.state = PreviewState::Conflict;
+    state.preview.conflict_apps = vec!["obs64.exe".into(), "chrome.exe".into()];
+    state.preview.message = Some("another application is using the camera".into());
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(painter.labels.iter().any(|label| label == "Start anyway"));
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("obs64.exe, chrome.exe"))
+    );
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStart));
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStop));
+    assert!(
+        !state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::PreviewSnapshot)
+    );
+
+    let mut painter = MockPainter::new();
+    let mut state = connected_state(false);
+    state.preview.state = PreviewState::Running;
+    state.preview.stalled = true;
+    state.preview.frames = 57;
+    state.preview.measured_fps = 30.0;
+    state.preview.last_frame_age_ms = Some(1556);
+    state.preview.first_frame_ms = Some(174);
+    state.preview.dropped_frames = 2;
+    state.preview.pixels = vec![10, 20, 30, 255];
+    state.preview.size = (1, 1);
+    state.preview.seq = 9;
+    state.preview.format = Some(PreviewFormatData {
+        width: 640,
+        height: 480,
+        frame_rate_num: 30,
+        frame_rate_den: 1,
+        media_type: "YUY2".into(),
+    });
+    state.preview.snapshot = Some(obsbot4windows_gui_core::preview::PreviewSnapshotData {
+        path: "C:\\Users\\test\\snapshots\\snapshot-172.png".into(),
+        width: 640,
+        height: 480,
+    });
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(painter.labels.iter().any(|label| label == "STALLED"));
+    assert!(painter.labels.iter().any(|label| label.contains("Stalled")));
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Frames 57 · 30.0 fps"))
+    );
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Snapshot 640×480"))
+    );
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("snapshot-172.png"))
+    );
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("640×480 · 30 fps · YUY2"))
+    );
+
+    let mut painter = MockPainter::new();
+    let mut state = connected_state(false);
+    state.preview.state = PreviewState::Error;
+    state.preview.message = Some("the camera did not deliver a frame within 5000 ms".into());
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(painter.labels.iter().any(|label| label == "Preview error"));
+    assert!(painter.labels.iter().any(|label| label == "Retry"));
+    assert!(painter.labels.iter().any(|label| label.contains("5000 ms")));
 }

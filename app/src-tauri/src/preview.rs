@@ -3,8 +3,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use obsbot_windows::preview::{
     MfPreviewSource, MockPreviewSource, PreviewConfig, PreviewError, PreviewEvent,
-    PreviewEventSink, PreviewFormat, PreviewManager, PreviewSnapshot, PreviewSourceFactory,
-    PreviewState, PreviewStatus, WindowsPreviewSource,
+    PreviewEventSink, PreviewFormat, PreviewFrame, PreviewManager, PreviewSnapshot,
+    PreviewSourceFactory, PreviewState, PreviewStatus, WindowsPreviewSource, encode_png,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -125,13 +125,20 @@ impl PreviewController {
                 let _ = emit_app.emit("preview-status", PreviewStatusReply::from(status));
             }
             PreviewEvent::Frame(frame) => {
-                let reply = PreviewFrameReply {
-                    image: format!("data:image/png;base64,{}", STANDARD.encode(&frame.png)),
+                let source = PreviewFrame {
                     width: frame.width,
                     height: frame.height,
-                    sequence: frame.sequence,
+                    rgba: frame.rgba,
                 };
-                let _ = emit_app.emit("preview-frame", reply);
+                if let Ok(png) = encode_png(&source) {
+                    let reply = PreviewFrameReply {
+                        image: format!("data:image/png;base64,{}", STANDARD.encode(png)),
+                        width: frame.width,
+                        height: frame.height,
+                        sequence: frame.sequence,
+                    };
+                    let _ = emit_app.emit("preview-frame", reply);
+                }
             }
         });
         let factory: PreviewSourceFactory = if fake {

@@ -125,7 +125,7 @@ pub struct PreviewFrame {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PreviewFrameEvent {
-    pub png: Vec<u8>,
+    pub rgba: Vec<u8>,
     pub width: u32,
     pub height: u32,
     pub sequence: u64,

@@ -1,5 +1,5 @@
 use crate::binding::{ActionView, AsleepKind, FieldView, GimbalRange, format_json_value};
-use crate::preview::PreviewData;
+use crate::preview::{PreviewData, PreviewSnapshotData, PreviewState};
 use obsbot_proto::values::{number, rounded};
 use obsbot_proto::{Description, Device, State as ProtoState};
 use serde_json::{Value, json};
@@ -22,6 +22,9 @@ pub enum Hit {
     Refresh,
     OpenPreview,
     OpenGimbal,
+    PreviewStart,
+    PreviewStop,
+    PreviewSnapshot,
     ApplyExposure,
 }
 
@@ -64,8 +67,9 @@ impl UiCommand {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     ThemeChanged(bool),
-    PreviewStart,
+    PreviewStart { confirmed: bool },
     PreviewStop,
+    PreviewSnapshot,
     Redraw,
     Command(UiCommand),
 }
@@ -333,6 +337,9 @@ impl State {
             Hit::FrameRate(_) => self.field_disable_reason("image.frame_rate"),
             Hit::AutoZoom => self.field_disable_reason("framing.auto_zoom"),
             Hit::ExposureMinus | Hit::ExposurePlus => self.field_disable_reason("exposure.time"),
+            Hit::PreviewStart => self.preview_start_gate(),
+            Hit::PreviewStop => self.preview_stop_gate(),
+            Hit::PreviewSnapshot => self.preview.snapshot_gate().map(str::to_string),
             Hit::ApplyExposure => self.field_disable_reason("exposure.time").or_else(|| {
                 if self.exposure_dirty() {
                     self.pending_matches_draft("exposure.time", self.exposure_draft)
@@ -341,6 +348,50 @@ impl State {
                         .or(Some("no changes to apply".into()))
                 }
             }),
+        }
+    }
+
+    pub fn preview_start_gate(&self) -> Option<String> {
+        if !self.preview.available {
+            return Some("preview is disabled by --no-preview".into());
+        }
+        if self.preview.is_active() {
+            return Some("preview is already active".into());
+        }
+        if self.connection != ConnectionState::Connected {
+            return Some("daemon not connected".into());
+        }
+        if self.device_id.is_none() {
+            return Some("no camera selected".into());
+        }
+        if !self.available {
+            return Some("camera unavailable".into());
+        }
+        if self.asleep || self.preview.state == PreviewState::Asleep {
+            return Some("camera is asleep".into());
+        }
+        None
+    }
+
+    pub fn preview_stop_gate(&self) -> Option<String> {
+        if self.preview.is_active() || self.preview.state.is_blocked() {
+            None
+        } else {
+            Some("preview is not active".into())
+        }
+    }
+
+    pub fn apply_preview_snapshot(&mut self, result: Result<PreviewSnapshotData, String>) {
+        match result {
+            Ok(snapshot) => {
+                self.last_event = format!("snapshot saved {}", snapshot.path);
+                self.preview.snapshot = Some(snapshot);
+                self.preview.snapshot_error = None;
+            }
+            Err(message) => {
+                self.last_event = format!("snapshot failed: {message}");
+                self.preview.snapshot_error = Some(message);
+            }
         }
     }
 
@@ -752,6 +803,27 @@ impl State {
             }
             Hit::OpenPreview => self.last_event = "open preview".into(),
             Hit::OpenGimbal => self.last_event = "open gimbal pad".into(),
+            Hit::PreviewStart => {
+                let confirmed = self.preview.state == PreviewState::Conflict;
+                self.last_event = if confirmed {
+                    "starting preview anyway".into()
+                } else {
+                    "starting preview".into()
+                };
+                return vec![Effect::PreviewStart { confirmed }, Effect::Redraw];
+            }
+            Hit::PreviewStop => {
+                self.last_event = if self.preview.state.is_blocked() {
+                    "clearing preview block".into()
+                } else {
+                    "stopping preview".into()
+                };
+                return vec![Effect::PreviewStop, Effect::Redraw];
+            }
+            Hit::PreviewSnapshot => {
+                self.last_event = "saving preview snapshot".into();
+                return vec![Effect::PreviewSnapshot, Effect::Redraw];
+            }
         }
         vec![Effect::Redraw]
     }
@@ -915,6 +987,7 @@ impl FieldView {
 mod tests {
     use super::{Drag, Effect, GimbalMapping, Hit, RectF, State, UiCommand};
     use crate::binding::GimbalRange;
+    use crate::preview::{PreviewSnapshotData, PreviewState};
     use obsbot_proto::description::Description;
     use obsbot_proto::{Device, HelloOk, RevState, State as ProtoState, Support, Usb};
     use serde_json::json;
@@ -1111,6 +1184,88 @@ mod tests {
         let effects = s.command_effect(UiCommand::GetState);
         s.apply_command_finished(&effects_command(&effects), Ok(()));
         assert!(s.error.is_none());
+    }
+
+    #[test]
+    fn native_ui_preview_actions_gate_confirm_and_record_snapshot() {
+        let mut s = state();
+        let rect = RectF::new(0.0, 0.0, 100.0, 30.0);
+        s.hits.push((Hit::PreviewStart, rect));
+        s.hits.push((Hit::PreviewStop, rect));
+        s.hits.push((Hit::PreviewSnapshot, rect));
+        assert!(s.hit_disabled_reason(Hit::PreviewStart).is_none());
+        assert!(s.hit_disabled_reason(Hit::PreviewStop).is_some());
+        assert!(s.hit_disabled_reason(Hit::PreviewSnapshot).is_some());
+        let effects = s.pointer_down(5.0, 5.0);
+        assert_eq!(
+            effects,
+            vec![Effect::PreviewStart { confirmed: false }, Effect::Redraw]
+        );
+
+        s.preview.state = PreviewState::Running;
+        s.preview.frames = 3;
+        s.preview.pixels = vec![1, 2, 3, 4];
+        s.preview.size = (1, 1);
+        assert!(s.hit_disabled_reason(Hit::PreviewStart).is_some());
+        assert!(s.hit_disabled_reason(Hit::PreviewStop).is_none());
+        assert!(s.hit_disabled_reason(Hit::PreviewSnapshot).is_none());
+        s.hits.clear();
+        s.hits.push((Hit::PreviewSnapshot, rect));
+        let effects = s.pointer_down(5.0, 5.0);
+        assert_eq!(effects, vec![Effect::PreviewSnapshot, Effect::Redraw]);
+        s.apply_preview_snapshot(Ok(PreviewSnapshotData {
+            path: "C:\\snapshots\\snapshot-1.png".into(),
+            width: 640,
+            height: 480,
+        }));
+        assert_eq!(
+            s.preview.snapshot.as_ref().map(|value| value.width),
+            Some(640)
+        );
+        assert!(s.preview.snapshot_error.is_none());
+        s.apply_preview_snapshot(Err("no decoded frame".into()));
+        assert!(
+            s.preview
+                .snapshot_error
+                .as_deref()
+                .unwrap_or("")
+                .contains("no decoded frame")
+        );
+        assert!(s.preview.snapshot.is_some());
+
+        s.preview.state = PreviewState::Conflict;
+        s.preview.conflict_apps = vec!["obs64.exe".into()];
+        assert!(s.hit_disabled_reason(Hit::PreviewStart).is_none());
+        s.hits.clear();
+        s.hits.push((Hit::PreviewStart, rect));
+        let effects = s.pointer_down(5.0, 5.0);
+        assert_eq!(
+            effects,
+            vec![Effect::PreviewStart { confirmed: true }, Effect::Redraw]
+        );
+        assert!(s.hit_disabled_reason(Hit::PreviewSnapshot).is_some());
+
+        s.preview.state = PreviewState::Asleep;
+        s.asleep = true;
+        assert_eq!(
+            s.hit_disabled_reason(Hit::PreviewStart).as_deref(),
+            Some("camera is asleep")
+        );
+        assert!(s.hit_disabled_reason(Hit::PreviewStop).is_none());
+
+        s.asleep = false;
+        s.preview.state = PreviewState::Idle;
+        s.available = false;
+        assert_eq!(
+            s.hit_disabled_reason(Hit::PreviewStart).as_deref(),
+            Some("camera unavailable")
+        );
+        s.available = true;
+        s.preview.available = false;
+        assert_eq!(
+            s.hit_disabled_reason(Hit::PreviewStart).as_deref(),
+            Some("preview is disabled by --no-preview")
+        );
     }
 
     fn effects_command(effects: &[Effect]) -> UiCommand {

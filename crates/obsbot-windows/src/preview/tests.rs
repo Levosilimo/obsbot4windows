@@ -186,13 +186,21 @@ fn start_emits_a_real_frame_and_stop_returns_to_idle() {
     );
     assert!(status.source_opened);
     assert_eq!(status.first_frame_timeout_ms, 200);
-    let frames = events
+    let frames: Vec<_> = events
         .lock()
         .unwrap()
         .iter()
-        .filter(|event| matches!(event, PreviewEvent::Frame(_)))
-        .count();
-    assert!(frames >= 1);
+        .filter_map(|event| match event {
+            PreviewEvent::Frame(frame) => Some(frame.clone()),
+            PreviewEvent::Status(_) => None,
+        })
+        .collect();
+    assert!(!frames.is_empty());
+    let frame = frames.last().expect("frame");
+    assert_eq!((frame.width, frame.height), (64, 48));
+    assert_eq!(frame.rgba.len(), 64 * 48 * 4);
+    assert!(frame.sequence >= 1);
+    assert_eq!(&frame.rgba[..4], &[32, 64, 96, 255]);
     let stopped = manager.stop();
     assert_eq!(stopped.state, PreviewState::Idle);
     assert!(manager.snapshot(&temp_dir("disabled")).is_err());

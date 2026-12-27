@@ -51,6 +51,7 @@ pub struct Palette {
     pub green_soft: Color,
     pub amber: Color,
     pub red: Color,
+    pub red_soft: Color,
     pub chip: Color,
     pub pad: Color,
     pub pad_line: Color,
@@ -76,6 +77,7 @@ impl Palette {
             green_soft: Color(0x17352A),
             amber: Color(0xE0A84C),
             red: Color(0xE5645E),
+            red_soft: Color(0x2A1516),
             chip: Color(0x1E242E),
             pad: Color(0x11151B),
             pad_line: Color(0x2B3442),
@@ -101,6 +103,7 @@ impl Palette {
             green_soft: Color(0xE2F4EC),
             amber: Color(0x9A6505),
             red: Color(0xC43D36),
+            red_soft: Color(0xFCEFEE),
             chip: Color(0xF0F3F7),
             pad: Color(0xF7F8FA),
             pad_line: Color(0xD5DAE3),
@@ -141,6 +144,7 @@ mod tests {
                 (palette.green, palette.green_soft),
                 (palette.amber, palette.card),
                 (palette.red, palette.card),
+                (palette.red, palette.red_soft),
             ];
             for (foreground, background) in pairs {
                 let ratio = foreground.contrast_with(background);
