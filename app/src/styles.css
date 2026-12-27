@@ -2360,3 +2360,245 @@ h3 {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+.gimbal-panel-block {
+  margin-bottom: 16px;
+}
+
+.gimbal-pad-card.compact {
+  padding: 14px;
+}
+
+.gimbal-pad-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(210px, 260px);
+  gap: 18px;
+  align-items: start;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .gimbal-pad-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gimbal-pad-wrap {
+  position: relative;
+  padding: 20px 8px 4px 32px;
+  min-width: 0;
+}
+
+.gimbal-axis-label {
+  position: absolute;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gimbal-tilt-label {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.gimbal-pan-label {
+  top: 50%;
+  left: 0;
+  transform: translateY(-50%);
+}
+
+.gimbal-pad {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  min-height: 170px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel-soft);
+  cursor: crosshair;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.gimbal-pad.jog {
+  cursor: grab;
+}
+
+.gimbal-pad.disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.gimbal-pad-card.compact .gimbal-pad {
+  aspect-ratio: 16 / 7;
+  min-height: 120px;
+}
+
+.gimbal-grid {
+  position: absolute;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.gimbal-grid-v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.gimbal-grid-v.first {
+  left: 25%;
+}
+
+.gimbal-grid-v.second {
+  left: 50%;
+}
+
+.gimbal-grid-v.third {
+  left: 75%;
+}
+
+.gimbal-grid-h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.gimbal-grid-h.first {
+  top: 25%;
+}
+
+.gimbal-grid-h.second {
+  top: 50%;
+}
+
+.gimbal-grid-h.third {
+  top: 75%;
+}
+
+.gimbal-marker,
+.gimbal-jog-marker {
+  position: absolute;
+  pointer-events: none;
+}
+
+.gimbal-marker {
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+}
+
+.gimbal-marker.live {
+  border: 2px solid var(--panel);
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.gimbal-marker.target {
+  border: 2px dashed var(--amber);
+  background: var(--amber-soft);
+}
+
+.gimbal-jog-marker {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid var(--red);
+  border-radius: 4px;
+  background: var(--red-soft);
+}
+
+.gimbal-edge {
+  position: absolute;
+  color: var(--muted);
+  font-size: 10px;
+  pointer-events: none;
+}
+
+.gimbal-edge-pan-min {
+  bottom: 4px;
+  left: 6px;
+}
+
+.gimbal-edge-pan-max {
+  bottom: 4px;
+  right: 6px;
+}
+
+.gimbal-edge-tilt-max {
+  top: 4px;
+  right: 6px;
+}
+
+.gimbal-edge-tilt-min {
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.gimbal-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gimbal-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.gimbal-mode,
+.gimbal-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gimbal-control {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.gimbal-control input,
+.gimbal-control select {
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.gimbal-control input[type="range"] {
+  padding: 0;
+}
+
+.gimbal-control input:focus-visible,
+.gimbal-control select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.advanced-actions summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.advanced-actions[open] summary {
+  margin-bottom: 12px;
+}

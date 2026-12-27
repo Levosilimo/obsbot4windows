@@ -215,7 +215,7 @@ describe("gimbal jog session safety", () => {
     vi.useRealTimers();
   });
 
-  it.each<JogEndReason>(["pointerup", "pointercancel", "lostcapture", "blur", "hidden", "escape", "unmount"])(
+  it.each<JogEndReason>(["pointerup", "pointercancel", "lostcapture", "blur", "hidden", "escape", "stop", "unmount"])(
     "emits one best-effort stop on %s and cancels pending turns",
     (reason) => {
       vi.useFakeTimers();

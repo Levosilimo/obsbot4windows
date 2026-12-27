@@ -3,9 +3,19 @@
   import type { UnlistenFn } from "@tauri-apps/api/event";
   import * as api from "./api";
   import ActionCard from "./ActionCard.svelte";
+  import GimbalPad from "./GimbalPad.svelte";
   import PromptModal from "./PromptModal.svelte";
   import SettingRow from "./SettingRow.svelte";
   import { actionLabel, sectionLabel, settingLabel, valueLabel } from "./labels";
+  import {
+    gimbalBounds,
+    gimbalNeedsTrackingStep,
+    gimbalTrackingMode,
+    jogParams,
+    moveParams,
+    type GimbalPose,
+    type JogCommand,
+  } from "./gimbal";
   import {
     actionTitle,
     cameraAppNames,
@@ -74,6 +84,7 @@
   let lastEventAt = $state<string | null>(null);
   let watchMessage = $state<string | null>(null);
   let busy = $state<string | null>(null);
+  let jogInFlight = false;
   let promptRequest = $state<PromptRequest | null>(null);
   let promptResolve: ((value: string | null) => void) | null = null;
   let diagnostics = $state<DiagnosticsReply | null>(null);
@@ -123,6 +134,28 @@
     }
     return gates;
   });
+  const missingMoveGate: Gate = {
+    allowed: false,
+    reason: "Gimbal move is not described for this camera",
+    requires: [],
+  };
+  const missingTurnGate: Gate = {
+    allowed: false,
+    reason: "Gimbal turn is not described for this camera",
+    requires: [],
+  };
+  let gimbalMoveGate = $derived<Gate>(actionGates["gimbal.move"] ?? missingMoveGate);
+  let gimbalTurnGate = $derived<Gate>(actionGates["gimbal.turn"] ?? missingTurnGate);
+  let gimbalStopGate = $derived<Gate | null>(
+    selected && selected.actions["gimbal.stop"]
+      ? gateAction(selected.actions["gimbal.stop"], selected, selectedState, { connected, busy: false })
+      : null,
+  );
+  let gimbalStopAllowed = $derived(gimbalStopGate?.allowed === true);
+  let gimbalStopReason = $derived(gimbalStopGate?.reason ?? "Gimbal stop is not described for this camera");
+  let showGimbalPad = $derived(
+    Boolean(selected?.actions["gimbal.move"] && selected?.actions["gimbal.turn"]),
+  );
   let activeSettingGroups = $derived.by<GroupView[]>(() => {
     if (!selected || !activePanel) {
       return [];
@@ -515,6 +548,77 @@
       return { ok: false };
     } finally {
       busy = null;
+    }
+  }
+
+  async function padMove(pose: GimbalPose, time?: number): Promise<boolean> {
+    if (!selected) {
+      return false;
+    }
+    if (gimbalNeedsTrackingStep(selectedState)) {
+      const mode = gimbalTrackingMode(selectedState) ?? "unknown";
+      if (!(await askTrackingStep("gimbal.move", mode))) {
+        return false;
+      }
+    }
+    const device = selected;
+    const action = device.actions["gimbal.move"];
+    if (!action) {
+      return false;
+    }
+    const gate = gateAction(action, device, selectedState, { connected, busy: busy !== null });
+    if (!gate.allowed) {
+      error = { code: "gate", message: gate.reason ?? "Gimbal move is unavailable" };
+      return false;
+    }
+    const params = moveParams(pose, gimbalBounds(device.actions), time);
+    const reply = await runAction("gimbal.move", params);
+    return reply.ok;
+  }
+
+  async function padJogStart(): Promise<boolean> {
+    if (!selected) {
+      return false;
+    }
+    if (!gimbalNeedsTrackingStep(selectedState)) {
+      return true;
+    }
+    return askTrackingStep("gimbal.turn", gimbalTrackingMode(selectedState) ?? "unknown");
+  }
+
+  function padJog(command: JogCommand): void {
+    if (jogInFlight) {
+      return;
+    }
+    const device = selected;
+    if (!device || !connected) {
+      return;
+    }
+    jogInFlight = true;
+    void runAction("gimbal.turn", jogParams(command)).finally(() => {
+      jogInFlight = false;
+    });
+  }
+
+  async function padStop(): Promise<void> {
+    const device = selected;
+    if (!device || !connected) {
+      return;
+    }
+    try {
+      const reply = await api.act(device.id, "gimbal.stop", {});
+      if (reply.state && selected?.id === device.id) {
+        applyState(device.id, reply.rev, reply.state);
+      } else {
+        void reconcileState(device.id);
+      }
+      if (!busy) {
+        notice = `Gimbal stop sent (rev ${reply.rev})`;
+      }
+    } catch (failure) {
+      if (!busy) {
+        error = api.toBridgeError(failure);
+      }
     }
   }
 
@@ -1544,6 +1648,23 @@
             {/if}
           </div>
 
+          {#if showGimbalPad}
+            <GimbalPad
+              actions={selected.actions}
+              cameraState={selectedState}
+              moveGate={gimbalMoveGate}
+              turnGate={gimbalTurnGate}
+              stopAllowed={gimbalStopAllowed}
+              stopReason={gimbalStopReason}
+              busy={busy !== null}
+              compact={true}
+              onMove={padMove}
+              onJogStart={padJogStart}
+              onJog={padJog}
+              onStop={padStop}
+            />
+          {/if}
+
           <div class="card">
             <div class="card-head">
               <h3>Live state</h3>
@@ -1637,6 +1758,24 @@
             </div>
           </div>
         {:else}
+          {#if activePanel.id === "gimbal" && showGimbalPad}
+            <div class="gimbal-panel-block">
+              <GimbalPad
+                actions={selected.actions}
+                cameraState={selectedState}
+                moveGate={gimbalMoveGate}
+                turnGate={gimbalTurnGate}
+                stopAllowed={gimbalStopAllowed}
+                stopReason={gimbalStopReason}
+                busy={busy !== null}
+                onMove={padMove}
+                onJogStart={padJogStart}
+                onJog={padJog}
+                onStop={padStop}
+              />
+            </div>
+          {/if}
+
           {#if activeSettingGroups.length > 0}
             {#each activeSettingGroups as group (group.label)}
               <div class="card settings-group" data-group={group.label}>
@@ -1662,31 +1801,57 @@
           {/if}
 
           {#if activePanel.actions.length > 0}
-            <div class="card actions-card">
-              <div class="card-head">
-                <h3>Actions</h3>
-                <span class="tag">
-                  {activePanel.actions.length} actions · parameters sent as described by the daemon
-                </span>
+            {#if activePanel.id === "gimbal"}
+              <details class="card advanced-actions" data-testid="gimbal-advanced">
+                <summary>
+                  <strong>Advanced parameter forms</strong>
+                  <span class="tag">raw gimbal.move / gimbal.turn / gimbal.stop</span>
+                </summary>
+                <div class="action-grid">
+                  {#each activePanel.actions as name (name)}
+                    {@const action = selected.actions[name]}
+                    {#if action}
+                      <ActionCard
+                        {name}
+                        {action}
+                        cameraState={selectedState}
+                        gate={actionGates[name]}
+                        busy={busy !== null}
+                        onAct={runAction}
+                        confirm={askConfirm}
+                        onTrackingStep={askTrackingStep}
+                      />
+                    {/if}
+                  {/each}
+                </div>
+              </details>
+            {:else}
+              <div class="card actions-card">
+                <div class="card-head">
+                  <h3>Actions</h3>
+                  <span class="tag">
+                    {activePanel.actions.length} actions · parameters sent as described by the daemon
+                  </span>
+                </div>
+                <div class="action-grid">
+                  {#each activePanel.actions as name (name)}
+                    {@const action = selected.actions[name]}
+                    {#if action}
+                      <ActionCard
+                        {name}
+                        {action}
+                        cameraState={selectedState}
+                        gate={actionGates[name]}
+                        busy={busy !== null}
+                        onAct={runAction}
+                        confirm={askConfirm}
+                        onTrackingStep={askTrackingStep}
+                      />
+                    {/if}
+                  {/each}
+                </div>
               </div>
-              <div class="action-grid">
-                {#each activePanel.actions as name (name)}
-                  {@const action = selected.actions[name]}
-                  {#if action}
-                    <ActionCard
-                      {name}
-                      {action}
-                      cameraState={selectedState}
-                      gate={actionGates[name]}
-                      busy={busy !== null}
-                      onAct={runAction}
-                      confirm={askConfirm}
-                      onTrackingStep={askTrackingStep}
-                    />
-                  {/if}
-                {/each}
-              </div>
-            </div>
+            {/if}
           {/if}
 
           {#if activeSettingGroups.length === 0 && activePanel.actions.length === 0}

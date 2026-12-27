@@ -40,7 +40,7 @@ export type GimbalPadMode = "move" | "jog";
 
 export type GimbalNudge = "left" | "right" | "up" | "down";
 
-export type JogEndReason = "pointerup" | "pointercancel" | "lostcapture" | "blur" | "hidden" | "escape" | "unmount";
+export type JogEndReason = "pointerup" | "pointercancel" | "lostcapture" | "blur" | "hidden" | "escape" | "stop" | "unmount";
 
 export const GIMBAL_NUDGE_STEP = 5;
 
