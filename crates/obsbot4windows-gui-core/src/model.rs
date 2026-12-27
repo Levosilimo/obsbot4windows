@@ -49,6 +49,8 @@ pub enum Hit {
     DiagnosticsCopyReport,
     DiagnosticsCopyLog,
     DiagnosticsOpenLink(usize),
+    BrightnessSlider,
+    GimbalPad,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,6 +161,12 @@ pub enum ConnectionState {
 
 pub struct State {
     pub dark: bool,
+    pub high_contrast: bool,
+    pub focus: Option<Hit>,
+    pub focus_visible: bool,
+    pub focus_restore: Option<Hit>,
+    pub a11y_hits: Vec<(Hit, RectF, bool)>,
+    pub editor_focus_rect: Option<RectF>,
     pub scale: f32,
     pub client_w: f32,
     pub client_h: f32,
@@ -215,6 +223,12 @@ impl State {
     pub fn new(light: bool) -> Self {
         Self {
             dark: !light,
+            high_contrast: false,
+            focus: None,
+            focus_visible: false,
+            focus_restore: None,
+            a11y_hits: Vec::new(),
+            editor_focus_rect: None,
             scale: 1.0,
             client_w: 1180.0,
             client_h: 820.0,
@@ -366,6 +380,15 @@ impl State {
 
     pub fn hit_disabled_reason(&self, hit: Hit) -> Option<String> {
         match hit {
+            Hit::BrightnessSlider => self.field_disable_reason("image.brightness"),
+            Hit::GimbalPad => {
+                let action = if self.jog_mode {
+                    "gimbal.turn"
+                } else {
+                    "gimbal.move"
+                };
+                self.action_disable_reason(action)
+            }
             Hit::Theme | Hit::Refresh | Hit::OpenPreview | Hit::OpenGimbal | Hit::JogToggle => None,
             Hit::Sleep => {
                 let action = if self.asleep { "wake" } else { "sleep" };
@@ -613,6 +636,26 @@ impl State {
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32) -> Vec<Effect> {
+        self.focus_visible = false;
+        if self.modal.is_some() {
+            let clicked = self
+                .hits
+                .iter()
+                .find(|(hit, rect)| {
+                    matches!(
+                        hit,
+                        Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
+                    ) && rect.contains(x, y)
+                })
+                .map(|(hit, _)| *hit);
+            return match clicked {
+                Some(hit) => {
+                    self.focus = Some(hit);
+                    self.apply_panel_hit(hit)
+                }
+                None => vec![Effect::Redraw],
+            };
+        }
         if self.gimbal_pad.contains(x, y) && !matches!(self.drag, Some(Drag::Gimbal)) {
             if self.jog_mode {
                 if let Some(reason) = self.action_disable_reason("gimbal.turn") {
@@ -620,6 +663,7 @@ impl State {
                 }
                 if let Some(speeds) = self.gimbal_speeds_at(x, y) {
                     self.drag = Some(Drag::Gimbal);
+                    self.focus = Some(Hit::GimbalPad);
                     self.gimbal_turn_speeds = Some(speeds);
                     self.last_turn_speeds = Some(speeds);
                     return self.turn_command(speeds);
@@ -630,6 +674,7 @@ impl State {
                 }
                 if let Some(range) = self.gimbal_range() {
                     self.drag = Some(Drag::Gimbal);
+                    self.focus = Some(Hit::GimbalPad);
                     let (pan, tilt) = GimbalMapping::pan_tilt_at(self.gimbal_pad, x, y, &range);
                     self.gimbal_target = Some((round_tenth(pan), round_tenth(tilt)));
                     return vec![Effect::Redraw];
@@ -641,6 +686,7 @@ impl State {
                 return self.fail_local(reason);
             }
             self.drag = Some(Drag::Brightness);
+            self.focus = Some(Hit::BrightnessSlider);
             self.move_brightness(x);
             return vec![Effect::Redraw];
         }
@@ -650,8 +696,14 @@ impl State {
             .find(|(_, rect)| rect.contains(x, y))
             .map(|(hit, _)| *hit);
         match clicked {
-            Some(hit) => self.apply_hit(hit),
-            None => vec![Effect::Redraw],
+            Some(hit) => {
+                self.focus = Some(hit);
+                self.apply_hit(hit)
+            }
+            None => {
+                self.focus = None;
+                vec![Effect::Redraw]
+            }
         }
     }
 
@@ -681,6 +733,198 @@ impl State {
         self.gimbal_target = None;
         self.gimbal_turn_speeds = None;
         effects
+    }
+
+    pub fn set_high_contrast(&mut self, enabled: bool) {
+        self.high_contrast = enabled;
+    }
+
+    pub fn set_system_theme(&mut self, dark: bool) {
+        self.dark = dark;
+    }
+
+    fn modal_scope_hit(hit: Hit) -> bool {
+        matches!(
+            hit,
+            Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
+        )
+    }
+
+    pub fn focus_order(&self) -> Vec<Hit> {
+        let modal = self.modal.is_some();
+        let mut seen: Vec<Hit> = Vec::new();
+        for (hit, _, disabled) in &self.a11y_hits {
+            if *disabled {
+                continue;
+            }
+            if Self::modal_scope_hit(*hit) != modal {
+                continue;
+            }
+            if Self::modal_scope_hit(*hit) && !modal {
+                continue;
+            }
+            if matches!(hit, Hit::BrightnessSlider | Hit::GimbalPad) {
+                continue;
+            }
+            if !seen.contains(hit) {
+                seen.push(*hit);
+            }
+        }
+        seen
+    }
+
+    fn a11y_rect(&self, hit: Hit) -> Option<RectF> {
+        self.a11y_hits
+            .iter()
+            .find(|(candidate, _, _)| *candidate == hit)
+            .map(|(_, rect, _)| *rect)
+    }
+
+    fn ensure_focus_visible(&mut self) {
+        let Some(hit) = self.focus else {
+            return;
+        };
+        let Some(rect) = self.a11y_rect(hit) else {
+            return;
+        };
+        let viewport = self.scroll_rect;
+        if viewport.w <= 0.0 || viewport.h <= 0.0 || self.scroll_max <= 0.0 {
+            return;
+        }
+        if rect.y < viewport.y {
+            self.scroll = (self.scroll - (viewport.y - rect.y) - 12.0).max(0.0);
+        } else if rect.y + rect.h > viewport.y + viewport.h {
+            let overflow = rect.y + rect.h - (viewport.y + viewport.h);
+            self.scroll = (self.scroll + overflow + 12.0).min(self.scroll_max);
+        }
+    }
+
+    pub fn focus_hit(&mut self, hit: Hit, visible: bool) -> Vec<Effect> {
+        if self.hit_disabled_reason(hit).is_some() {
+            return Vec::new();
+        }
+        self.focus = Some(hit);
+        self.focus_visible = visible;
+        self.ensure_focus_visible();
+        vec![Effect::Redraw]
+    }
+
+    pub fn restore_focus(&mut self) {
+        let restored = self.focus_restore.take();
+        let valid = restored.is_some_and(|hit| {
+            self.a11y_hits
+                .iter()
+                .any(|(candidate, _, disabled)| *candidate == hit && !*disabled)
+        });
+        if valid {
+            self.focus = restored;
+        } else {
+            self.focus = self.focus_order().first().copied();
+        }
+        self.focus_visible = true;
+        self.ensure_focus_visible();
+    }
+
+    pub(crate) fn move_focus(&mut self, backwards: bool) -> Vec<Effect> {
+        if let Some(ModalState::Editor(editor)) = self.modal.as_mut() {
+            editor.focus_next(backwards);
+            let focus = editor.focus;
+            self.focus = Some(Hit::ModalField(focus));
+            self.focus_visible = true;
+            return vec![Effect::Redraw];
+        }
+        if self.modal.is_some() {
+            self.focus = if self.focus == Some(Hit::ModalConfirm) {
+                Some(Hit::ModalCancel)
+            } else {
+                Some(Hit::ModalConfirm)
+            };
+            self.focus_visible = true;
+            return vec![Effect::Redraw];
+        }
+        let order = self.focus_order();
+        if order.is_empty() {
+            self.focus = None;
+            return vec![Effect::Redraw];
+        }
+        self.focus_visible = true;
+        let index = self
+            .focus
+            .and_then(|hit| order.iter().position(|candidate| *candidate == hit));
+        let next = match (index, backwards) {
+            (Some(index), false) => (index + 1) % order.len(),
+            (Some(index), true) => (index + order.len() - 1) % order.len(),
+            (None, false) => 0,
+            (None, true) => order.len() - 1,
+        };
+        self.focus = Some(order[next]);
+        self.ensure_focus_visible();
+        vec![Effect::Redraw]
+    }
+
+    pub fn activate_hit(&mut self, hit: Hit) -> Vec<Effect> {
+        if let Some(reason) = self.hit_disabled_reason(hit) {
+            return self.fail_local(reason);
+        }
+        self.focus = Some(hit);
+        self.focus_visible = true;
+        match hit {
+            Hit::BrightnessSlider => {
+                let Some(value) = self.brightness_value() else {
+                    return self.fail_local("brightness value unavailable".into());
+                };
+                if !self.brightness_dirty() {
+                    return vec![Effect::Redraw];
+                }
+                self.command_effect(UiCommand::Set {
+                    path: "image.brightness".into(),
+                    value: number(value),
+                })
+            }
+            Hit::GimbalPad => {
+                let target = self.gimbal_target.or_else(|| {
+                    self.pan
+                        .zip(self.tilt)
+                        .map(|(pan, tilt)| (round_tenth(pan), round_tenth(tilt)))
+                });
+                let Some((pan, tilt)) = target else {
+                    return vec![Effect::Redraw];
+                };
+                self.action_command(
+                    "gimbal.move",
+                    json!({"pan": number(pan as f64), "tilt": number(tilt as f64)}),
+                )
+            }
+            other => self.apply_hit(other),
+        }
+    }
+
+    pub(crate) fn nudge_brightness(&mut self, direction: f64) -> Vec<Effect> {
+        let Some(field) = self.field("image.brightness").cloned() else {
+            return vec![Effect::Redraw];
+        };
+        let (min, max, step) = number_range(&field);
+        let current = self.brightness_value().unwrap_or(min);
+        let next = snap(current + direction * step, min, max, step);
+        self.brightness_draft = Some(next);
+        self.last_event = format!("brightness draft {next}");
+        vec![Effect::Redraw]
+    }
+
+    pub(crate) fn nudge_gimbal(&mut self, dx: f32, dy: f32) -> Vec<Effect> {
+        let Some(range) = self.gimbal_range() else {
+            return vec![Effect::Redraw];
+        };
+        let current = self.gimbal_target.or_else(|| {
+            self.pan
+                .zip(self.tilt)
+                .map(|(pan, tilt)| (round_tenth(pan), round_tenth(tilt)))
+        });
+        let (pan, tilt) = current.unwrap_or((0.0, 0.0));
+        let next_pan = (pan + dx).clamp(range.pan_min, range.pan_max);
+        let next_tilt = (tilt + dy).clamp(range.tilt_min, range.tilt_max);
+        self.gimbal_target = Some((round_tenth(next_pan), round_tenth(next_tilt)));
+        vec![Effect::Redraw]
     }
 
     pub fn press_key(&mut self, key: char) -> Vec<Effect> {
@@ -777,6 +1021,11 @@ impl State {
             return self.apply_panel_hit(hit);
         }
         match hit {
+            Hit::BrightnessSlider | Hit::GimbalPad => {
+                self.focus = Some(hit);
+                self.focus_visible = true;
+                return vec![Effect::Redraw];
+            }
             Hit::Theme => {
                 self.dark = !self.dark;
                 return vec![Effect::ThemeChanged(self.dark), Effect::Redraw];

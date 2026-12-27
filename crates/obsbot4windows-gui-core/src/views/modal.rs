@@ -187,6 +187,15 @@ impl ModalView {
                     1.5,
                 );
             }
+            if focused {
+                view.state.editor_focus_rect = Some(RectF::new(
+                    input.x + 4.0,
+                    input.y + 3.0,
+                    input.w - 8.0,
+                    input.h - 6.0,
+                ));
+                view.focus_ring(Hit::ModalField(index), input, 7.0);
+            }
             if !unit.is_empty() && focused {
                 view.text(
                     RectF::new(input.x + input.w - 58.0, input.y + 7.0, 50.0, 18.0),
@@ -196,6 +205,7 @@ impl ModalView {
                     TextAlign::Right,
                 );
             }
+            view.a11y_hit(Hit::ModalField(index), input, false);
             view.hit(Hit::ModalField(index), input);
             y += 58.0;
         }

@@ -9,6 +9,8 @@ mod backend;
 #[cfg(windows)]
 mod desktop_info;
 #[cfg(windows)]
+mod ime;
+#[cfg(windows)]
 mod instance;
 #[cfg(windows)]
 mod painter;
@@ -26,7 +28,7 @@ pub use platform::run;
 
 #[cfg(windows)]
 pub fn run_app(
-    light: bool,
+    light: Option<bool>,
     preview_enabled: bool,
     endpoint: std::path::PathBuf,
     fake: Option<Vec<String>>,
@@ -37,7 +39,7 @@ pub fn run_app(
 
 #[cfg(not(windows))]
 pub fn run_app(
-    light: bool,
+    light: Option<bool>,
     preview_enabled: bool,
     endpoint: std::path::PathBuf,
     fake: Option<Vec<String>>,

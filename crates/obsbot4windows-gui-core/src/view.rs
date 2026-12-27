@@ -10,7 +10,7 @@ pub struct View<'a> {
 
 impl<'a> View<'a> {
     pub fn new(painter: &'a mut dyn Painter, state: &'a mut State) -> Self {
-        let pal = Palette::for_theme(state.dark);
+        let pal = Palette::for_state(state.dark, state.high_contrast);
         Self {
             painter,
             pal,
@@ -70,8 +70,26 @@ impl<'a> View<'a> {
     }
 
     pub fn register_hit(&mut self, hit: Hit, rect: RectF) {
-        if self.state.hit_disabled_reason(hit).is_none() {
+        let disabled = self.state.hit_disabled_reason(hit).is_some();
+        self.record_a11y(hit, rect, disabled);
+        self.focus_ring(hit, rect, 6.0);
+        if !disabled {
             self.hit(hit, rect);
+        }
+    }
+
+    pub fn a11y_hit(&mut self, hit: Hit, rect: RectF, disabled: bool) {
+        self.state.a11y_hits.push((hit, rect, disabled));
+    }
+
+    fn record_a11y(&mut self, hit: Hit, rect: RectF, disabled: bool) {
+        self.state.a11y_hits.push((hit, rect, disabled));
+    }
+
+    pub fn focus_ring(&mut self, hit: Hit, rect: RectF, radius: f32) {
+        if self.state.focus == Some(hit) && self.state.focus_visible {
+            let ring = RectF::new(rect.x - 3.0, rect.y - 3.0, rect.w + 6.0, rect.h + 6.0);
+            self.stroke_round(ring, radius + 2.0, self.pal.focus, 2.5);
         }
     }
 
@@ -123,6 +141,8 @@ impl<'a> View<'a> {
             text,
             TextAlign::Center,
         );
+        self.record_a11y(hit, rect, disabled.is_some());
+        self.focus_ring(hit, rect, 8.0);
         if disabled.is_none() {
             self.hit(hit, rect);
         }
@@ -137,9 +157,11 @@ impl<'a> View<'a> {
         primary: bool,
     ) {
         let before = self.state.hits.len();
+        let before_a11y = self.state.a11y_hits.len();
         self.button(hit, rect, label, primary);
         if rect.y < clip.y || rect.y + rect.h > clip.y + clip.h {
             self.state.hits.truncate(before);
+            self.state.a11y_hits.truncate(before_a11y);
         }
     }
 

@@ -189,6 +189,8 @@ impl Sidebar {
             view.pal.muted,
             TextAlign::Right,
         );
+        view.a11y_hit(Hit::Theme, rect, false);
+        view.focus_ring(Hit::Theme, rect, 8.0);
         view.hit(Hit::Theme, rect);
     }
 }

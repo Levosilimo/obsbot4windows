@@ -1,5 +1,5 @@
 use crate::binding::{ComponentView, FieldKind, FieldView, ParamView};
-use crate::model::Effect;
+use crate::model::{Effect, Hit};
 use obsbot_proto::values::rounded;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
@@ -604,6 +604,35 @@ fn validate_param(param: &ParamView, value: &Value) -> Result<Value, String> {
 }
 
 impl crate::model::State {
+    fn close_editor_modal(&mut self) {
+        self.modal = None;
+        self.restore_focus();
+    }
+
+    pub fn editor_focus_view(&self) -> Option<(usize, String)> {
+        let ModalState::Editor(editor) = self.modal.as_ref()? else {
+            return None;
+        };
+        let field = editor.fields.get(editor.focus)?;
+        Some((editor.focus, field.text.clone()))
+    }
+
+    pub fn set_editor_text(&mut self, text: String) {
+        let Some(ModalState::Editor(editor)) = self.modal.as_mut() else {
+            return;
+        };
+        let Some(field) = editor.fields.get_mut(editor.focus) else {
+            return;
+        };
+        if field.text != text {
+            field.text = text;
+            field.caret = field.text.chars().count();
+            editor.error = None;
+            self.focus = Some(Hit::ModalField(editor.focus));
+            self.focus_visible = true;
+        }
+    }
+
     pub fn open_setting_editor(&mut self, path: &str) -> Vec<Effect> {
         let Some(field) = self.field(path).cloned() else {
             return self.fail_local_public(format!("{path} is unavailable"));
@@ -612,6 +641,9 @@ impl crate::model::State {
         if let Some(draft) = self.field_drafts.get(path).cloned() {
             fill_editor_from_value(&mut editor, &draft);
         }
+        self.focus_restore = self.focus;
+        self.focus = Some(Hit::ModalField(0));
+        self.focus_visible = true;
         self.modal = Some(ModalState::Editor(editor));
         vec![Effect::Redraw]
     }
@@ -633,6 +665,9 @@ impl crate::model::State {
         {
             fill_editor_from_value(&mut editor, &existing);
         }
+        self.focus_restore = self.focus;
+        self.focus = Some(Hit::ModalField(0));
+        self.focus_visible = true;
         self.modal = Some(ModalState::Editor(editor));
         vec![Effect::Redraw]
     }
@@ -655,7 +690,7 @@ impl crate::model::State {
                 (Some(value), Some(field)) => match parse_setting_draft(&field, &value) {
                     Ok(parsed) => {
                         self.field_drafts.insert(path.clone(), parsed);
-                        self.modal = None;
+                        self.close_editor_modal();
                         vec![Effect::Redraw]
                     }
                     Err(message) => {
@@ -667,7 +702,7 @@ impl crate::model::State {
                 },
                 (None, _) => {
                     self.field_drafts.remove(path);
-                    self.modal = None;
+                    self.close_editor_modal();
                     vec![Effect::Redraw]
                 }
                 (_, None) => {
@@ -683,7 +718,7 @@ impl crate::model::State {
                     .and_then(|action| action.params.get(param))
                     .cloned()
                 else {
-                    self.modal = None;
+                    self.close_editor_modal();
                     return vec![Effect::Redraw];
                 };
                 match value {
@@ -706,7 +741,7 @@ impl crate::model::State {
                                 .entry(action.clone())
                                 .or_default()
                                 .insert(param.clone(), stored);
-                            self.modal = None;
+                            self.close_editor_modal();
                             vec![Effect::Redraw]
                         }
                         Err(message) => {
@@ -720,7 +755,7 @@ impl crate::model::State {
                         if let Some(draft) = self.action_drafts.get_mut(action) {
                             draft.remove(param);
                         }
-                        self.modal = None;
+                        self.close_editor_modal();
                         vec![Effect::Redraw]
                     }
                 }
@@ -729,7 +764,7 @@ impl crate::model::State {
     }
 
     pub fn editor_cancel(&mut self) -> Vec<Effect> {
-        self.modal = None;
+        self.close_editor_modal();
         vec![Effect::Redraw]
     }
 }

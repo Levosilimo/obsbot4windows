@@ -142,7 +142,7 @@ impl Overview {
     }
 
     fn health_rows(state: &State) -> Vec<(String, String, Color)> {
-        let pal = crate::theme::Palette::for_theme(state.dark);
+        let pal = crate::theme::Palette::for_state(state.dark, state.high_contrast);
         let first = match &state.connection {
             ConnectionState::Connecting => (
                 "Connecting to daemon".to_string(),

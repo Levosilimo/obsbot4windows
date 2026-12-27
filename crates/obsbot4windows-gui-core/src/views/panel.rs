@@ -67,6 +67,7 @@ impl PanelView {
         view.fill_round(card, CARD_RADIUS, view.pal.card);
         view.stroke_round(card, CARD_RADIUS, view.pal.border, 1.0);
         let inner = RectF::new(card.x + 14.0, card.y + 12.0, card.w - 28.0, card.h - 24.0);
+        view.state.scroll_rect = inner;
         view.push_clip(inner);
         match panel.kind {
             PanelKind::Devices => crate::views::panel_special::devices(view, inner),

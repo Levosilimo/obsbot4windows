@@ -6,7 +6,12 @@ use crate::platform;
 use crate::preview::NativePreview;
 use crate::tray::{ShellEvent, ShellQueue, TrayController};
 use crate::window_state::persist_window_placement;
+use accesskit::{
+    Action, ActionHandler, ActionRequest, ActivationHandler, NodeId as A11yNodeId, TreeUpdate,
+};
+use accesskit_windows::Adapter;
 use obsbot4windows_gui_bridge::BridgeEvent;
+use obsbot4windows_gui_core::a11y::{build_tree, build_tree_update, resolve_node_hit};
 use obsbot4windows_gui_core::host::Host;
 use obsbot4windows_gui_core::layout::Layout;
 use obsbot4windows_gui_core::model::{Effect, State, UiCommand};
@@ -20,7 +25,7 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::ptr;
 use std::sync::{Arc, Mutex};
-use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::ID2D1HwndRenderTarget;
 use windows::Win32::Graphics::DirectWrite::IDWriteFactory;
@@ -35,8 +40,8 @@ use windows::Win32::UI::Controls::Dialogs::{
     OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DestroyWindow, MB_ICONINFORMATION, MB_OK, MessageBoxW, SW_HIDE, SW_RESTORE, SW_SHOW,
-    SetForegroundWindow, ShowWindow,
+    DestroyWindow, MB_ICONINFORMATION, MB_OK, MessageBoxW, PostMessageW, SW_HIDE, SW_RESTORE,
+    SW_SHOW, SetForegroundWindow, ShowWindow,
 };
 use windows::core::w;
 
@@ -47,7 +52,8 @@ pub struct AppGraphics {
 }
 
 pub struct AppConfig {
-    pub light: bool,
+    pub dark: bool,
+    pub high_contrast: bool,
     pub preview_enabled: bool,
     pub endpoint: PathBuf,
     pub fake: Option<Vec<String>>,
@@ -55,8 +61,44 @@ pub struct AppConfig {
     pub log: AppLog,
 }
 
+struct A11yActions {
+    queue: Arc<Mutex<Vec<(A11yNodeId, Action)>>>,
+    raw_hwnd: isize,
+}
+
+impl ActionHandler for A11yActions {
+    fn do_action(&mut self, request: ActionRequest) {
+        self.queue
+            .lock()
+            .unwrap()
+            .push((request.target_node, request.action));
+        unsafe {
+            let _ = PostMessageW(
+                Some(HWND(self.raw_hwnd as *mut std::ffi::c_void)),
+                platform::A11Y_MESSAGE,
+                WPARAM(0),
+                LPARAM(0),
+            );
+        }
+    }
+}
+
+struct TreeProvider<'a> {
+    state: &'a State,
+}
+
+impl ActivationHandler for TreeProvider<'_> {
+    fn request_initial_tree(&mut self) -> Option<TreeUpdate> {
+        Some(build_tree(self.state))
+    }
+}
+
 pub struct NativeApp {
     hwnd: HWND,
+    a11y: Option<Adapter>,
+    a11y_queue: Arc<Mutex<Vec<(A11yNodeId, Action)>>>,
+    pub(crate) edit: Option<HWND>,
+    editing_sync: bool,
     target: ID2D1HwndRenderTarget,
     dwrite: IDWriteFactory,
     state: State,
@@ -82,18 +124,35 @@ impl NativeApp {
             dwrite,
         } = graphics;
         let AppConfig {
-            light,
+            dark,
+            high_contrast,
             preview_enabled,
             endpoint,
             fake,
             paths,
             log,
         } = config;
-        let mut state = State::new(light);
+        let mut state = State::new(!dark);
+        state.set_system_theme(dark);
+        state.set_high_contrast(high_contrast);
         state.preview.available = preview_enabled;
         let mock_preview = fake.is_some();
+        let a11y_queue = Arc::new(Mutex::new(Vec::new()));
+        let a11y = Adapter::new(
+            hwnd,
+            false,
+            A11yActions {
+                queue: Arc::clone(&a11y_queue),
+                raw_hwnd: hwnd.0 as isize,
+            },
+        );
+        let edit = crate::ime::create_edit(hwnd);
         Self {
             hwnd,
+            a11y: Some(a11y),
+            a11y_queue,
+            edit,
+            editing_sync: false,
             target,
             dwrite,
             state,
@@ -266,7 +325,7 @@ impl NativeApp {
 
     pub fn paint(&mut self) {
         let target = self.target.clone();
-        let background = Palette::for_theme(self.state.dark).bg;
+        let background = Palette::for_state(self.state.dark, self.state.high_contrast).bg;
         let (r, g, b) = background.channels();
         let clear = D2D1_COLOR_F {
             r: r as f32 / 255.0,
@@ -287,6 +346,103 @@ impl NativeApp {
         unsafe {
             let _ = target.EndDraw(None, None);
         }
+        self.sync_edit_overlay();
+        self.sync_a11y();
+    }
+
+    pub fn sync_edit_overlay(&mut self) {
+        let Some(edit) = self.edit else {
+            return;
+        };
+        let (rect, text) = match self.state.editor_focus_view() {
+            Some((_, text)) => (self.state.editor_focus_rect, text),
+            None => (None, String::new()),
+        };
+        crate::ime::sync(
+            edit,
+            self.hwnd,
+            rect,
+            self.state.scale,
+            &text,
+            &mut self.editing_sync,
+        );
+    }
+
+    pub fn editing_sync_active(&self) -> bool {
+        self.editing_sync
+    }
+
+    pub fn edit_text_changed(&mut self, text: String) {
+        self.state.set_editor_text(text);
+        self.request_redraw();
+    }
+
+    fn sync_a11y(&mut self) {
+        let Some(adapter) = self.a11y.as_mut() else {
+            return;
+        };
+        let state = &self.state;
+        let events = adapter.update_if_active(|| build_tree_update(state, false));
+        if let Some(events) = events {
+            events.raise();
+        }
+    }
+
+    pub fn a11y_focus(&mut self, focused: bool) {
+        let Some(adapter) = self.a11y.as_mut() else {
+            return;
+        };
+        if let Some(events) = adapter.update_window_focus_state(focused) {
+            events.raise();
+        }
+    }
+
+    pub fn sync_a11y_actions(&mut self) {
+        let actions = {
+            let mut queue = self.a11y_queue.lock().unwrap();
+            std::mem::take(&mut *queue)
+        };
+        let mut effects = Vec::new();
+        for (node, action) in actions {
+            let Some(hit) = resolve_node_hit(&self.state, node) else {
+                continue;
+            };
+            match action {
+                Action::Focus => {
+                    effects.extend(self.state.focus_hit(hit, true));
+                }
+                Action::Click => {
+                    if matches!(hit, obsbot4windows_gui_core::model::Hit::ModalField(_)) {
+                        effects.extend(self.state.focus_hit(hit, true));
+                    } else {
+                        effects.extend(self.state.activate_hit(hit));
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.dispatch_effects(&effects);
+        self.sync_edit_overlay();
+        self.sync_a11y();
+    }
+
+    pub fn handle_getobject(&mut self, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        let adapter = self.a11y.as_mut()?;
+        let state = &self.state;
+        let mut provider = TreeProvider { state };
+        let result = adapter.handle_wm_getobject(wparam, lparam, &mut provider)?;
+        Some(result.into())
+    }
+
+    pub fn refresh_system_preferences(&mut self) {
+        let (dark, high_contrast) = platform::system_preferences();
+        self.state.set_system_theme(dark);
+        self.state.set_high_contrast(high_contrast);
+        self.apply_theme(dark);
+        self.log.write(&format!(
+            "system preferences dark {dark} high contrast {high_contrast}"
+        ));
+        self.request_redraw();
     }
 
     pub fn sync_preview(&mut self) {
@@ -390,9 +546,11 @@ impl NativeApp {
         self.dispatch_effects(&effects);
     }
 
-    pub fn key_down(&mut self, virtual_key: u32) {
-        let effects = self.state.key_input(virtual_key);
+    pub fn key_down_mod(&mut self, virtual_key: u32, shift: bool) {
+        let effects = self.state.key_input_mod(virtual_key, shift);
         self.dispatch_effects(&effects);
+        self.sync_edit_overlay();
+        self.sync_a11y();
     }
 
     pub fn paste_clipboard(&mut self) {
@@ -636,6 +794,8 @@ impl NativeApp {
                 Effect::Command(command) => self.send_command(command.clone()),
             }
         }
+        self.sync_edit_overlay();
+        self.sync_a11y();
     }
 
     fn file_dialog(&mut self, save: bool) -> Option<PathBuf> {
@@ -682,6 +842,7 @@ impl NativeApp {
 
 impl Host for NativeApp {
     fn apply_theme(&mut self, dark: bool) {
+        self.state.set_system_theme(dark);
         unsafe {
             platform::apply_theme(self.hwnd, dark);
         }

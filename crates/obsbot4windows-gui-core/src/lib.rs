@@ -1,3 +1,4 @@
+pub mod a11y;
 pub mod binding;
 pub mod editor;
 pub mod host;

@@ -25,23 +25,65 @@ use windows::Win32::Graphics::Dwm::{
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::UpdateWindow;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect, GetMessageW,
     GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MINMAXINFO, MSG, PostQuitMessage, RegisterClassExW,
-    SIZE_MINIMIZED, SW_SHOW, SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow,
-    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR,
-    WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT,
-    WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    SIZE_MINIMIZED, SPI_GETHIGHCONTRAST, SW_SHOW, SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOZORDER,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, SystemParametersInfoW, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_CLOSE,
+    WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
+    WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_THEMECHANGED,
+    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::w;
 
+pub const A11Y_MESSAGE: u32 = 0x8000 + 32;
+
+pub fn system_preferences() -> (bool, bool) {
+    unsafe {
+        let mut info = HIGHCONTRASTW {
+            cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
+            ..Default::default()
+        };
+        let high_contrast = SystemParametersInfoW(
+            SPI_GETHIGHCONTRAST,
+            info.cbSize,
+            Some(&mut info as *mut _ as *mut c_void),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+        .is_ok()
+            && (info.dwFlags.0 & HCF_HIGHCONTRASTON.0) != 0;
+        let mut light_value: u32 = 1;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+        let value = w!("AppsUseLightTheme");
+        let registry = RegGetValueW(
+            HKEY_CURRENT_USER,
+            key,
+            value,
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut light_value as *mut _ as *mut c_void),
+            Some(&mut size),
+        );
+        let dark = if registry.is_ok() {
+            light_value == 0
+        } else {
+            false
+        };
+        (dark, high_contrast)
+    }
+}
+
 pub fn run(
-    light: bool,
+    light: Option<bool>,
     preview_enabled: bool,
     endpoint: PathBuf,
     fake: Option<Vec<String>>,
@@ -61,6 +103,8 @@ pub fn run(
         fake.is_some()
     ));
     let bounds = window_startup_bounds(&paths);
+    let (system_dark, high_contrast) = system_preferences();
+    let dark = light.unwrap_or(system_dark);
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let instance = GetModuleHandleW(None).expect("module handle");
@@ -90,7 +134,7 @@ pub fn run(
             None,
         )
         .expect("window");
-        apply_theme(window, !light);
+        apply_theme(window, dark);
         let factory: ID2D1Factory =
             D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).expect("d2d factory");
         let target = create_target(&factory, window);
@@ -103,7 +147,8 @@ pub fn run(
                 dwrite,
             },
             AppConfig {
-                light,
+                dark,
+                high_contrast,
                 preview_enabled,
                 endpoint,
                 fake,
@@ -224,6 +269,42 @@ unsafe extern "system" fn wndproc(
                 let _ = windows::Win32::Graphics::Gdi::EndPaint(window, &paint);
                 LRESULT(0)
             }
+            WM_GETOBJECT => match app.handle_getobject(wparam, lparam) {
+                Some(result) => result,
+                None => DefWindowProcW(window, message, wparam, lparam),
+            },
+            WM_COMMAND => {
+                let control = lparam.0 & 0xffff;
+                let notification = ((wparam.0 >> 16) & 0xffff) as u32;
+                if app.edit == Some(HWND(control as *mut c_void))
+                    && notification == 0x0300
+                    && !app.editing_sync_active()
+                {
+                    if let Some(edit) = app.edit
+                        && let Some(text) = crate::ime::edit_text(edit)
+                    {
+                        app.edit_text_changed(text);
+                    }
+                    return LRESULT(0);
+                }
+                DefWindowProcW(window, message, wparam, lparam)
+            }
+            WM_SETFOCUS => {
+                app.a11y_focus(true);
+                DefWindowProcW(window, message, wparam, lparam)
+            }
+            WM_KILLFOCUS => {
+                app.a11y_focus(false);
+                DefWindowProcW(window, message, wparam, lparam)
+            }
+            WM_SETTINGCHANGE | WM_THEMECHANGED => {
+                app.refresh_system_preferences();
+                DefWindowProcW(window, message, wparam, lparam)
+            }
+            value if value == A11Y_MESSAGE => {
+                app.sync_a11y_actions();
+                LRESULT(0)
+            }
             WM_ERASEBKGND => LRESULT(1),
             WM_SIZE => {
                 if wparam.0 as u32 == SIZE_MINIMIZED {
@@ -272,10 +353,11 @@ unsafe extern "system" fn wndproc(
             WM_KEYDOWN => {
                 let virtual_key = wparam.0 as u32;
                 let control_down = GetKeyState(VK_CONTROL.0 as i32) < 0;
+                let shift_down = GetKeyState(VK_SHIFT.0 as i32) < 0;
                 if control_down && virtual_key == 0x56 {
                     app.paste_clipboard();
                 } else {
-                    app.key_down(virtual_key);
+                    app.key_down_mod(virtual_key, shift_down);
                 }
                 LRESULT(0)
             }

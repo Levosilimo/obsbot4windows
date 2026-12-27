@@ -56,6 +56,7 @@ pub struct Palette {
     pub pad: Color,
     pub pad_line: Color,
     pub white: Color,
+    pub focus: Color,
 }
 
 impl Palette {
@@ -82,6 +83,7 @@ impl Palette {
             pad: Color(0x11151B),
             pad_line: Color(0x2B3442),
             white: Color(0xFFFFFF),
+            focus: Color(0xFFFFFF),
         }
     }
 
@@ -108,11 +110,49 @@ impl Palette {
             pad: Color(0xF7F8FA),
             pad_line: Color(0xD5DAE3),
             white: Color(0xFFFFFF),
+            focus: Color(0x1D4FC4),
+        }
+    }
+
+    pub fn high_contrast() -> Self {
+        Self {
+            bg: Color(0x000000),
+            sidebar: Color(0x000000),
+            card: Color(0x000000),
+            border: Color(0xFFFF00),
+            subtle: Color(0x000000),
+            hover: Color(0x1F1F1F),
+            text: Color(0xFFFFFF),
+            muted: Color(0xFFFF00),
+            accent: Color(0x00FFFF),
+            accent_soft: Color(0x000000),
+            accent_hover: Color(0x66FFFF),
+            accent_text: Color(0x000000),
+            green: Color(0x00FF00),
+            green_soft: Color(0x000000),
+            amber: Color(0xFFFF00),
+            red: Color(0xFF6B6B),
+            red_soft: Color(0x000000),
+            chip: Color(0x000000),
+            pad: Color(0x000000),
+            pad_line: Color(0xFFFFFF),
+            white: Color(0xFFFFFF),
+            focus: Color(0x00FFFF),
+        }
+    }
+
+    pub fn for_state(dark: bool, high_contrast: bool) -> Self {
+        if high_contrast {
+            Self::high_contrast()
+        } else if dark {
+            Self::dark()
+        } else {
+            Self::light()
         }
     }
 
     pub fn for_theme(dark: bool) -> Self {
-        if dark { Self::dark() } else { Self::light() }
+        Self::for_state(dark, false)
     }
 }
 
@@ -130,7 +170,7 @@ mod tests {
 
     #[test]
     fn native_ui_palettes_meet_contrast_thresholds() {
-        for palette in [Palette::dark(), Palette::light()] {
+        for palette in [Palette::dark(), Palette::light(), Palette::high_contrast()] {
             let pairs = [
                 (palette.text, palette.bg),
                 (palette.text, palette.card),

@@ -122,6 +122,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/theme.rs` - dark/light color palettes, WCAG contrast helper and layout constants.
 - `crates/obsbot4windows-gui-core/src/layout.rs` - responsive card layout for the status-first shell.
 - `crates/obsbot4windows-gui-core/src/model.rs` - UI state, hit regions, pointer/drag handling, effects, gimbal mapping, commands and keyboard shortcuts.
+- `crates/obsbot4windows-gui-core/src/a11y.rs` - AccessKit accessibility tree update builder: stable hit node ids, roles, names, values, toggled/selected/numeric state, focus, modal dialog nodes and node-to-hit resolution.
 - `crates/obsbot4windows-gui-core/src/binding.rs` - protocol description/state mapping into labels, values, units, constraints, requirements, pending/unread flags, actions and gating-ready field views.
 - `crates/obsbot4windows-gui-core/src/panels.rs` - description-driven panel definitions grouping every described setting and action.
 - `crates/obsbot4windows-gui-core/src/panel_state.rs` - per-panel field/action lists, drafts, submit/confirm paths, settings edits and action parameter handling.
@@ -144,9 +145,10 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI.
 - `crates/obsbot4windows-gui-core/tests/controls.rs` - native control-panel inventory, typed field/action editing, meshes, validation, warnings, confirms, gating and error tests over the real Tiny 2 Lite description.
 - `crates/obsbot4windows-gui-core/tests/shell.rs` - pure shell helper tests: tray states/actions from live state, sanitized report, window placement round-trip/clamping, autostart command, close-to-tray lifecycle and allowed project links.
+- `crates/obsbot4windows-gui-core/tests/a11y.rs` - accessibility tree node id resolution, roles/names, focus, slider values and window boundary tests.
 - `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
 - `crates/obsbot4windows-gui-native/src/lib.rs` - Windows entry export and non-Windows stub.
-- `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light`, `--no-preview` and `--fake` (through the shared bridge parser), plus the daemon endpoint.
+- `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light`/`--dark` (default follows the Windows theme), `--no-preview` and `--fake` (through the shared bridge parser), plus the daemon endpoint.
 - `crates/obsbot4windows-gui-native/src/app.rs` - native app state, Direct2D paint pass, event dispatch, daemon command sending, Host implementation, clipboard and file dialogs.
 - `crates/obsbot4windows-gui-native/src/backend.rs` - daemon bridge worker thread: attach/embedded daemon, initial hello/state, live watch subscription, command execution and backend event queue.
 - `crates/obsbot4windows-gui-bridge/Cargo.toml` - shared protocol-2 daemon bridge crate used by both the native and frozen Tauri GUIs.
@@ -159,6 +161,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-native/src/tray.rs` - `tray-icon`/`muda` native tray icon states, tooltip, menu construction, event bridge and state-driven sync.
 - `crates/obsbot4windows-gui-native/src/window_state.rs` - saved window placement restore/save with high-DPI work-area clamping and minimum track size.
 - `crates/obsbot4windows-gui-native/src/desktop_info.rs` - native Diagnostics snapshot assembly and allow-listed project link launching.
+- `crates/obsbot4windows-gui-native/src/ime.rs` - native Win32 `EDIT` input overlay for modal fields with IME/clipboard/selection support and key interception.
 - `crates/obsbot4windows-gui-native/src/painter.rs` - Direct2D/DirectWrite `Painter` implementation, preview bitmap upload and BGRA conversion.
 - `crates/obsbot4windows-gui-native/src/preview.rs` - `NativePreview` wrapping the shared `PreviewManager` with mock/real source selection, raw RGBA/status sink handoff to `PreviewData`, blocking/conflict notes, explicit snapshot directory and unit tests.
 

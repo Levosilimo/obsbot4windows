@@ -256,6 +256,8 @@ impl State {
                     editor.focus = index;
                     let end = editor.fields[index].text.chars().count();
                     editor.fields[index].caret = end;
+                    self.focus = Some(Hit::ModalField(index));
+                    self.focus_visible = true;
                 }
                 vec![Effect::Redraw]
             }
@@ -437,6 +439,9 @@ impl State {
         } else {
             format!("Run {}?", view.label)
         };
+        self.focus_restore = self.focus;
+        self.focus = Some(Hit::ModalConfirm);
+        self.focus_visible = true;
         self.modal = Some(ModalState::Confirm {
             title: view.label.clone(),
             message,
@@ -528,6 +533,7 @@ impl State {
     fn confirm_modal(&mut self) -> Vec<Effect> {
         match self.modal.take() {
             Some(ModalState::Confirm { action, params, .. }) => {
+                self.restore_focus();
                 self.command_effect(UiCommand::Act { action, params })
             }
             Some(ModalState::Editor(editor)) => {
@@ -540,6 +546,7 @@ impl State {
 
     fn cancel_modal(&mut self) -> Vec<Effect> {
         self.modal = None;
+        self.restore_focus();
         vec![Effect::Redraw]
     }
 
@@ -576,21 +583,22 @@ impl State {
     }
 
     pub fn key_input(&mut self, key: u32) -> Vec<Effect> {
+        self.key_input_mod(key, false)
+    }
+
+    pub fn key_input_mod(&mut self, key: u32, shift: bool) -> Vec<Effect> {
         match self.modal.clone() {
             Some(ModalState::Editor(mut editor)) => match key {
                 0x1B => {
                     self.modal = None;
+                    self.restore_focus();
                     vec![Effect::Redraw]
                 }
                 0x0D => {
                     self.modal = Some(ModalState::Editor(editor));
                     self.editor_commit()
                 }
-                0x09 => {
-                    editor.focus_next(false);
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
+                0x09 => self.move_focus(shift),
                 0x08 => {
                     if let Some(field) = editor.focused_mut() {
                         field.backspace();
@@ -641,13 +649,41 @@ impl State {
                 }
             },
             Some(ModalState::Confirm { .. }) => match key {
-                0x0D => self.confirm_modal(),
+                0x0D | 0x20 => {
+                    let focus = self.focus;
+                    if focus == Some(Hit::ModalCancel) {
+                        self.cancel_modal()
+                    } else {
+                        self.confirm_modal()
+                    }
+                }
                 0x1B => self.cancel_modal(),
+                0x09 => self.move_focus(shift),
+                0x25 | 0x27 => self.move_focus(key == 0x27),
                 _ => vec![Effect::Redraw],
             },
             None => match key {
+                0x09 => self.move_focus(shift),
+                0x1B => {
+                    if self.focus.is_some() {
+                        self.focus = None;
+                        vec![Effect::Redraw]
+                    } else {
+                        Vec::new()
+                    }
+                }
+                0x0D | 0x20 => match self.focus {
+                    Some(hit) => self.activate_hit(hit),
+                    None => Vec::new(),
+                },
                 0x21 => self.scroll_by(-360.0),
                 0x22 => self.scroll_by(360.0),
+                0x24 if self.focus == Some(Hit::GimbalPad) => self.nudge_gimbal(-1.0, 0.0),
+                0x27 if self.focus == Some(Hit::GimbalPad) => self.nudge_gimbal(1.0, 0.0),
+                0x26 if self.focus == Some(Hit::GimbalPad) => self.nudge_gimbal(0.0, 1.0),
+                0x28 if self.focus == Some(Hit::GimbalPad) => self.nudge_gimbal(0.0, -1.0),
+                0x25 if self.focus == Some(Hit::BrightnessSlider) => self.nudge_brightness(-1.0),
+                0x27 if self.focus == Some(Hit::BrightnessSlider) => self.nudge_brightness(1.0),
                 0x26 => self.scroll_by(-60.0),
                 0x28 => self.scroll_by(60.0),
                 0x4C => {

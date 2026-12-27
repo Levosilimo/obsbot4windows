@@ -1,0 +1,492 @@
+use crate::binding::FieldKind;
+use crate::editor::ModalState;
+use crate::model::{Hit, RectF, State};
+use crate::views::label_for_mode;
+use accesskit::{Action, Node, NodeId, Rect, Role, Toggled, TreeId, TreeInfo, TreeUpdate};
+
+const ROOT_ID: NodeId = NodeId(1);
+const DIALOG_ID: NodeId = NodeId(2);
+
+pub fn node_id_for_hit(hit: Hit) -> NodeId {
+    let text = format!("{hit:?}");
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    NodeId(0x1000_0000_0000_0000 | (hash & 0x0fff_ffff_ffff_ffff))
+}
+
+pub fn resolve_node_hit(state: &State, node: NodeId) -> Option<Hit> {
+    state
+        .a11y_hits
+        .iter()
+        .map(|(hit, _, _)| *hit)
+        .find(|hit| node_id_for_hit(*hit) == node)
+}
+
+fn bounds(rect: RectF, scale: f32) -> Rect {
+    Rect {
+        x0: f64::from(rect.x * scale),
+        y0: f64::from(rect.y * scale),
+        x1: f64::from((rect.x + rect.w) * scale),
+        y1: f64::from((rect.y + rect.h) * scale),
+    }
+}
+
+fn field_label(state: &State, index: usize) -> String {
+    state
+        .current_setting_path(index)
+        .and_then(|path| state.field(path))
+        .map(|field| field.label.clone())
+        .unwrap_or_else(|| format!("Setting {index}"))
+}
+
+fn action_label(state: &State, index: usize) -> String {
+    state
+        .current_action_name(index)
+        .and_then(|name| state.action(name))
+        .map(|action| action.label.clone())
+        .unwrap_or_else(|| format!("Action {index}"))
+}
+
+fn param_label(state: &State, action: usize, param: usize) -> String {
+    state
+        .panel_action_param(action, param)
+        .map(|(_, view)| view.label)
+        .unwrap_or_else(|| format!("Parameter {param}"))
+}
+
+fn editor_label(state: &State, index: usize) -> String {
+    match &state.modal {
+        Some(ModalState::Editor(editor)) => editor
+            .fields
+            .get(index)
+            .map(|field| field.label.clone())
+            .unwrap_or_else(|| format!("Field {}", index + 1)),
+        _ => "Field".into(),
+    }
+}
+
+fn modal_node(state: &State) -> Option<Node> {
+    match &state.modal {
+        Some(ModalState::Confirm {
+            title,
+            message,
+            danger,
+            ..
+        }) => {
+            let mut node = Node::new(if *danger {
+                Role::AlertDialog
+            } else {
+                Role::Dialog
+            });
+            node.set_label(title.clone());
+            node.set_description(message.clone());
+            node.set_modal();
+            Some(node)
+        }
+        Some(ModalState::Editor(editor)) => {
+            let mut node = Node::new(Role::Dialog);
+            node.set_label(editor.title.clone());
+            node.set_description(editor.message.clone());
+            node.set_modal();
+            Some(node)
+        }
+        None => None,
+    }
+}
+
+fn hit_name(state: &State, hit: Hit) -> String {
+    match hit {
+        Hit::Theme => "Toggle theme".into(),
+        Hit::Sleep => {
+            if state.asleep {
+                "Wake camera".into()
+            } else {
+                "Sleep camera".into()
+            }
+        }
+        Hit::StopTracking => "Stop tracking".into(),
+        Hit::TrackingMode(index) => state
+            .tracking_modes
+            .get(index)
+            .map(|mode| format!("Tracking mode {}", label_for_mode(mode)))
+            .unwrap_or_else(|| format!("Tracking mode {index}")),
+        Hit::Center => "Center gimbal".into(),
+        Hit::GimbalStop => "Stop gimbal".into(),
+        Hit::JogToggle => "Jog mode".into(),
+        Hit::ApplyBrightness => "Apply brightness".into(),
+        Hit::FrameRate(fps) => format!("Frame rate {fps}"),
+        Hit::AutoZoom => "Automatic framing zoom".into(),
+        Hit::ExposureMinus => "Decrease exposure time".into(),
+        Hit::ExposurePlus => "Increase exposure time".into(),
+        Hit::Refresh => "Refresh state".into(),
+        Hit::OpenPreview => "Open preview".into(),
+        Hit::OpenGimbal => "Open gimbal pad".into(),
+        Hit::PreviewStart => "Start preview".into(),
+        Hit::PreviewStop => "Stop preview".into(),
+        Hit::PreviewSnapshot => "Save preview snapshot".into(),
+        Hit::ApplyExposure => "Apply exposure time".into(),
+        Hit::Nav(index) => state
+            .panels
+            .get(index)
+            .map(|panel| format!("Open {}", panel.label))
+            .unwrap_or_else(|| format!("Open panel {index}")),
+        Hit::OverviewReset => state
+            .action("factory_reset")
+            .map(|action| action.label.clone())
+            .unwrap_or_else(|| "Factory reset".into()),
+        Hit::FieldToggle(index) => field_label(state, index),
+        Hit::FieldChoice(index, option) => {
+            let label = field_label(state, index);
+            let value = state
+                .current_setting_path(index)
+                .and_then(|path| state.field(path))
+                .and_then(|field| field.allowed_values().get(option).cloned())
+                .unwrap_or_else(|| format!("Option {}", option + 1));
+            format!("{label}: {value}")
+        }
+        Hit::FieldStep(index, direction) => format!(
+            "{} {}",
+            if direction < 0 {
+                "Decrease"
+            } else {
+                "Increase"
+            },
+            field_label(state, index)
+        ),
+        Hit::FieldEdit(index) => format!("Edit {}", field_label(state, index)),
+        Hit::FieldApply(index) => format!("Apply {}", field_label(state, index)),
+        Hit::FieldClear(index) => format!("Clear {}", field_label(state, index)),
+        Hit::ActionRun(index) => action_label(state, index),
+        Hit::ActionChoice(index, param, option) => {
+            let action = action_label(state, index);
+            let param_name = param_label(state, index, param);
+            let value = state
+                .panel_action_param(index, param)
+                .and_then(|(_, view)| view.values.get(option).cloned())
+                .unwrap_or_else(|| format!("Option {}", option + 1));
+            format!("{action} {param_name}: {value}")
+        }
+        Hit::ActionParamEdit(index, param) => {
+            format!(
+                "Edit {} {}",
+                action_label(state, index),
+                param_label(state, index, param)
+            )
+        }
+        Hit::ActionParamStep(index, param, direction) => format!(
+            "{} {} {}",
+            if direction < 0 {
+                "Decrease"
+            } else {
+                "Increase"
+            },
+            action_label(state, index),
+            param_label(state, index, param)
+        ),
+        Hit::ActionParamClear(index, param) => {
+            format!(
+                "Clear {} {}",
+                action_label(state, index),
+                param_label(state, index, param)
+            )
+        }
+        Hit::ModalConfirm => match &state.modal {
+            Some(ModalState::Confirm { confirm_label, .. }) => confirm_label.clone(),
+            Some(ModalState::Editor(_)) => "Save".into(),
+            None => "Confirm".into(),
+        },
+        Hit::ModalCancel => "Cancel".into(),
+        Hit::ModalField(index) => editor_label(state, index),
+        Hit::DiagnosticsAutostart => {
+            if state.diagnostics.autostart {
+                "Disable Start with Windows".into()
+            } else {
+                "Enable Start with Windows".into()
+            }
+        }
+        Hit::DiagnosticsCopyReport => "Copy device report".into(),
+        Hit::DiagnosticsCopyLog => "Copy log tail".into(),
+        Hit::DiagnosticsOpenLink(index) => state
+            .diagnostics
+            .links()
+            .get(index)
+            .map(|(label, _)| format!("Open {label}"))
+            .unwrap_or_else(|| "Open project link".into()),
+        Hit::BrightnessSlider => "Brightness".into(),
+        Hit::GimbalPad => "Gimbal position".into(),
+    }
+}
+
+fn hit_description(state: &State, hit: Hit) -> Option<String> {
+    match hit {
+        Hit::BrightnessSlider => state.field("image.brightness").map(|field| {
+            format!(
+                "{}; use Left and Right to adjust, Enter to apply",
+                field.field_detail()
+            )
+        }),
+        Hit::GimbalPad => {
+            Some("Arrow keys move the target, Enter sends gimbal.move, drag to move".into())
+        }
+        Hit::FieldEdit(index) => state
+            .current_setting_path(index)
+            .and_then(|path| state.field(path))
+            .map(|field| field.field_detail()),
+        Hit::ModalField(index) => match &state.modal {
+            Some(ModalState::Editor(editor)) => editor.fields.get(index).map(|field| {
+                let mut parts = Vec::new();
+                if let Some(unit) = &field.unit {
+                    parts.push(format!("unit {unit}"));
+                }
+                if let Some(min) = field.min {
+                    parts.push(format!("min {min}"));
+                }
+                if let Some(max) = field.max {
+                    parts.push(format!("max {max}"));
+                }
+                if field.optional {
+                    parts.push("optional".into());
+                }
+                if field.nullable {
+                    parts.push("blank clears".into());
+                }
+                parts.join(", ")
+            }),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn hit_role(state: &State, hit: Hit) -> Role {
+    match hit {
+        Hit::FieldToggle(_) | Hit::AutoZoom | Hit::JogToggle => Role::CheckBox,
+        Hit::FieldChoice(_, _) | Hit::FrameRate(_) | Hit::TrackingMode(_) => Role::RadioButton,
+        Hit::ActionChoice(_, _, _) => Role::RadioButton,
+        Hit::BrightnessSlider | Hit::GimbalPad => Role::Slider,
+        Hit::DiagnosticsOpenLink(_) => Role::Link,
+        Hit::ModalField(index) => match &state.modal {
+            Some(ModalState::Editor(editor)) => editor
+                .fields
+                .get(index)
+                .map(|field| match field.kind {
+                    FieldKind::Number
+                    | FieldKind::Range
+                    | FieldKind::Pose
+                    | FieldKind::Point
+                    | FieldKind::Box => Role::NumberInput,
+                    _ => Role::TextInput,
+                })
+                .unwrap_or(Role::TextInput),
+            _ => Role::TextInput,
+        },
+        Hit::Nav(_) => Role::Tab,
+        _ => Role::Button,
+    }
+}
+
+fn hit_value(state: &State, hit: Hit) -> Option<String> {
+    match hit {
+        Hit::BrightnessSlider => state.brightness_value().map(|value| {
+            state
+                .field("image.brightness")
+                .map(|field| field.value_with_number(value))
+                .unwrap_or_else(|| value.to_string())
+        }),
+        Hit::GimbalPad => Some(state.pose_text()),
+        Hit::ModalField(index) => match &state.modal {
+            Some(ModalState::Editor(editor)) => {
+                editor.fields.get(index).map(|field| field.text.clone())
+            }
+            _ => None,
+        },
+        Hit::DiagnosticsOpenLink(index) => state.diagnostics.link(index).map(str::to_string),
+        _ => None,
+    }
+}
+
+fn hit_toggled(state: &State, hit: Hit) -> Option<bool> {
+    match hit {
+        Hit::FieldToggle(index) => state
+            .current_setting_path(index)
+            .and_then(|path| state.field(path))
+            .and_then(|field| field.boolean()),
+        Hit::AutoZoom => state
+            .field("framing.auto_zoom")
+            .and_then(|field| field.boolean()),
+        Hit::JogToggle => Some(state.jog_mode),
+        _ => None,
+    }
+}
+
+fn hit_selected(state: &State, hit: Hit) -> Option<bool> {
+    match hit {
+        Hit::TrackingMode(index) => state
+            .tracking_modes
+            .get(index)
+            .map(|mode| state.tracking.as_deref() == Some(mode.as_str())),
+        Hit::FrameRate(fps) => state
+            .field("image.frame_rate")
+            .and_then(|field| field.number())
+            .map(|current| (current - f64::from(fps)).abs() < 1e-9),
+        Hit::FieldChoice(index, option) => {
+            let path = state.current_setting_path(index)?;
+            let field = state.field(path)?;
+            let value = field.allowed_values().get(option)?.clone();
+            Some(field.text_value() == Some(value.as_str()))
+        }
+        _ => None,
+    }
+}
+
+fn hit_numeric(state: &State, hit: Hit) -> Option<(f64, f64, f64, f64, String)> {
+    match hit {
+        Hit::BrightnessSlider => {
+            let field = state.field("image.brightness")?;
+            let value = state.brightness_value()?;
+            let min = field.min.unwrap_or(0.0);
+            let max = field.max.unwrap_or(100.0);
+            let step = field.step.unwrap_or(1.0);
+            let text = field.value_with_number(value);
+            Some((value, min, max, step, text))
+        }
+        Hit::GimbalPad => {
+            let range = state.gimbal_range()?;
+            let pan = f64::from(state.pan.unwrap_or(0.0));
+            Some((
+                pan,
+                f64::from(range.pan_min),
+                f64::from(range.pan_max),
+                1.0,
+                state.pose_text(),
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn controls_visible(state: &State, hit: Hit) -> bool {
+    let modal = state.modal.is_some();
+    if modal {
+        matches!(
+            hit,
+            Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
+        )
+    } else {
+        true
+    }
+}
+
+pub fn build_tree(state: &State) -> TreeUpdate {
+    build_tree_update(state, true)
+}
+
+pub fn build_tree_update(state: &State, initial: bool) -> TreeUpdate {
+    let scale = state.scale.max(1.0);
+    let mut children: Vec<NodeId> = Vec::new();
+    let mut nodes: Vec<(NodeId, Node)> = Vec::new();
+    let mut modal_children: Vec<NodeId> = Vec::new();
+    let mut seen: Vec<Hit> = Vec::new();
+    for (hit, rect, disabled) in &state.a11y_hits {
+        if !controls_visible(state, *hit) || seen.contains(hit) {
+            continue;
+        }
+        seen.push(*hit);
+        let id = node_id_for_hit(*hit);
+        let role = hit_role(state, *hit);
+        let mut node = Node::new(role);
+        node.set_label(hit_name(state, *hit));
+        if let Some(description) = hit_description(state, *hit) {
+            node.set_description(description);
+        }
+        if let Some(value) = hit_value(state, *hit) {
+            node.set_value(value);
+        }
+        if let Some(toggled) = hit_toggled(state, *hit) {
+            node.set_toggled(Toggled::from(toggled));
+        }
+        if let Some(selected) = hit_selected(state, *hit) {
+            node.set_selected(selected);
+        }
+        if let Some((value, min, max, step, text)) = hit_numeric(state, *hit) {
+            node.set_numeric_value(value);
+            node.set_min_numeric_value(min);
+            node.set_max_numeric_value(max);
+            node.set_numeric_value_step(step);
+            node.set_value(text);
+        }
+        node.set_bounds(bounds(*rect, scale));
+        if *disabled {
+            node.set_disabled();
+        } else {
+            node.add_action(Action::Click);
+            node.add_action(Action::Focus);
+        }
+        if let Hit::Nav(index) = hit {
+            let active = state
+                .panel()
+                .map(|panel| panel.kind)
+                .is_some_and(|_| *index == state.panel_index);
+            node.set_selected(active);
+        }
+        if let Some(ModalState::Editor(editor)) = &state.modal
+            && matches!(hit, Hit::ModalField(_))
+            && editor.error.is_some()
+        {
+            node.set_invalid(accesskit::Invalid::True);
+        }
+        nodes.push((id, node));
+        if state.modal.is_some() {
+            modal_children.push(id);
+        } else {
+            children.push(id);
+        }
+    }
+    let root_children = if state.modal.is_some() {
+        if let Some(mut dialog) = modal_node(state) {
+            dialog.set_children(modal_children);
+            nodes.push((DIALOG_ID, dialog));
+            vec![DIALOG_ID]
+        } else {
+            children
+        }
+    } else {
+        children
+    };
+    let mut root = Node::new(Role::Window);
+    root.set_label("OBSBOT4Windows");
+    root.set_description(format!(
+        "{} · {} · {}",
+        state.connection_label(),
+        state.device_name().unwrap_or("No camera"),
+        state.on_air_text()
+    ));
+    root.set_bounds(bounds(
+        RectF::new(0.0, 0.0, state.client_w, state.client_h),
+        scale,
+    ));
+    root.set_children(root_children);
+    nodes.push((ROOT_ID, root));
+    let focus = state
+        .focus
+        .map(node_id_for_hit)
+        .filter(|id| nodes.iter().any(|(candidate, _)| candidate == id))
+        .unwrap_or(if state.modal.is_some() {
+            DIALOG_ID
+        } else {
+            ROOT_ID
+        });
+    TreeUpdate {
+        nodes,
+        tree: if initial {
+            Some(TreeInfo::new(ROOT_ID))
+        } else {
+            None
+        },
+        tree_id: TreeId::ROOT,
+        focus,
+    }
+}

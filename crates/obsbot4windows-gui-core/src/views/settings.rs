@@ -127,7 +127,11 @@ impl SettingsView {
             "Apply"
         };
         view.button(Hit::ApplyBrightness, apply, label, dirty);
-        view.state.brightness_slider = RectF::new(track.x - 8.0, y + 8.0, 146.0, 40.0);
+        let slider_rect = RectF::new(track.x - 8.0, y + 8.0, 146.0, 40.0);
+        view.state.brightness_slider = slider_rect;
+        let slider_disabled = view.hit_disabled_reason(Hit::BrightnessSlider).is_some();
+        view.a11y_hit(Hit::BrightnessSlider, slider_rect, slider_disabled);
+        view.focus_ring(Hit::BrightnessSlider, track, 8.0);
     }
 
     fn frame_rate_row(view: &mut View<'_>, x: f32, y: f32) {

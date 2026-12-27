@@ -44,6 +44,8 @@ impl GimbalCard {
             pad_size,
         );
         view.state.gimbal_pad = pad;
+        let pad_disabled = view.hit_disabled_reason(Hit::GimbalPad).is_some();
+        view.a11y_hit(Hit::GimbalPad, pad, pad_disabled);
         view.fill_round(RectF::new(pad.x, pad.y, pad.w, pad.h), 14.0, view.pal.pad);
         view.stroke_round(
             RectF::new(pad.x, pad.y, pad.w, pad.h),
@@ -96,6 +98,7 @@ impl GimbalCard {
                 );
             }
         }
+        view.focus_ring(Hit::GimbalPad, pad, 14.0);
         Self::buttons(view, rect, pad, range_available);
     }
 

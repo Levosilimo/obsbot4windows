@@ -1,6 +1,12 @@
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let light = arguments.iter().any(|argument| argument == "--light");
+    let light = if arguments.iter().any(|argument| argument == "--light") {
+        Some(false)
+    } else if arguments.iter().any(|argument| argument == "--dark") {
+        Some(true)
+    } else {
+        None
+    };
     let preview_enabled = !arguments.iter().any(|argument| argument == "--no-preview");
     let minimized = arguments.iter().any(|argument| argument == "--minimized");
     #[cfg(windows)]
