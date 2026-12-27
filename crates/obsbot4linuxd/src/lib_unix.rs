@@ -28,7 +28,7 @@ mod worker;
 /// `/tmp/...` when that would make `s.sock` (plus the `.lock` and `.test` the daemon adds)
 /// too long for a Unix socket, which holds at most 107 bytes. The tests then do not depend
 /// on the length of `$TMPDIR` (a package build's is long).
-#[cfg(test)]
+#[cfg(all(test, unix))]
 fn test_dir(name: &str) -> std::path::PathBuf {
     let dir = format!("o4ld-{name}-{}", std::process::id());
     let mut path = std::env::temp_dir().join(&dir);
@@ -38,6 +38,31 @@ fn test_dir(name: &str) -> std::path::PathBuf {
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).unwrap();
     path
+}
+
+#[cfg(all(test, unix))]
+fn test_endpoint(name: &str) -> std::path::PathBuf {
+    test_dir(name).join("obsbot4linux.sock")
+}
+
+#[cfg(all(test, windows))]
+fn test_endpoint(name: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(format!(
+        r"\\.\pipe\obsbot4windows-test-{name}-{}",
+        std::process::id()
+    ))
+}
+
+#[cfg(all(test, unix))]
+fn cleanup_endpoint(path: &std::path::Path) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(all(test, windows))]
+fn cleanup_endpoint(path: &std::path::Path) {
+    let _ = path;
 }
 
 #[doc(hidden)]
@@ -168,35 +193,35 @@ mod tests {
     /// `None`, as for a model on the replay transport.
     #[test]
     fn run_on_serves_the_given_bus_without_a_test_control_socket() {
+        use obsbot_proto::ipc::Stream;
         use std::io::{BufRead, Write};
-        use std::os::unix::net::UnixStream;
         use std::sync::atomic::Ordering;
         use std::time::Instant;
-        let dir = test_dir("on");
-        let socket = dir.join("s.sock");
+        let socket = test_endpoint("on");
         let config = Config::new(socket.clone());
         let stop = config.stop.clone();
         let bus: Arc<dyn obsbot_device::contract::Bus> =
             Arc::new(FakeBus::new(&["fake-b"]).unwrap());
         let h = std::thread::spawn(move || run_on(config, Timing::SPEC, bus));
         let until = Instant::now() + Duration::from_secs(5);
-        while UnixStream::connect(&socket).is_err() {
+        while Stream::connect(&socket).is_err() {
             assert!(Instant::now() < until, "the daemon does not accept");
             std::thread::sleep(Duration::from_millis(10));
         }
-        let mut s = UnixStream::connect(&socket).unwrap();
+        let mut s = Stream::connect(&socket).unwrap();
         writeln!(s, r#"{{"id":1,"hello":{{"protocol":2,"client":"t 1"}}}}"#).unwrap();
         let mut line = String::new();
         std::io::BufReader::new(s).read_line(&mut line).unwrap();
         let v: serde_json::Value = serde_json::from_str(&line).unwrap();
         assert_eq!(v["ok"]["devices"][0]["model"], "fake-b", "{line}");
+        #[cfg(unix)]
         assert!(
             !control::control_path(&socket).exists(),
             "no test-control socket without config.fake"
         );
         stop.store(true, Ordering::SeqCst);
         h.join().unwrap().unwrap();
-        let _ = std::fs::remove_dir_all(dir);
+        cleanup_endpoint(&socket);
     }
 
     #[test]

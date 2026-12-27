@@ -7,20 +7,20 @@ use crate::outbound::{ConnId, Outbound, error, error_line, ok_line};
 use crate::queue::{Job, Refused, Work};
 use crate::table::{Routed, Table};
 use crate::{ACCEPT_BACKOFF, MAX_CONNECTIONS, OUTBOUND_LINES, Timing};
+use obsbot_proto::ipc::{Listener, Stream};
 use obsbot_proto::{
     Empty, ErrorCode, MAX_REQUEST_LINE, OkBody, PROTOCOL, Request, RequestError, Verb,
 };
 use std::collections::BTreeMap;
 use std::io::{BufReader, Write};
 use std::net::Shutdown;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 /// Every accepted connection, for the limit of 64 and for shutdown.
 pub struct Conns {
-    streams: Mutex<BTreeMap<ConnId, UnixStream>>,
+    streams: Mutex<BTreeMap<ConnId, Stream>>,
     next: AtomicU64,
 }
 
@@ -32,13 +32,13 @@ impl Conns {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<ConnId, UnixStream>> {
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<ConnId, Stream>> {
         self.streams.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Registers an accepted stream; `None` (and the stream is closed) when `MAX_CONNECTIONS`
     /// are open already.
-    pub fn admit(&self, stream: &UnixStream) -> Option<ConnId> {
+    pub fn admit(&self, stream: &Stream) -> Option<ConnId> {
         let mut streams = self.lock();
         if streams.len() >= MAX_CONNECTIONS {
             let _ = stream.shutdown(Shutdown::Both);
@@ -74,12 +74,12 @@ pub struct Shared {
 }
 
 /// The acceptor (5.1): accepts until `stop` is set; a failed accept waits `ACCEPT_BACKOFF`.
-pub fn accept_loop(listener: UnixListener, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
-    for stream in listener.incoming() {
+pub fn accept_loop(listener: Listener, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
+    loop {
         if stop.load(Ordering::SeqCst) {
             return;
         }
-        match stream {
+        match listener.accept() {
             Ok(s) => {
                 let Some(id) = shared.conns.admit(&s) else {
                     continue;
@@ -93,6 +93,9 @@ pub fn accept_loop(listener: UnixListener, shared: Arc<Shared>, stop: Arc<Atomic
                 }
             }
             Err(e) => {
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
                 eprintln!("obsbot4linuxd: accept: {e}");
                 std::thread::sleep(ACCEPT_BACKOFF);
             }
@@ -126,7 +129,7 @@ impl Drop for CloseGuard {
 }
 
 /// One connection: its reader runs on the calling thread, its writer on a thread of its own.
-pub fn serve(stream: UnixStream, conn: ConnId, shared: Arc<Shared>) {
+pub fn serve(stream: Stream, conn: ConnId, shared: Arc<Shared>) {
     let (out, rx) = Outbound::new(conn, stream.try_clone().ok(), OUTBOUND_LINES);
     let _guard = CloseGuard {
         conn,
@@ -360,8 +363,8 @@ mod tests {
         )
     }
 
-    fn client(shared: &Arc<Shared>) -> (UnixStream, BufReader<UnixStream>) {
-        let (ours, theirs) = UnixStream::pair().unwrap();
+    fn client(shared: &Arc<Shared>) -> (Stream, BufReader<Stream>) {
+        let (ours, theirs) = Stream::pair().unwrap();
         let id = shared.conns.admit(&theirs).unwrap();
         let s = shared.clone();
         std::thread::spawn(move || serve(theirs, id, s));
@@ -370,22 +373,22 @@ mod tests {
         (ours, reader)
     }
 
-    fn send(s: &mut UnixStream, v: Value) {
+    fn send(s: &mut Stream, v: Value) {
         writeln!(s, "{v}").unwrap();
     }
 
-    fn recv(r: &mut BufReader<UnixStream>) -> Value {
+    fn recv(r: &mut BufReader<Stream>) -> Value {
         let mut line = String::new();
         r.read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap()
     }
 
-    fn eof(r: &mut BufReader<UnixStream>) -> bool {
+    fn eof(r: &mut BufReader<Stream>) -> bool {
         let mut rest = Vec::new();
         r.read_to_end(&mut rest).is_ok()
     }
 
-    fn hello(s: &mut UnixStream, r: &mut BufReader<UnixStream>) -> Value {
+    fn hello(s: &mut Stream, r: &mut BufReader<Stream>) -> Value {
         send(
             s,
             json!({"id": 1, "hello": {"protocol": 2, "client": "t 1", "subscribe": false}}),
@@ -551,17 +554,17 @@ mod tests {
         let conns = Conns::new();
         let mut keep = Vec::new();
         for _ in 0..crate::MAX_CONNECTIONS {
-            let (a, b) = UnixStream::pair().unwrap();
+            let (a, b) = Stream::pair().unwrap();
             assert!(conns.admit(&b).is_some());
             keep.push((a, b));
         }
-        let (mut a, b) = UnixStream::pair().unwrap();
+        let (mut a, b) = Stream::pair().unwrap();
         assert_eq!(conns.admit(&b), None);
         drop(b);
         assert_eq!(a.read(&mut [0u8; 1]).unwrap(), 0, "closed at once");
         conns.remove(1);
         assert_eq!(conns.len(), crate::MAX_CONNECTIONS - 1);
-        let (_c, d) = UnixStream::pair().unwrap();
+        let (_c, d) = Stream::pair().unwrap();
         assert!(conns.admit(&d).is_some());
     }
 }

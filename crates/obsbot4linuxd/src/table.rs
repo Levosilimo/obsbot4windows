@@ -297,7 +297,7 @@ impl Inner {
         let covered = |e: &Entry| matches!(e.route, Route::Leased) && e.device.usb.path == path;
         let before = self.entries.len();
         self.entries
-            .retain(|e| !(covered(e) && !e.device.id.starts_with("sn:")));
+            .retain(|e| !covered(e) || e.device.id.starts_with("sn:"));
         let mut kept = Vec::new();
         for (i, e) in self.entries.iter_mut().enumerate() {
             if covered(e) {

@@ -218,9 +218,11 @@ dependencies = [
 name = "obsbot-proto"
 version = "1.5.0"
 dependencies = [
+ "nix",
  "schemars",
  "serde",
  "serde_json",
+ "windows",
 ]
 
 [[package]]
@@ -256,7 +258,18 @@ dependencies = [
  "nix",
  "obsbot-device",
  "obsbot-proto",
+ "obsbot-windows",
  "serde_json",
+]
+
+[[package]]
+name = "obsbot4windows"
+version = "1.5.0"
+dependencies = [
+ "obsbot-device",
+ "obsbot-proto",
+ "obsbot4linuxd",
+ "windows",
 ]
 
 [[package]]

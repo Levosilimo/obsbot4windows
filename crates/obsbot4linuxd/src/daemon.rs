@@ -10,10 +10,11 @@ use crate::registry::{Registry, Spawner};
 use crate::socket::{self, Bound};
 use crate::table::Table;
 use crate::{Config, SWEEP_EVERY, Timing, control, queue, worker};
+#[cfg(unix)]
 use obsbot_device::bus::SysfsBus;
 use obsbot_device::contract::Bus;
+use obsbot_proto::ipc::Stream;
 use std::io;
-use std::os::unix::net::UnixStream;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -88,9 +89,19 @@ pub fn run(config: Config, timing: Timing) -> io::Result<()> {
     // Fake mode serves the fake devices; without it the daemon scans sysfs (B-2).
     let bus: Arc<dyn Bus> = match config.fake.clone() {
         Some(fake) => fake,
-        None => Arc::new(SysfsBus::new()),
+        None => default_bus(),
     };
     run_on(config, timing, bus)
+}
+
+#[cfg(unix)]
+fn default_bus() -> Arc<dyn Bus> {
+    Arc::new(SysfsBus::new())
+}
+
+#[cfg(windows)]
+fn default_bus() -> Arc<dyn Bus> {
+    Arc::new(obsbot_windows::windows_bus())
 }
 
 /// The daemon on a bus the caller builds: see `crate::run_on`. The lock first, then the
@@ -148,7 +159,7 @@ fn serve(config: &Config, timing: Timing, bound: &Bound, bus: Arc<dyn Bus>) -> i
             // A thread that did start must not outlive the error: wake the acceptor, which
             // may already run, so that it ends too.
             accept_stop.store(true, Ordering::SeqCst);
-            let _ = UnixStream::connect(&config.socket);
+            let _ = Stream::connect(&config.socket);
             registry_stop.store(true, Ordering::SeqCst);
             stop_control(&control_stop, &control_path, control);
             return Err(e);
@@ -163,7 +174,7 @@ fn serve(config: &Config, timing: Timing, bound: &Bound, bus: Arc<dyn Bus>) -> i
     // queues the stop of a continuing action without `keep`), then the workers end, then the
     // sweeper and the test-control socket.
     accept_stop.store(true, Ordering::SeqCst);
-    let _ = UnixStream::connect(&config.socket);
+    let _ = Stream::connect(&config.socket);
     join_within(acceptor, ACCEPTOR_JOIN);
     shared.conns.close_all();
     wait_until(CONNECTIONS_JOIN, || shared.conns.len() == 0);
@@ -223,14 +234,18 @@ fn start_threads(
 fn stop_control(stop: &AtomicBool, path: &Path, thread: Option<JoinHandle<()>>) {
     let Some(thread) = thread else { return };
     stop.store(true, Ordering::SeqCst);
-    let _ = UnixStream::connect(path);
+    let _ = Stream::connect(path);
     join_within(thread, ACCEPTOR_JOIN);
+    #[cfg(unix)]
     let _ = std::fs::remove_file(path);
+    #[cfg(windows)]
+    let _ = path;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::io::{BufRead, BufReader, Write};
 
     /// 5.9: a panic in a critical thread is recorded, so that `run` ends with an error.
@@ -260,6 +275,7 @@ mod tests {
         assert_eq!(calm.get(), None);
     }
 
+    #[cfg(unix)]
     /// B-2: without `--fake` the daemon scans sysfs through track A's bus; on a root without
     /// any video device it serves an empty device list and stops cleanly. No real device is
     /// touched: the root is an empty directory.
@@ -284,11 +300,11 @@ mod tests {
         let bound = socket::open(&socket).unwrap();
         let h = std::thread::spawn(move || serve(&config, Timing::SPEC, &bound, bus));
         let until = Instant::now() + Duration::from_secs(5);
-        while UnixStream::connect(&socket).is_err() {
+        while Stream::connect(&socket).is_err() {
             assert!(Instant::now() < until, "the daemon did not serve");
             std::thread::sleep(Duration::from_millis(10));
         }
-        let mut s = UnixStream::connect(&socket).unwrap();
+        let mut s = Stream::connect(&socket).unwrap();
         writeln!(s, r#"{{"id":1,"hello":{{"protocol":2,"client":"t 1"}}}}"#).unwrap();
         let mut line = String::new();
         BufReader::new(s).read_line(&mut line).unwrap();

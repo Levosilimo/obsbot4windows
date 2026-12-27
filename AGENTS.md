@@ -25,7 +25,8 @@ Repository: `Levosilimo/obsbot4windows`, a Windows port of `hellwand/obsbot4linu
 
 Upstream crates (kept, comments retained per decision):
 
-- `crates/obsbot-proto/src/**` - protocol 2 types, schemas, client, socket path.
+- `crates/obsbot-proto/src/**` - protocol 2 types, schemas, client, socket path and cross-platform IPC over Unix sockets or Windows named pipes.
+- `crates/obsbot-proto/tests/ipc.rs` - cross-platform IPC framing, EOF, instance-lock and stale-endpoint tests.
 - `crates/obsbot-device/src/**` - transport contract, UVC frame/link, Tiny 2 Lite model, replay/fake transports, sysfs enumeration on Linux.
 - `crates/obsbot4linuxd/src/**` - Linux daemon: acceptor, registry, workers, queue, table, hotplug, fake control socket.
 - `crates/obsbot4linux/src/**` - Linux CLI: args, read/write/describe/select/render/session/watch.
@@ -67,6 +68,9 @@ Port-owned crates:
 - `crates/obsbot-windows/examples/bus_probe.rs` - Windows hardware probe for bus scan facts, open/status/usb/on-air reads, video-node open checks and lock contention.
 - `crates/obsbot-windows/examples/on_air_probe.rs` - Windows hardware probe that streams the camera in a child process and records on-air transitions and the streaming app name.
 - `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block, firmware reply, controls probe and bus/on-air probe output.
+
+- `crates/obsbot4windows/Cargo.toml` - Windows binary package for `obsbot4windowsd`.
+- `crates/obsbot4windows/src/bin/obsbot4windowsd.rs` - Windows daemon entry point: arguments, fake mode, console Ctrl handler and clean shutdown.
 
 ## Hardware
 

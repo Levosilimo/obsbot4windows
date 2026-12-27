@@ -11,6 +11,7 @@
 pub mod client;
 pub mod description;
 pub mod ids;
+pub mod ipc;
 pub mod message;
 pub mod schema;
 pub mod state;

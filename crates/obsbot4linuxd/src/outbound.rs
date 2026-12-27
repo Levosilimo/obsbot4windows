@@ -4,12 +4,10 @@
 //! connection's writer thread. When the queue is full, the connection is closed and one log
 //! line names it by its connection number and the `client` of its `hello`.
 
-use nix::errno::Errno;
-use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+use obsbot_proto::ipc::Stream;
 use obsbot_proto::{ErrorBody, ErrorCode, OkBody, Reply, ReplyBody, RequestId};
 use std::io::Write;
-use std::os::fd::AsFd;
-use std::os::unix::net::UnixStream;
+use std::net::Shutdown;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -22,7 +20,7 @@ struct Shared {
     conn: ConnId,
     client: Mutex<String>,
     closed: AtomicBool,
-    stream: Option<UnixStream>,
+    stream: Option<Stream>,
     drain: Mutex<Drain>,
 }
 
@@ -32,7 +30,7 @@ struct Drain {
     /// Requests queued for a worker and not answered yet.
     open: usize,
     /// Set while the reader waits at the end of the stream: written once when `open` is 0.
-    wake: Option<UnixStream>,
+    wake: Option<Stream>,
 }
 
 /// The sending end of a connection's outbound queue. Clones share the queue.
@@ -48,7 +46,7 @@ impl Outbound {
     /// The receiver goes to the writer thread.
     pub fn new(
         conn: ConnId,
-        stream: Option<UnixStream>,
+        stream: Option<Stream>,
         capacity: usize,
     ) -> (Outbound, Receiver<String>) {
         let (tx, rx) = sync_channel(capacity);
@@ -154,8 +152,8 @@ impl Outbound {
     /// answered, since a client may shut down only its sending side and still read. Returns
     /// at once when the whole connection is gone (the peer closed it, or the writer or a full
     /// queue shut it down): then the requests not started are dropped (4.1 rule 9).
-    pub fn wait_for_replies(&self, conn: &UnixStream) {
-        let (waiting, wake) = match UnixStream::pair() {
+    pub fn wait_for_replies(&self, conn: &Stream) {
+        let (waiting, wake) = match Stream::pair() {
             Ok(pair) => pair,
             Err(e) => {
                 eprintln!(
@@ -172,23 +170,16 @@ impl Outbound {
             d.wake = Some(wake);
         }
         loop {
-            // No events asked on the connection: poll reports only its hang-up and errors,
-            // not the end of its stream, which is readable for good.
-            let mut fds = [
-                PollFd::new(conn.as_fd(), PollFlags::empty()),
-                PollFd::new(waiting.as_fd(), PollFlags::POLLIN),
-            ];
-            match poll(&mut fds, PollTimeout::NONE) {
-                Ok(_) => return,
-                Err(Errno::EINTR) => continue,
-                Err(_) => return,
+            if conn.peer_closed() || waiting.peer_closed() {
+                return;
             }
+            std::thread::sleep(std::time::Duration::from_millis(10));
         }
     }
 
     fn shutdown(&self) {
         if let Some(stream) = &self.shared.stream {
-            let _ = stream.shutdown(std::net::Shutdown::Both);
+            let _ = stream.shutdown(Shutdown::Both);
         }
     }
 }
@@ -256,18 +247,17 @@ mod tests {
 
     #[test]
     fn a_full_queue_shuts_the_socket_down() {
-        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (ours, mut theirs) = Stream::pair().unwrap();
         let (out, _rx) = Outbound::new(1, Some(ours), 1);
         assert!(out.send("1".into()));
         assert!(!out.send("2".into()));
         let mut buf = [0u8; 1];
         use std::io::Read;
-        // Without a timeout a missing shutdown would hang the test instead of failing it.
         theirs
             .set_read_timeout(Some(std::time::Duration::from_secs(5)))
             .unwrap();
         assert_eq!(
-            (&theirs).read(&mut buf).unwrap(),
+            theirs.read(&mut buf).unwrap(),
             0,
             "the peer sees the end"
         );
@@ -351,7 +341,7 @@ mod tests {
     /// close at once; the lines queued before it still reach the writer.
     #[test]
     fn mark_closed_keeps_the_queued_lines_and_refuses_new_ones() {
-        let (ours, theirs) = UnixStream::pair().unwrap();
+        let (ours, mut theirs) = Stream::pair().unwrap();
         let (out, rx) = Outbound::new(1, Some(ours), 4);
         let job = out.clone();
         assert!(out.send("last".into()));
@@ -364,7 +354,7 @@ mod tests {
         let mut buf = [0u8; 1];
         use std::io::Read;
         assert!(
-            (&theirs).read(&mut buf).is_err(),
+            theirs.read(&mut buf).is_err(),
             "the socket is left open for the writer"
         );
     }
