@@ -46,6 +46,11 @@ jobs:
           npm run check
           npm test
           npm run build
+      - name: Build desktop CLI
+        run: cargo build --locked -p obsbot4windows --bins
+      - name: Prepare desktop sidecar
+        shell: pwsh
+        run: ./scripts/prepare-desktop.ps1 -TargetDir target\debug
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Run workspace tests
