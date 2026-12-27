@@ -48,6 +48,7 @@ pub enum ModalState {
         danger: bool,
         action: String,
         params: Value,
+        undo: Option<(String, Value)>,
     },
     Editor(EditorState),
 }

@@ -210,6 +210,8 @@ fn native_gui_inventory_reaches_every_described_setting_and_action() {
     let mut covered_actions = 0usize;
     for (index, panel) in panels.iter().enumerate() {
         state.apply_panel_hit(Hit::Nav(index));
+        state.settings_scope_all = true;
+        state.collapsed_sections.clear();
         let painter = render(&mut state);
         let labels = painter.labels.clone();
         assert!(
@@ -236,6 +238,24 @@ fn native_gui_inventory_reaches_every_described_setting_and_action() {
             );
             covered_settings += 1;
         }
+        let mut action_hits = vec![false; panel.actions.len()];
+        let max = state.scroll_max.max(0.0);
+        let mut scroll = 0.0_f32;
+        loop {
+            state.scroll = scroll.min(state.scroll_max.max(0.0));
+            let _ = render(&mut state);
+            for (hit, _) in &state.hits {
+                if let Hit::ActionRun(index) = hit
+                    && *index < action_hits.len()
+                {
+                    action_hits[*index] = true;
+                }
+            }
+            if scroll >= max || max <= 0.0 {
+                break;
+            }
+            scroll = (scroll + 300.0).min(max);
+        }
         for (action_pos, name) in panel.actions.iter().enumerate() {
             let action = state.action(name).expect("action").clone();
             assert!(
@@ -244,13 +264,7 @@ fn native_gui_inventory_reaches_every_described_setting_and_action() {
                 action.label,
                 panel.label
             );
-            assert!(
-                state
-                    .hits
-                    .iter()
-                    .any(|(hit, _)| *hit == Hit::ActionRun(action_pos)),
-                "run hit missing for {name}"
-            );
+            assert!(action_hits[action_pos], "run hit missing for {name}");
             covered_actions += 1;
         }
         if panel.settings.is_empty() && panel.actions.is_empty() {
@@ -694,4 +708,372 @@ fn native_gui_scrolls_panels_and_edits_composite_pose_params() {
         }
         other => panic!("expected set_pose command: {other:?}"),
     }
+}
+
+#[test]
+fn settings_search_matches_label_path_help_value_and_enum_labels() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    state.settings_scope_all = true;
+    state.settings_query = "brightness".into();
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Brightness"));
+    assert!(!painter.labels.iter().any(|label| label == "Contrast"));
+    let brightness = setting_index(&state, "image.brightness");
+    assert!(state.hits.iter().any(|(hit, _)| matches!(
+        hit,
+        Hit::FieldStep(index, _) | Hit::FieldEdit(index) if *index == brightness
+    )));
+
+    state.settings_query = "image.mirror".into();
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Mirror"));
+    assert!(!painter.labels.iter().any(|label| label == "Brightness"));
+
+    state.settings_query = "restarts".into();
+    let painter = render(&mut state);
+    assert!(!painter.labels.iter().any(|label| label == "Brightness"));
+
+    let audio = panel_id(&state, "audio");
+    state.apply_panel_hit(Hit::Nav(audio));
+    state.settings_query = "restarts the camera".into();
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Microphone"));
+
+    let zoom = panel_id(&state, "zoom");
+    state.apply_panel_hit(Hit::Nav(zoom));
+    let values = state.field("zoom.field_of_view").unwrap().allowed_values();
+    let value = values.first().cloned().expect("zoom values");
+    let display = obsbot4windows_gui_core::views::panel_fields::value_label(&value);
+    state.settings_query = display.clone();
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Field of view"));
+    state.settings_query = "1.0".into();
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Zoom"));
+}
+
+#[test]
+fn common_scope_is_a_default_and_all_reaches_every_described_leaf() {
+    let mut state = connected_state();
+    let panels = state.panels.clone();
+    state.settings_scope_all = false;
+    state.settings_query.clear();
+    state.settings_modified_only = false;
+    for panel in &panels {
+        let filtered = obsbot4windows_gui_core::filter::filter_panel(&state, panel);
+        assert!(
+            filtered.settings.len() <= panel.settings.len(),
+            "common settings exceed all for {}",
+            panel.id
+        );
+        if let Some(common) = obsbot4windows_gui_core::filter::common_paths(&panel.id) {
+            for path in &panel.settings {
+                let shown = filtered.settings.iter().any(|item| &item.path == path);
+                assert_eq!(
+                    shown,
+                    common.contains(&path.as_str()),
+                    "{path} on {}",
+                    panel.id
+                );
+            }
+        }
+    }
+    state.settings_scope_all = true;
+    for panel in &panels {
+        let filtered = obsbot4windows_gui_core::filter::filter_panel(&state, panel);
+        assert_eq!(
+            filtered.settings.len(),
+            panel.settings.len(),
+            "{}",
+            panel.id
+        );
+        assert_eq!(filtered.actions.len(), panel.actions.len(), "{}", panel.id);
+    }
+    let image = panel_id(&state, "image");
+    state.settings_scope_all = false;
+    state.apply_panel_hit(Hit::Nav(image));
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Brightness"));
+    assert!(!painter.labels.iter().any(|label| label == "Hue"));
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::SettingsScopeAll)
+    );
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::SettingsScopeCommon)
+    );
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::SettingsModifiedOnly)
+    );
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::SettingsSearch)
+    );
+}
+
+#[test]
+fn empty_filter_state_explains_filters_and_offers_clear_and_show_all() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    state.settings_query = "no-such-setting-zzz".into();
+    let painter = render(&mut state);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("No settings or actions match"))
+    );
+    assert!(painter.labels.iter().any(|label| label.contains("query")));
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::SettingsClear));
+    state.apply_panel_hit(Hit::SettingsModifiedOnly);
+    let painter = render(&mut state);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("modified only"))
+    );
+    let effects = state.apply_panel_hit(Hit::SettingsClear);
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.settings_query.is_empty());
+    assert!(!state.settings_modified_only);
+    assert!(!state.settings_scope_all);
+
+    state.settings_scope_all = false;
+    state.settings_query = "hue".into();
+    state.settings_scope_all = true;
+    let _ = render(&mut state);
+    state.settings_query.clear();
+    state.settings_scope_all = false;
+    state.settings_modified_only = true;
+    let painter = render(&mut state);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("No settings or actions match"))
+    );
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::SettingsClear));
+}
+
+#[test]
+fn dirty_summary_resets_individual_drafts_and_focuses_rows() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    let brightness = setting_index(&state, "image.brightness");
+    let contrast = setting_index(&state, "image.contrast");
+    state.apply_panel_hit(Hit::FieldStep(brightness, 1));
+    state.apply_panel_hit(Hit::FieldStep(contrast, 1));
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Unsaved drafts"));
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Brightness = 56"))
+    );
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::DirtyReset(0)));
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::DirtyFocus(0)));
+    state.settings_modified_only = true;
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Brightness"));
+    assert!(painter.labels.iter().any(|label| label == "Contrast"));
+    assert_eq!(state.field_drafts.len(), 2);
+
+    state.apply_panel_hit(Hit::DirtyReset(0));
+    assert!(!state.field_drafts.contains_key("image.brightness"));
+    assert!(state.field_drafts.contains_key("image.contrast"));
+    state.apply_panel_hit(Hit::DirtyReset(0));
+    assert!(state.field_drafts.is_empty());
+
+    state.settings_modified_only = false;
+    state.settings_query = "hue".into();
+    state.apply_panel_hit(Hit::FieldStep(brightness, 1));
+    let before = state.field_drafts.len();
+    assert_eq!(before, 1);
+    let _ = render(&mut state);
+    let effects = state.apply_panel_hit(Hit::DirtyFocus(0));
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.settings_query.is_empty());
+    assert_eq!(state.focus_path.as_deref(), Some("image.brightness"));
+    let _ = render(&mut state);
+    assert!(state.focus_path.is_none());
+    assert!(matches!(
+        state.focus,
+        Some(Hit::FieldStep(index, _))
+            | Some(Hit::FieldToggle(index))
+            | Some(Hit::FieldChoice(index, _))
+            | Some(Hit::FieldEdit(index))
+            | Some(Hit::FieldApply(index))
+            | Some(Hit::FieldClear(index))
+            if index == brightness
+    ));
+}
+
+#[test]
+fn power_on_advanced_group_is_collapsed_by_default_and_folds() {
+    let mut state = connected_state();
+    let power = panel_id(&state, "power_on");
+    state.apply_panel_hit(Hit::Nav(power));
+    state.settings_scope_all = true;
+    let _ = render(&mut state);
+    let advanced = setting_index(&state, "power_on.settings.image.contrast");
+    assert!(
+        !state.hits.iter().any(|(hit, _)| match hit {
+            Hit::FieldToggle(index)
+            | Hit::FieldChoice(index, _)
+            | Hit::FieldStep(index, _)
+            | Hit::FieldEdit(index)
+            | Hit::FieldApply(index)
+            | Hit::FieldClear(index) => *index == advanced,
+            _ => false,
+        }),
+        "advanced power-on setting should be collapsed by default"
+    );
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| matches!(hit, Hit::SectionToggle(_)))
+    );
+    let panel = state.panel().cloned().unwrap();
+    let section = (0..6)
+        .find(|index| {
+            obsbot4windows_gui_core::filter::section_label_at(&state, &panel, *index)
+                == Some(obsbot4windows_gui_core::filter::DEFAULT_COLLAPSED_SECTION)
+        })
+        .expect("power_on advanced section");
+    state.apply_panel_hit(Hit::SectionToggle(section));
+    let painter = render(&mut state);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Contrast at power-on"))
+    );
+    state.settings_query = "Contrast at power-on".into();
+    let _ = render(&mut state);
+    assert!(state.hits.iter().any(|(hit, _)| matches!(
+        hit,
+        Hit::FieldToggle(index) | Hit::FieldChoice(index, _) | Hit::FieldStep(index, _) | Hit::FieldEdit(index)
+            if *index == advanced
+    )));
+}
+
+#[test]
+fn settings_search_shortcut_typing_paste_and_escape() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    let _ = render(&mut state);
+    assert!(!state.settings_search_focus);
+    let effects = state.char_input('/');
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.settings_search_focus);
+    assert_eq!(state.focus, Some(Hit::SettingsSearch));
+    state.char_input('b');
+    state.char_input('r');
+    state.char_input('i');
+    assert_eq!(state.settings_query, "bri");
+    state.paste_text("ght");
+    assert_eq!(state.settings_query, "bright");
+    let effects = state.key_input(0x1B);
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.settings_query.is_empty());
+    assert!(!state.settings_search_focus);
+    state.apply_panel_hit(Hit::SettingsSearch);
+    state.char_input('h');
+    state.char_input('u');
+    let effects = state.key_input(0x08);
+    assert!(effects.contains(&Effect::Redraw));
+    assert_eq!(state.settings_query, "h");
+    state.key_input(0x0D);
+    assert!(!state.settings_search_focus);
+    assert_eq!(state.settings_query, "h");
+}
+
+#[test]
+fn undo_requires_confirmation_restores_previous_value_and_clears_on_disconnect() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    let brightness = setting_index(&state, "image.brightness");
+    assert!(state.hit_disabled_reason(Hit::UndoLastChange).is_some());
+    state.apply_panel_hit(Hit::FieldStep(brightness, 1));
+    let effects = state.apply_panel_hit(Hit::FieldApply(brightness));
+    let set = command(&effects).unwrap();
+    assert_eq!(
+        set,
+        UiCommand::Set {
+            path: "image.brightness".into(),
+            value: json!(56)
+        }
+    );
+    state.apply_command_finished(&set, Ok(()));
+    assert_eq!(
+        state.undo_change().map(|undo| undo.path.as_str()),
+        Some("image.brightness")
+    );
+    assert!(state.hit_disabled_reason(Hit::UndoLastChange).is_none());
+    let painter = render(&mut state);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Undo last change"))
+    );
+    let effects = state.apply_panel_hit(Hit::UndoLastChange);
+    assert!(command(&effects).is_none());
+    assert!(matches!(state.modal, Some(ModalState::Confirm { .. })));
+    let effects = state.apply_panel_hit(Hit::ModalConfirm);
+    assert_eq!(
+        command(&effects),
+        Some(UiCommand::Set {
+            path: "image.brightness".into(),
+            value: json!(55)
+        })
+    );
+    state.apply_command_finished(&command(&effects).unwrap(), Ok(()));
+    assert!(state.undo_change().is_none());
+    assert!(state.hit_disabled_reason(Hit::UndoLastChange).is_some());
+
+    state.apply_panel_hit(Hit::FieldStep(brightness, 1));
+    let effects = state.apply_panel_hit(Hit::FieldApply(brightness));
+    state.apply_command_finished(&command(&effects).unwrap(), Ok(()));
+    assert!(state.undo_change().is_some());
+    state.disconnected("daemon gone");
+    assert!(state.undo_change().is_none());
+    assert!(state.field_drafts.is_empty());
+    assert!(state.settings_undo.is_none());
+}
+
+#[test]
+fn undo_is_disabled_when_previous_value_is_no_longer_valid() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    let brightness = setting_index(&state, "image.brightness");
+    state.apply_panel_hit(Hit::FieldStep(brightness, 1));
+    let effects = state.apply_panel_hit(Hit::FieldApply(brightness));
+    state.apply_command_finished(&command(&effects).unwrap(), Ok(()));
+    state.settings_undo.as_mut().unwrap().previous = json!(99999);
+    assert!(
+        state
+            .hit_disabled_reason(Hit::UndoLastChange)
+            .is_some_and(|reason| reason.contains("no longer valid"))
+    );
 }

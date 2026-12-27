@@ -223,7 +223,40 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
             .and_then(|menu| menu.entries.get(index))
             .map(|entry| entry.label.clone())
             .unwrap_or_else(|| format!("Menu item {index}")),
+        Hit::SettingsSearch => "Search settings".into(),
+        Hit::SettingsScopeCommon => "Common settings".into(),
+        Hit::SettingsScopeAll => "All settings".into(),
+        Hit::SettingsModifiedOnly => "Modified only".into(),
+        Hit::SettingsClear => "Clear filters".into(),
+        Hit::SectionToggle(index) => {
+            let Some(panel) = state.panel() else {
+                return format!("Section {index}");
+            };
+            match crate::filter::section_label_at(state, panel, index) {
+                Some(label) if crate::filter::collapsed(state, &panel.id, label) => {
+                    format!("Expand {label}")
+                }
+                Some(label) => format!("Collapse {label}"),
+                None => format!("Section {index}"),
+            }
+        }
+        Hit::DirtyFocus(index) => dirty_entry(state, index)
+            .map(|entry| format!("Show {}", entry.label))
+            .unwrap_or_else(|| format!("Draft {index}")),
+        Hit::DirtyReset(index) => dirty_entry(state, index)
+            .map(|entry| format!("Reset {} draft", entry.label))
+            .unwrap_or_else(|| format!("Reset draft {index}")),
+        Hit::UndoLastChange => state
+            .settings_undo
+            .as_ref()
+            .map(|undo| format!("Undo last change: {}", undo.label))
+            .unwrap_or_else(|| "Undo last change".into()),
     }
+}
+
+fn dirty_entry(state: &State, index: usize) -> Option<crate::filter::DirtyEntry> {
+    let panel = state.panel()?;
+    crate::filter::panel_dirty(state, panel).get(index).cloned()
 }
 
 pub fn hit_tooltip(state: &State, hit: Hit) -> String {
@@ -309,6 +342,16 @@ fn hit_description(state: &State, hit: Hit) -> Option<String> {
         Hit::GimbalPad => {
             Some("Arrow keys move the target, Enter sends gimbal.move, drag to move".into())
         }
+        Hit::SettingsSearch => Some(
+            "Type to filter settings, actions and values; / focuses search, Escape clears".into(),
+        ),
+        Hit::UndoLastChange => state.settings_undo.as_ref().map(|undo| {
+            format!(
+                "Sets {} back to {} through normal confirmation",
+                undo.label,
+                crate::binding::format_json_value(&undo.previous)
+            )
+        }),
         Hit::FieldEdit(index) => state
             .current_setting_path(index)
             .and_then(|path| state.field(path))
@@ -347,6 +390,9 @@ fn hit_role(state: &State, hit: Hit) -> Role {
         Hit::BrightnessSlider | Hit::GimbalPad => Role::Slider,
         Hit::DiagnosticsOpenLink(_) => Role::Link,
         Hit::ContextMenuItem(_) => Role::MenuItem,
+        Hit::SettingsSearch => Role::TextInput,
+        Hit::SettingsModifiedOnly => Role::CheckBox,
+        Hit::SettingsScopeCommon | Hit::SettingsScopeAll => Role::RadioButton,
         Hit::ModalField(index) => match &state.modal {
             Some(ModalState::Editor(editor)) => editor
                 .fields
@@ -383,6 +429,7 @@ fn hit_value(state: &State, hit: Hit) -> Option<String> {
             _ => None,
         },
         Hit::DiagnosticsOpenLink(index) => state.diagnostics.link(index).map(str::to_string),
+        Hit::SettingsSearch => Some(state.settings_query.clone()),
         _ => None,
     }
 }
@@ -397,6 +444,7 @@ fn hit_toggled(state: &State, hit: Hit) -> Option<bool> {
             .field("framing.auto_zoom")
             .and_then(|field| field.boolean()),
         Hit::JogToggle => Some(state.jog_mode),
+        Hit::SettingsModifiedOnly => Some(state.settings_modified_only),
         _ => None,
     }
 }
@@ -416,6 +464,13 @@ fn hit_selected(state: &State, hit: Hit) -> Option<bool> {
             let field = state.field(path)?;
             let value = field.allowed_values().get(option)?.clone();
             Some(field.text_value() == Some(value.as_str()))
+        }
+        Hit::SettingsScopeCommon => Some(!state.settings_scope_all),
+        Hit::SettingsScopeAll => Some(state.settings_scope_all),
+        Hit::SectionToggle(index) => {
+            let panel = state.panel()?;
+            let label = crate::filter::section_label_at(state, panel, index)?;
+            Some(!crate::filter::collapsed(state, &panel.id, label))
         }
         _ => None,
     }

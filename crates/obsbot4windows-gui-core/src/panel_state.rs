@@ -196,6 +196,23 @@ impl State {
                 }
                 self.action_disable_reason(name)
             }
+            Hit::DirtyReset(index) => {
+                let panel = self.panel()?;
+                if crate::filter::panel_dirty(self, panel).get(index).is_none() {
+                    return Some("no draft to reset".into());
+                }
+                None
+            }
+            Hit::UndoLastChange => self
+                .undo_reason()
+                .or_else(|| (self.settings_undo.is_none()).then(|| "no change to undo".into())),
+            Hit::SettingsSearch
+            | Hit::SettingsScopeCommon
+            | Hit::SettingsScopeAll
+            | Hit::SettingsModifiedOnly
+            | Hit::SettingsClear
+            | Hit::SectionToggle(_)
+            | Hit::DirtyFocus(_) => None,
             _ => None,
         }
     }
@@ -214,6 +231,7 @@ impl State {
                     self.panel_index = index;
                     self.scroll = 0.0;
                     self.scroll_max = 0.0;
+                    self.settings_search_focus = false;
                     self.refresh_panel_lists();
                 }
                 vec![Effect::Redraw]
@@ -249,6 +267,118 @@ impl State {
             Hit::ActionParamClear(index, param) => self.clear_action_param(index, param),
             Hit::ModalConfirm => self.confirm_modal(),
             Hit::ModalCancel => self.cancel_modal(),
+            Hit::SettingsSearch => {
+                self.settings_search_focus = true;
+                self.focus = Some(Hit::SettingsSearch);
+                self.focus_visible = true;
+                self.last_event = "search settings".into();
+                vec![Effect::Redraw]
+            }
+            Hit::SettingsScopeCommon => {
+                self.settings_scope_all = false;
+                self.last_event = "scope: common".into();
+                vec![Effect::Redraw]
+            }
+            Hit::SettingsScopeAll => {
+                self.settings_scope_all = true;
+                self.last_event = "scope: all".into();
+                vec![Effect::Redraw]
+            }
+            Hit::SettingsModifiedOnly => {
+                self.settings_modified_only = !self.settings_modified_only;
+                self.last_event = if self.settings_modified_only {
+                    "filter: modified only".into()
+                } else {
+                    "filter: all values".into()
+                };
+                vec![Effect::Redraw]
+            }
+            Hit::SettingsClear => {
+                self.settings_query.clear();
+                self.settings_scope_all = false;
+                self.settings_modified_only = false;
+                self.settings_search_focus = false;
+                self.last_event = "filters cleared".into();
+                vec![Effect::Redraw]
+            }
+            Hit::SectionToggle(section_index) => {
+                let Some(panel) = self.panel().cloned() else {
+                    return vec![Effect::Redraw];
+                };
+                let Some(label) = crate::filter::section_label_at(self, &panel, section_index)
+                else {
+                    return vec![Effect::Redraw];
+                };
+                let key = crate::filter::section_key(&panel.id, label);
+                if !self.collapsed_sections.remove(&key) {
+                    self.collapsed_sections.insert(key);
+                }
+                vec![Effect::Redraw]
+            }
+            Hit::DirtyFocus(index) => {
+                let Some(panel) = self.panel().cloned() else {
+                    return vec![Effect::Redraw];
+                };
+                let Some(entry) = crate::filter::panel_dirty(self, &panel).get(index).cloned()
+                else {
+                    return vec![Effect::Redraw];
+                };
+                self.settings_query.clear();
+                self.settings_modified_only = false;
+                if !self.settings_scope_all && !crate::filter::common_setting(&panel, &entry.path) {
+                    self.settings_scope_all = true;
+                }
+                self.settings_search_focus = false;
+                self.focus_path = Some(entry.path.clone());
+                self.last_event = format!("focus {}", entry.path);
+                vec![Effect::Redraw]
+            }
+            Hit::DirtyReset(index) => {
+                let Some(panel) = self.panel().cloned() else {
+                    return vec![Effect::Redraw];
+                };
+                let Some(entry) = crate::filter::panel_dirty(self, &panel).get(index).cloned()
+                else {
+                    return vec![Effect::Redraw];
+                };
+                self.field_drafts.remove(&entry.path);
+                if entry.path == "image.brightness" {
+                    self.brightness_draft = None;
+                }
+                if entry.path == "exposure.time" {
+                    self.exposure_draft = None;
+                }
+                self.last_event = format!("reset draft {}", entry.path);
+                vec![Effect::Redraw]
+            }
+            Hit::UndoLastChange => {
+                if let Some(reason) = self.undo_reason().or_else(|| {
+                    self.settings_undo
+                        .is_none()
+                        .then(|| "no change to undo".into())
+                }) {
+                    return self.fail_local(reason);
+                }
+                let Some(undo) = self.undo_change().cloned() else {
+                    return vec![Effect::Redraw];
+                };
+                let previous = format_json_value(&undo.previous);
+                let current = self.field_display(&undo.path);
+                self.focus_restore = self.focus;
+                self.focus = Some(Hit::ModalConfirm);
+                self.focus_visible = true;
+                self.modal = Some(ModalState::Confirm {
+                    title: "Undo last change".into(),
+                    message: format!("Set {} back to {previous}?", undo.label),
+                    details: vec![format!("Current value: {current}")],
+                    confirm_label: "Undo".into(),
+                    danger: false,
+                    action: String::new(),
+                    params: Value::Null,
+                    undo: Some((undo.path, undo.previous)),
+                });
+                vec![Effect::Redraw]
+            }
             Hit::ModalField(index) => {
                 if let Some(ModalState::Editor(editor)) = self.modal.as_mut()
                     && index < editor.fields.len()
@@ -454,6 +584,7 @@ impl State {
             danger,
             action: action.to_string(),
             params,
+            undo: None,
         });
         vec![Effect::Redraw]
     }
@@ -532,9 +663,19 @@ impl State {
 
     fn confirm_modal(&mut self) -> Vec<Effect> {
         match self.modal.take() {
-            Some(ModalState::Confirm { action, params, .. }) => {
+            Some(ModalState::Confirm {
+                action,
+                params,
+                undo,
+                ..
+            }) => {
                 self.restore_focus();
-                self.command_effect(UiCommand::Act { action, params })
+                if let Some((path, value)) = undo {
+                    self.undo_in_flight = true;
+                    self.command_effect(UiCommand::Set { path, value })
+                } else {
+                    self.command_effect(UiCommand::Act { action, params })
+                }
             }
             Some(ModalState::Editor(editor)) => {
                 self.modal = Some(ModalState::Editor(editor));
@@ -568,6 +709,30 @@ impl State {
             editor.error = None;
             return vec![Effect::Redraw];
         }
+        if self.modal.is_some() || self.context_menu.is_some() {
+            return Vec::new();
+        }
+        if self.settings_search_focus {
+            if !ch.is_control() {
+                self.settings_query.push(ch);
+                return vec![Effect::Redraw];
+            }
+            return Vec::new();
+        }
+        if ch == '/' {
+            let searchable = self.panel().is_some_and(|panel| {
+                panel.kind == crate::panels::PanelKind::Settings
+                    && (!panel.settings.is_empty() || !panel.actions.is_empty())
+            });
+            if !searchable {
+                return Vec::new();
+            }
+            self.settings_search_focus = true;
+            self.focus = Some(Hit::SettingsSearch);
+            self.focus_visible = true;
+            self.last_event = "search settings".into();
+            return vec![Effect::Redraw];
+        }
         Vec::new()
     }
 
@@ -577,6 +742,10 @@ impl State {
         {
             field.insert_text(text);
             editor.error = None;
+            return vec![Effect::Redraw];
+        }
+        if self.settings_search_focus && self.modal.is_none() {
+            self.settings_query.push_str(text);
             return vec![Effect::Redraw];
         }
         Vec::new()
@@ -600,6 +769,33 @@ impl State {
             };
         }
         self.hide_tooltip();
+        if self.settings_search_focus && self.modal.is_none() {
+            return match key {
+                0x1B => {
+                    self.settings_query.clear();
+                    self.settings_search_focus = false;
+                    self.last_event = "search cleared".into();
+                    vec![Effect::Redraw]
+                }
+                0x08 => {
+                    self.settings_query.pop();
+                    vec![Effect::Redraw]
+                }
+                0x0D => {
+                    self.settings_search_focus = false;
+                    vec![Effect::Redraw]
+                }
+                0x09 => {
+                    self.settings_search_focus = false;
+                    self.move_focus(shift)
+                }
+                0x26 | 0x28 => {
+                    self.settings_search_focus = false;
+                    self.move_focus(key == 0x26)
+                }
+                _ => Vec::new(),
+            };
+        }
         match self.modal.clone() {
             Some(ModalState::Editor(mut editor)) => match key {
                 0x1B => {

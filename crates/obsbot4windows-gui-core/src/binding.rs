@@ -641,6 +641,7 @@ impl State {
         self.panel_action_names.clear();
         self.field_drafts.clear();
         self.action_drafts.clear();
+        self.clear_session_undo();
         self.modal = None;
         self.scroll = 0.0;
         self.scroll_max = 0.0;
@@ -652,6 +653,15 @@ impl State {
             self.clear_selected();
             return;
         };
+        if self
+            .device_id
+            .as_deref()
+            .is_some_and(|current| current != id)
+        {
+            self.clear_session_undo();
+            self.field_drafts.clear();
+            self.action_drafts.clear();
+        }
         self.device_id = Some(device.id.clone());
         self.description = Some(device.description.clone());
         self.device = Some(device);

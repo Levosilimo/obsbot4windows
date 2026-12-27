@@ -52,6 +52,15 @@ pub enum Hit {
     BrightnessSlider,
     GimbalPad,
     ContextMenuItem(usize),
+    SettingsSearch,
+    SettingsScopeCommon,
+    SettingsScopeAll,
+    SettingsModifiedOnly,
+    SettingsClear,
+    SectionToggle(usize),
+    DirtyFocus(usize),
+    DirtyReset(usize),
+    UndoLastChange,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +118,20 @@ pub struct ContextMenuState {
     pub x: f32,
     pub y: f32,
     pub entries: Vec<ContextEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct UndoChange {
+    pub path: String,
+    pub label: String,
+    pub previous: Value,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PendingUndo {
+    pub path: String,
+    pub label: String,
+    pub previous: Value,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -243,6 +266,16 @@ pub struct State {
     pub field_drafts: BTreeMap<String, Value>,
     pub action_drafts: BTreeMap<String, BTreeMap<String, Value>>,
     pub modal: Option<ModalState>,
+    pub settings_query: String,
+    pub settings_scope_all: bool,
+    pub settings_modified_only: bool,
+    pub settings_search_focus: bool,
+    pub settings_search_rect: RectF,
+    pub collapsed_sections: BTreeSet<String>,
+    pub settings_undo: Option<UndoChange>,
+    pub pending_undo: Option<PendingUndo>,
+    pub undo_in_flight: bool,
+    pub focus_path: Option<String>,
 }
 
 impl State {
@@ -309,6 +342,16 @@ impl State {
             field_drafts: BTreeMap::new(),
             action_drafts: BTreeMap::new(),
             modal: None,
+            settings_query: String::new(),
+            settings_scope_all: false,
+            settings_modified_only: false,
+            settings_search_focus: false,
+            settings_search_rect: RectF::default(),
+            collapsed_sections: crate::filter::default_collapsed_sections(),
+            settings_undo: None,
+            pending_undo: None,
+            undo_in_flight: false,
+            focus_path: None,
         }
     }
 
@@ -837,6 +880,7 @@ impl State {
 
     pub fn pointer_down(&mut self, x: f32, y: f32) -> Vec<Effect> {
         self.hide_tooltip();
+        self.settings_search_focus = false;
         self.focus_visible = false;
         if self.context_menu.is_some() {
             let clicked = self
@@ -1261,6 +1305,15 @@ impl State {
                 | Hit::ModalConfirm
                 | Hit::ModalCancel
                 | Hit::ModalField(_)
+                | Hit::SettingsSearch
+                | Hit::SettingsScopeCommon
+                | Hit::SettingsScopeAll
+                | Hit::SettingsModifiedOnly
+                | Hit::SettingsClear
+                | Hit::SectionToggle(_)
+                | Hit::DirtyFocus(_)
+                | Hit::DirtyReset(_)
+                | Hit::UndoLastChange
         ) {
             return self.apply_panel_hit(hit);
         }
@@ -1445,7 +1498,16 @@ impl State {
             | Hit::ActionParamClear(_, _)
             | Hit::ModalConfirm
             | Hit::ModalCancel
-            | Hit::ModalField(_) => return self.apply_panel_hit(hit),
+            | Hit::ModalField(_)
+            | Hit::SettingsSearch
+            | Hit::SettingsScopeCommon
+            | Hit::SettingsScopeAll
+            | Hit::SettingsModifiedOnly
+            | Hit::SettingsClear
+            | Hit::SectionToggle(_)
+            | Hit::DirtyFocus(_)
+            | Hit::DirtyReset(_)
+            | Hit::UndoLastChange => return self.apply_panel_hit(hit),
         }
         vec![Effect::Redraw]
     }
@@ -1466,7 +1528,56 @@ impl State {
     pub fn command_effect(&mut self, command: UiCommand) -> Vec<Effect> {
         self.error = None;
         self.last_event = format!("sending {}", command.label());
+        if !self.undo_in_flight {
+            self.pending_undo = None;
+            if let UiCommand::Set { path, .. } = &command
+                && let Some(previous) = self
+                    .raw_state
+                    .as_ref()
+                    .and_then(|state| state.at(path))
+                    .cloned()
+            {
+                let label = self
+                    .field(path)
+                    .map(|field| field.label.clone())
+                    .unwrap_or_else(|| path.clone());
+                self.pending_undo = Some(PendingUndo {
+                    path: path.clone(),
+                    label,
+                    previous,
+                });
+            }
+        }
         vec![Effect::Command(command), Effect::Redraw]
+    }
+
+    pub fn undo_reason(&self) -> Option<String> {
+        let undo = self.settings_undo.as_ref()?;
+        let Some(field) = self.field(&undo.path) else {
+            return Some("setting is no longer available".into());
+        };
+        if let Some(reason) = self.field_disable_reason(&undo.path) {
+            return Some(reason);
+        }
+        match crate::editor::parse_setting_draft(field, &undo.previous) {
+            Ok(_) => None,
+            Err(message) => Some(format!("previous value is no longer valid: {message}")),
+        }
+    }
+
+    pub fn undo_change(&self) -> Option<&UndoChange> {
+        self.settings_undo.as_ref()
+    }
+
+    pub fn clear_session_undo(&mut self) {
+        self.settings_undo = None;
+        self.pending_undo = None;
+        self.undo_in_flight = false;
+    }
+
+    pub fn set_settings_query(&mut self, query: String) -> Vec<Effect> {
+        self.settings_query = query;
+        vec![Effect::Redraw]
     }
 
     pub fn apply_diagnostics(&mut self, data: DiagnosticsData) {
@@ -1512,12 +1623,29 @@ impl State {
                 self.last_event = format!("{} ok", command.label());
                 let label = command.label();
                 self.record_event(format!("ok {label}"));
+                if self.undo_in_flight {
+                    self.undo_in_flight = false;
+                    self.settings_undo = None;
+                    self.pending_undo = None;
+                } else if let UiCommand::Set { path, value } = command
+                    && let Some(pending) = self.pending_undo.take()
+                    && &pending.path == path
+                    && &pending.previous != value
+                {
+                    self.settings_undo = Some(UndoChange {
+                        path: pending.path,
+                        label: pending.label,
+                        previous: pending.previous,
+                    });
+                }
             }
             Err(message) => {
                 self.error = Some(format!("{} failed: {message}", command.label()));
                 self.last_event = format!("{} failed", command.label());
                 let label = command.label();
                 self.record_event(format!("failed {label}: {message}"));
+                self.pending_undo = None;
+                self.undo_in_flight = false;
             }
         }
     }

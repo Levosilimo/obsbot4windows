@@ -354,9 +354,18 @@ impl NativeApp {
         let Some(edit) = self.edit else {
             return;
         };
-        let (rect, text) = match self.state.editor_focus_view() {
-            Some((_, text)) => (self.state.editor_focus_rect, text),
-            None => (None, String::new()),
+        let (rect, text) = if self.state.modal.is_none() && self.state.settings_search_focus {
+            let rect = self.state.settings_search_rect;
+            if rect.w > 0.0 && rect.h > 0.0 {
+                (Some(rect), self.state.settings_query.clone())
+            } else {
+                (None, String::new())
+            }
+        } else {
+            match self.state.editor_focus_view() {
+                Some((_, text)) => (self.state.editor_focus_rect, text),
+                None => (None, String::new()),
+            }
         };
         crate::ime::sync(
             edit,
@@ -373,7 +382,11 @@ impl NativeApp {
     }
 
     pub fn edit_text_changed(&mut self, text: String) {
-        self.state.set_editor_text(text);
+        if self.state.modal.is_none() && self.state.settings_search_focus {
+            self.state.settings_query = text;
+        } else {
+            self.state.set_editor_text(text);
+        }
         self.request_redraw();
     }
 

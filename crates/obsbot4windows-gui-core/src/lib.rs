@@ -1,6 +1,7 @@
 pub mod a11y;
 pub mod binding;
 pub mod editor;
+pub mod filter;
 pub mod host;
 pub mod layout;
 pub mod model;
