@@ -4,6 +4,7 @@ use crate::bridge::{
 };
 use crate::diagnostics;
 use crate::tray_model::{TrayModel, TrayView};
+use crate::updater::{self, UpdateInfo};
 use obsbot_proto::{Device, HelloOk, State};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -314,13 +315,7 @@ fn handle_tray_menu(app: &AppHandle, id: &str) {
                 controller.refresh();
             }
         }
-        "updates" => {
-            if let Err(error) = diagnostics::open_url(diagnostics::RELEASES_URL) {
-                app_log(app, &format!("open releases failed: {error}"));
-            } else {
-                app_log(app, "opened releases page");
-            }
-        }
+        "updates" => spawn_update_check(app),
         "quit" => {
             app_log(app, "quit from tray");
             if let Some(runtime) = app.try_state::<Arc<DesktopRuntime>>() {
@@ -367,6 +362,56 @@ fn handle_tray_icon_event(event: &TrayIconEvent, tray: &TrayIcon) {
         } => show_main(tray.app_handle()),
         _ => {}
     }
+}
+
+fn spawn_update_check(app: &AppHandle) {
+    let handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match updater::check(&handle).await {
+            Ok(Some(info)) => {
+                app_log(
+                    &handle,
+                    &format!(
+                        "update available: {} -> {}",
+                        info.current_version, info.version
+                    ),
+                );
+                let state_handle = handle.clone();
+                match updater::install(&handle, move || {
+                    if let Some(state) = state_handle.try_state::<DesktopState>()
+                        && let Ok(bridge) = state.bridge()
+                    {
+                        bridge.stop_embedded();
+                    }
+                })
+                .await
+                {
+                    Ok(()) => app_log(&handle, "update installer launched"),
+                    Err(error) => {
+                        app_log(&handle, &format!("update install failed: {error}"));
+                        update_tray(&handle, None, None, Some(format!("update: {error}")));
+                    }
+                }
+            }
+            Ok(None) => {
+                app_log(
+                    &handle,
+                    &format!("up to date at {}", env!("CARGO_PKG_VERSION")),
+                );
+                let _ = handle.emit(
+                    "tray-notice",
+                    format!(
+                        "OBSBot4Windows {} is up to date.",
+                        env!("CARGO_PKG_VERSION")
+                    ),
+                );
+            }
+            Err(error) => {
+                app_log(&handle, &format!("update check failed: {error}"));
+                update_tray(&handle, None, None, Some(format!("update: {error}")));
+            }
+        }
+    });
 }
 
 #[tauri::command]
@@ -451,6 +496,35 @@ fn diagnostics_info(
 }
 
 #[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, BridgeError> {
+    let result = updater::check(&app).await;
+    match &result {
+        Ok(Some(info)) => app_log(&app, &format!("update check found {}", info.version)),
+        Ok(None) => app_log(&app, "update check: up to date"),
+        Err(error) => app_log(&app, &format!("update check failed: {error}")),
+    }
+    result
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), BridgeError> {
+    let state_handle = app.clone();
+    let result = updater::install(&app, move || {
+        if let Some(state) = state_handle.try_state::<DesktopState>()
+            && let Ok(bridge) = state.bridge()
+        {
+            bridge.stop_embedded();
+        }
+    })
+    .await;
+    match &result {
+        Ok(()) => app_log(&app, "update installer launched"),
+        Err(error) => app_log(&app, &format!("update install failed: {error}")),
+    }
+    result
+}
+
+#[tauri::command]
 fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, BridgeError> {
     let actual = apply_autostart(&app, enabled)?;
     let _ = app.emit("autostart-changed", actual);
@@ -501,6 +575,7 @@ pub fn run() {
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             if window.label() != MAIN_WINDOW {
                 return;
@@ -608,6 +683,8 @@ pub fn run() {
             bridge_set,
             bridge_do,
             diagnostics_info,
+            check_update,
+            install_update,
             set_autostart,
             open_external_link
         ])

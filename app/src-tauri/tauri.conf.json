@@ -25,6 +25,15 @@
       "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/Levosilimo/obsbot4windows/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZEQzZGRTY2QjlDRTIyMzkKUldRNUlzNjVadjdHL1lYeEdwWDN0M25xbFFpREJzaWZaZXpDSU5KWExIYUQyMDUweFR5TzZpaTUK",
+      "windows": { "installMode": "passive" }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],

@@ -6,8 +6,8 @@ use obsbot4linuxd::Config;
 use serde::Serialize;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -137,7 +137,7 @@ pub enum BridgeEvent {
 
 pub struct EmbeddedDaemon {
     stop: Arc<AtomicBool>,
-    handle: Option<JoinHandle<std::io::Result<()>>>,
+    handle: Mutex<Option<JoinHandle<std::io::Result<()>>>>,
 }
 
 impl EmbeddedDaemon {
@@ -171,7 +171,10 @@ impl EmbeddedDaemon {
                 });
             }
             if Stream::connect(endpoint).is_ok() {
-                return Ok(EmbeddedDaemon { stop, handle });
+                return Ok(EmbeddedDaemon {
+                    stop,
+                    handle: Mutex::new(handle),
+                });
             }
             thread::sleep(Duration::from_millis(25));
         }
@@ -189,12 +192,22 @@ impl EmbeddedDaemon {
     }
 }
 
-impl Drop for EmbeddedDaemon {
-    fn drop(&mut self) {
+impl EmbeddedDaemon {
+    fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(handle) = self.handle.take() {
+        let handle = match self.handle.lock() {
+            Ok(mut guard) => guard.take(),
+            Err(poisoned) => poisoned.into_inner().take(),
+        };
+        if let Some(handle) = handle {
             let _ = handle.join();
         }
+    }
+}
+
+impl Drop for EmbeddedDaemon {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -219,6 +232,12 @@ impl DesktopBridge {
 
     pub fn owns_daemon(&self) -> bool {
         self.embedded.is_some()
+    }
+
+    pub fn stop_embedded(&self) {
+        if let Some(embedded) = &self.embedded {
+            embedded.stop();
+        }
     }
 
     fn client(&self) -> Result<Client, BridgeError> {
@@ -483,6 +502,11 @@ mod tests {
         let reply = bridge.get(&device.id, None).expect("state reply");
         assert!(reply.state.available);
         assert!(reply.state.at("image.brightness").is_some());
+        bridge.stop_embedded();
+        assert!(
+            Stream::connect(&endpoint).is_err(),
+            "the owned daemon stops when the app shuts down for an update"
+        );
         drop(bridge);
         cleanup_endpoint(&endpoint);
     }

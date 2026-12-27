@@ -121,6 +121,13 @@ export type BridgeEvent =
   | { kind: "devices"; devices: Device[] }
   | { kind: "disconnected"; message: string };
 
+export interface UpdateInfo {
+  version: string;
+  current_version: string;
+  notes: string | null;
+  date: string | null;
+}
+
 export interface DiagnosticsReply {
   version: string;
   log_path: string;

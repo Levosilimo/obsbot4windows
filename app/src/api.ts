@@ -7,6 +7,7 @@ import type {
   DiagnosticsReply,
   HelloOk,
   StateReply,
+  UpdateInfo,
 } from "./types";
 
 export function hello(): Promise<HelloOk> {
@@ -51,6 +52,14 @@ export function setAutostart(enabled: boolean): Promise<boolean> {
 
 export function openExternalLink(url: string): Promise<void> {
   return invoke<void>("open_external_link", { url });
+}
+
+export function checkUpdate(): Promise<UpdateInfo | null> {
+  return invoke<UpdateInfo | null>("check_update");
+}
+
+export function installUpdate(): Promise<void> {
+  return invoke<void>("install_update");
 }
 
 export function toBridgeError(error: unknown): BridgeError {

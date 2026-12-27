@@ -33,6 +33,7 @@
     Setting,
     State,
     UnitSpec,
+    UpdateInfo,
   } from "./types";
 
   interface GroupView {
@@ -65,6 +66,11 @@
   let diagnosticsLoading = $state(false);
   let diagnosticsError = $state<BridgeError | null>(null);
   let autostartBusy = $state(false);
+  let updateCheck = $state<UpdateInfo | null>(null);
+  let updateChecked = $state(false);
+  let updateChecking = $state(false);
+  let updateInstalling = $state(false);
+  let updateError = $state<BridgeError | null>(null);
 
   let selected = $derived(devices.find((device) => device.id === selectedId) ?? devices[0] ?? null);
   let selectedState = $derived<State | null>(selected && states[selected.id] ? states[selected.id].state : null);
@@ -217,6 +223,31 @@
       diagnosticsError = api.toBridgeError(failure);
     } finally {
       diagnosticsLoading = false;
+    }
+  }
+
+  async function checkUpdates(): Promise<void> {
+    updateChecking = true;
+    updateError = null;
+    try {
+      updateCheck = await api.checkUpdate();
+      updateChecked = true;
+    } catch (failure) {
+      updateError = api.toBridgeError(failure);
+      updateChecked = false;
+    } finally {
+      updateChecking = false;
+    }
+  }
+
+  async function installUpdate(): Promise<void> {
+    updateInstalling = true;
+    updateError = null;
+    try {
+      await api.installUpdate();
+    } catch (failure) {
+      updateError = api.toBridgeError(failure);
+      updateInstalling = false;
     }
   }
 
@@ -909,6 +940,59 @@
               <div><span>Version</span><strong>{diagnostics.version}</strong></div>
               <div><span>Daemon report</span><strong>{diagnostics.report_error ?? "ok"}</strong></div>
               <div><span>Log file</span><strong>{diagnostics.log_path}</strong></div>
+            </div>
+            <div class="update-section" data-testid="update-section">
+              <div class="card-head">
+                <div>
+                  <h3>Application updates</h3>
+                  <p class="panel-help">
+                    Checks the signed release manifest and installs with the Windows installer. Updates close the app and stop any embedded daemon.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={updateChecking || updateInstalling}
+                  data-testid="check-updates"
+                  onclick={() => void checkUpdates()}
+                >
+                  {updateChecking ? "Checking…" : "Check for updates"}
+                </button>
+              </div>
+              {#if updateError}
+                <div class="banner error-banner" role="alert">
+                  <div>
+                    <strong>{updateError.code}</strong>
+                    <span>{updateError.message}</span>
+                  </div>
+                </div>
+              {/if}
+              {#if updateChecked}
+                {#if updateCheck}
+                  <p data-testid="update-status">
+                    <strong>Update {updateCheck.version} available</strong>
+                    (installed {updateCheck.current_version}).
+                  </p>
+                  {#if updateCheck.notes}
+                    <pre class="diagnostics-pre">{updateCheck.notes}</pre>
+                  {/if}
+                  <div class="diagnostics-actions">
+                    <button
+                      type="button"
+                      class="btn"
+                      disabled={updateInstalling}
+                      data-testid="install-update"
+                      onclick={() => void installUpdate()}
+                    >
+                      {updateInstalling ? "Installing…" : `Install update ${updateCheck.version}`}
+                    </button>
+                  </div>
+                {:else}
+                  <p class="panel-help" data-testid="update-status">
+                    OBSBot4Windows {diagnostics.version} is up to date.
+                  </p>
+                {/if}
+              {/if}
             </div>
             <label class="diagnostics-toggle">
               <input
