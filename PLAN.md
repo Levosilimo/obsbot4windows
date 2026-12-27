@@ -12,11 +12,12 @@ In scope:
 - Protocol 2 over a Windows local IPC channel, single-instance lock, graceful console shutdown.
 - Windows CLI using the same commands and JSON output as `obsbot4linux`.
 - Windows CI, release artifacts, docs, and hardware verification against the owned Tiny 2 Lite.
+- Windows desktop app (GUI, tray, installer and updater) over protocol 2, built with Tauri 2, for the Tiny 2 Lite.
 
 Out of scope for this port:
 
 - Custom HID/USB filter drivers, WinUSB/libusb binding of `MI_00`, kernel changes, registry hacks, firmware update flow, and unsupported camera models.
-- A GUI. If wanted later, it builds on the same daemon and protocol.
+- Camera preview (deferred until after the control, tray and installer flow is stable).
 - Linux packaging changes.
 
 ## Transport decision
@@ -24,6 +25,10 @@ Out of scope for this port:
 Use **Media Foundation + `IKsTopologyInfo`/`IKsControl`** as the primary path. Both DirectShow and Media Foundation end at the same Kernel Streaming proxy (`usbvideo.sys` -> topology nodes -> `PROPERTIES_VIDCAP_EXTENSION_UNIT`); Media Foundation is the modern, Microsoft-recommended source, while DirectShow remains the proven fallback (used by reference OBSBOT clients). `IMFExtendedCameraController`/`IMFExtendedCameraControl` is insufficient: it exposes only standardized `KSPROPERTY_CAMERACONTROL_EXTENDED_*` controls, not arbitrary vendor GUID property sets. WinUSB/libusb is rejected because binding `MI_00` replaces `usbvideo.sys` and breaks normal capture.
 
 Standard UVC controls use `IAMVideoProcAmp`, `IAMCameraControl` and/or the matching KS property sets on the topology nodes, mapped to the V4L2 control ids the model already uses. Mapping and unit conversions must be measured on the Tiny 2 Lite, not assumed from the UVC spec.
+
+## Desktop app decision
+
+Build the desktop app with Tauri 2, a Rust bridge over `obsbot_proto::client`, and a Vite + Svelte 5 + TypeScript frontend. The app attaches to an existing protocol-2 daemon or hosts the existing `obsbot4linuxd` library in-process when the pipe is absent; the portable daemon and CLI remain for headless use. Use Tauri tray, single-instance, autostart, window-state and updater plugins; package with a per-user NSIS installer and minisign-signed updater artifacts. Preview, preview streaming conflicts and permanent Authenticode signing are deferred until the core app and release pipeline are measured.
 
 ## Quality doctrine for this port
 
@@ -51,6 +56,11 @@ Standard UVC controls use `IAMVideoProcAmp`, `IAMCameraControl` and/or the match
 | #10 | Windows release workflow, packaging and README | #8 |
 | #11 | Full Tiny 2 Lite hardware verification matrix and docs update | #5, #6, #8, #10 |
 | #12 | Split fork work into upstreamable PRs and open them | #11 |
+| #13 | Tauri desktop app shell, protocol bridge and embedded daemon fallback | none |
+| #14 | Full Tiny 2 Lite control panels with gating and confirmations | #13 |
+| #15 | Tray utility, autostart, close-to-tray and diagnostics | #14 |
+| #16 | NSIS installer, updater artifacts and release CI | #15 |
+| #17 | GUI, tray and installer hardware/VM verification matrix | #16 |
 
 ## Architecture
 
@@ -102,6 +112,14 @@ Standard UVC controls use `IAMVideoProcAmp`, `IAMCameraControl` and/or the match
 ### Phase 5 - Upstream (#12)
 
 - Split the fork into reviewable PRs: portability/build gates, Windows transport/bus, Windows daemon/CLI/CI/docs. Follow upstream `CONTRIBUTING.md` (issue per PR, signed commits, green CI, evidence for camera commands, AI-assistance note).
+
+### Phase 6 - Desktop app (#13-#17)
+
+- #13: Tauri 2 + Svelte 5 + Vite + TypeScript shell, Rust protocol bridge, read-only devices/status/describe views, single-instance and embedded daemon fallback when no pipe is present.
+- #14: All Tiny 2 Lite settings and actions from `describe`, dependency gating, pending/echo state, live state/pose/on-air subscriptions, explicit confirmations for destructive and restarting operations.
+- #15: Tray icon and quick actions, close-to-tray, autostart, window state, Settings/Diagnostics with sanitized report copy; quitting stops only an owned daemon.
+- #16: Per-user NSIS installer with hooks and shortcuts, portable CLI zip kept, Tauri updater with minisign signatures and `latest.json`, tag-driven release CI, Authenticode signing hook documented.
+- #17: Hardware GUI/tray sweep on the owned Tiny 2 Lite and clean-VM install/upgrade/uninstall matrix recorded in `docs/field-ledger.md` and `docs/decisions.md`.
 
 ## Risks and unknowns
 
