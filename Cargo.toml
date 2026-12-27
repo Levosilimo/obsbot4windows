@@ -1,6 +1,17 @@
 [workspace]
 resolver = "3"
-members = ["app/src-tauri", "crates/obsbot-device", "crates/obsbot-gates", "crates/obsbot-windows", "crates/obsbot4linux", "crates/obsbot-proto", "crates/obsbot4linuxd", "crates/obsbot4windows"]
+members = [
+    "app/src-tauri",
+    "crates/obsbot-device",
+    "crates/obsbot-gates",
+    "crates/obsbot-windows",
+    "crates/obsbot4linux",
+    "crates/obsbot-proto",
+    "crates/obsbot4linuxd",
+    "crates/obsbot4windows",
+    "crates/obsbot4windows-gui-core",
+    "crates/obsbot4windows-gui-native",
+]
 
 [workspace.package]
 version = "1.5.0"
@@ -20,6 +31,7 @@ obsbot-windows = { path = "crates/obsbot-windows" }
 obsbot4linux = { path = "crates/obsbot4linux" }
 obsbot4linuxd = { path = "crates/obsbot4linuxd" }
 obsbot4windows = { path = "crates/obsbot4windows" }
+obsbot4windows-gui-core = { path = "crates/obsbot4windows-gui-core" }
 schemars = "1.2"
 base64 = "0.23"
 clap = { version = "4", features = ["derive"] }

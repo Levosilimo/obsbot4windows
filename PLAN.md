@@ -12,7 +12,7 @@ In scope:
 - Protocol 2 over a Windows local IPC channel, single-instance lock, graceful console shutdown.
 - Windows CLI using the same commands and JSON output as `obsbot4linux`.
 - Windows CI, release artifacts, docs, and hardware verification against the owned Tiny 2 Lite.
-- Windows desktop app (GUI, tray, installer and updater) over protocol 2, built with Tauri 2, for the Tiny 2 Lite.
+- Windows desktop app (GUI, tray, installer and updater) over protocol 2, with the native Direct2D/DirectWrite GUI replacing the Tauri shell, for the Tiny 2 Lite.
 
 Out of scope for this port:
 
@@ -28,7 +28,7 @@ Standard UVC controls use `IAMVideoProcAmp`, `IAMCameraControl` and/or the match
 
 ## Desktop app decision
 
-Build the desktop app with Tauri 2, a Rust bridge over `obsbot_proto::client`, and a Vite + Svelte 5 + TypeScript frontend. The app attaches to an existing protocol-2 daemon or hosts the existing `obsbot4linuxd` library in-process when the pipe is absent; the portable daemon and CLI remain for headless use. Use Tauri tray, single-instance, autostart, window-state and updater plugins; package with a per-user NSIS installer and minisign-signed updater artifacts. Preview, preview streaming conflicts and permanent Authenticode signing are deferred until the core app and release pipeline are measured.
+The desktop app is a native Windows Direct2D/DirectWrite shell over the protocol-2 daemon and Media Foundation preview backend, built from `crates/obsbot4windows-gui-core` (platform-neutral model, layout, views, `Painter`/`Host` contracts and mock tests) plus `crates/obsbot4windows-gui-native` (Win32 window, DWM themes, Direct2D painter, clipboard and file dialogs). The earlier Tauri 2 + Svelte shell remains frozen until native parity and is retired after the migration issues. The app attaches to an existing daemon or hosts `obsbot4linuxd` in-process; the portable daemon and CLI remain for headless use. Preview, tray, autostart, updater and installer are ported issue by issue; a Linux backend is deferred in #35.
 
 ## Quality doctrine for this port
 
@@ -120,6 +120,17 @@ Build the desktop app with Tauri 2, a Rust bridge over `obsbot_proto::client`, a
 - #15: Tray icon and quick actions, close-to-tray, autostart, window state, Settings/Diagnostics with sanitized report copy; quitting stops only an owned daemon.
 - #16: Per-user NSIS installer with hooks and shortcuts, portable CLI zip kept, Tauri updater with minisign signatures and `latest.json`, tag-driven release CI, Authenticode signing hook documented.
 - #17: Hardware GUI/tray sweep on the owned Tiny 2 Lite and clean-VM install/upgrade/uninstall matrix recorded in `docs/field-ledger.md` and `docs/decisions.md`.
+
+### Phase 7 - Native GUI migration (#28-#35)
+
+- #28: Promote the Direct2D spike into `obsbot4windows-gui-core` and `obsbot4windows-gui-native`; keep Windows/COM/Direct2D types out of core/views and render all views through a mock painter on Linux CI.
+- #29: Wire daemon state, live pose and gimbal actions into the native GUI; replace the spike's hardcoded gimbal readout.
+- #30: Stream preview frames from `PreviewManager` through a raw RGBA sink into the native Direct2D bitmap.
+- #31: Native control parity for all Tiny 2 Lite panels, gating, confirmations, presets, views and diagnostics.
+- #32: Native tray, autostart, single-instance, window state, updater and embedded daemon lifecycle.
+- #33: Keyboard navigation, accessibility, IME and high-DPI verification for the native shell.
+- #34: Package and update the native GUI, switch CI, and retire the Tauri shell.
+- #35: Deferred native Linux GUI backend over the same core/views and `Painter`/`Host` boundary.
 
 ## Risks and unknowns
 

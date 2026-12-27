@@ -2572,6 +2572,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "obsbot4windows-gui-core"
+version = "1.5.0"
+
+[[package]]
+name = "obsbot4windows-gui-native"
+version = "1.5.0"
+dependencies = [
+ "obsbot-windows",
+ "obsbot4windows-gui-core",
+ "windows",
+ "windows-numerics",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

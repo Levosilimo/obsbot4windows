@@ -115,6 +115,32 @@ Desktop app (#13):
 - `app/src/logic.test.ts`, `app/src/gimbal.test.ts` - Vitest tests over the real Tiny 2 Lite description, labels, gating, validation, drafts, action parameters and display formatting, plus gimbal geometry/nudge/command/jog-session tests.
 - `app/src/api.ts`, `app/src/types.ts` - Tauri invoke/listen wrappers and protocol 2 TypeScript types.
 
+Native GUI migration (#28):
+
+- `crates/obsbot4windows-gui-core/Cargo.toml` - platform-neutral GUI model, layout, views, preview data, theme and painter/host contracts with no Windows dependency.
+- `crates/obsbot4windows-gui-core/src/lib.rs` - core UI module exports.
+- `crates/obsbot4windows-gui-core/src/theme.rs` - dark/light color palettes, WCAG contrast helper and layout constants.
+- `crates/obsbot4windows-gui-core/src/layout.rs` - responsive card layout for the status-first shell.
+- `crates/obsbot4windows-gui-core/src/model.rs` - UI state, hit regions, pointer/drag handling, effects, gimbal mapping and keyboard shortcuts.
+- `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview frame/format data shared by the core and platform layers.
+- `crates/obsbot4windows-gui-core/src/painter.rs` - minimal `Painter` trait, `TextStyle` and text alignment contract implemented by backends.
+- `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, preview, redraw, clipboard and file dialogs.
+- `crates/obsbot4windows-gui-core/src/view.rs` - view drawing helpers for cards, buttons, pills and text over a mockable painter.
+- `crates/obsbot4windows-gui-core/src/views/mod.rs` - top-level native view composition.
+- `crates/obsbot4windows-gui-core/src/views/sidebar.rs` - grouped sidebar, device card and theme switch.
+- `crates/obsbot4windows-gui-core/src/views/overview.rs` - readiness header, status strip, health rows and quick controls.
+- `crates/obsbot4windows-gui-core/src/views/settings.rs` - dense image settings rows for brightness, frame rate, auto zoom and exposure.
+- `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - Media Foundation preview card, live/format badges and footer stats.
+- `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card and Center/Stop controls.
+- `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views, effects, clipboard and file dialogs on Linux CI.
+- `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
+- `crates/obsbot4windows-gui-native/src/lib.rs` - Windows entry export and non-Windows stub.
+- `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light` and `--no-preview`.
+- `crates/obsbot4windows-gui-native/src/app.rs` - native app state, Direct2D paint pass, event dispatch, Host implementation, clipboard and file dialogs.
+- `crates/obsbot4windows-gui-native/src/platform.rs` - Win32 window, DWM dark/light theme, DPI handling, message loop and input dispatch.
+- `crates/obsbot4windows-gui-native/src/painter.rs` - Direct2D/DirectWrite `Painter` implementation, preview bitmap upload and BGRA conversion.
+- `crates/obsbot4windows-gui-native/src/preview.rs` - Media Foundation preview worker thread and frame handoff.
+
 ## Hardware
 
 Owned camera: OBSBOT Tiny 2 Lite, USB `3564:fef9` (Remo Tech), `bcdDevice` 5.10, composite UVC `MI_00` + UAC `MI_02`, no HID. Vendor control is UVC XU unit 2 GUID `9a1e7291-6843-4683-6d92-39bc7906ee49`; selector `6` = status/short settings, selector `2` = framed `AA` V3-16 messages with CRC-16/USB; modules `0x02` camera, `0x03` gimbal, `0x04` AI, `0x0d` upgrade. Read-only probes first; preserve factory state and restore before detaching; malformed vendor writes can drop the camera off USB. The camera may be attached to Windows; write that fact and firmware in `docs/decisions.md` after probing.

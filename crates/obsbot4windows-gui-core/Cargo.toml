@@ -1,0 +1,10 @@
+[package]
+name = "obsbot4windows-gui-core"
+description = "Platform-neutral UI model, layout and views for the obsbot4windows native GUI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true

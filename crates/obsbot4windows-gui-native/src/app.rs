@@ -1,0 +1,276 @@
+use crate::painter::Direct2DPainter;
+use crate::platform;
+use crate::preview::{PreviewHandle, PreviewShared, spawn_preview};
+use obsbot4windows_gui_core::host::Host;
+use obsbot4windows_gui_core::layout::Layout;
+use obsbot4windows_gui_core::model::{Effect, State};
+use obsbot4windows_gui_core::preview::PreviewData;
+use obsbot4windows_gui_core::theme::Palette;
+use obsbot4windows_gui_core::view::View;
+use obsbot4windows_gui_core::views::draw_views;
+use std::path::PathBuf;
+use std::ptr;
+use std::sync::{Arc, Mutex};
+use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
+use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_COLOR_F};
+use windows::Win32::Graphics::Direct2D::ID2D1HwndRenderTarget;
+use windows::Win32::Graphics::DirectWrite::IDWriteFactory;
+use windows::Win32::Graphics::Gdi::InvalidateRect;
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+};
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
+use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::Win32::UI::Controls::Dialogs::{
+    GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT,
+    OFN_PATHMUSTEXIST, OPENFILENAMEW,
+};
+use windows::core::w;
+
+pub struct NativeApp {
+    hwnd: HWND,
+    target: ID2D1HwndRenderTarget,
+    dwrite: IDWriteFactory,
+    state: State,
+    preview_data: PreviewData,
+    shared: Arc<Mutex<PreviewShared>>,
+    preview: Option<PreviewHandle>,
+}
+
+impl NativeApp {
+    pub fn new(
+        hwnd: HWND,
+        target: ID2D1HwndRenderTarget,
+        dwrite: IDWriteFactory,
+        light: bool,
+        preview_enabled: bool,
+    ) -> Self {
+        let preview_data = PreviewData {
+            enabled: preview_enabled,
+            ..Default::default()
+        };
+        Self {
+            hwnd,
+            target,
+            dwrite,
+            state: State::new(light),
+            preview_data,
+            shared: Arc::new(Mutex::new(PreviewShared::default())),
+            preview: None,
+        }
+    }
+
+    pub fn on_size(&mut self, width: u32, height: u32, dpi: u32) {
+        self.state.on_size(width, height, dpi);
+        let size = D2D_SIZE_U {
+            width: width.max(1),
+            height: height.max(1),
+        };
+        let _ = unsafe { self.target.Resize(&size) };
+    }
+
+    pub fn paint(&mut self) {
+        let target = self.target.clone();
+        let background = Palette::for_theme(self.state.dark).bg;
+        let (r, g, b) = background.channels();
+        let clear = D2D1_COLOR_F {
+            r: r as f32 / 255.0,
+            g: g as f32 / 255.0,
+            b: b as f32 / 255.0,
+            a: 1.0,
+        };
+        unsafe {
+            target.BeginDraw();
+            target.Clear(Some(&clear));
+        }
+        {
+            let mut painter = Direct2DPainter::new(target.clone(), self.dwrite.clone());
+            let layout = Layout::for_client(self.state.client_w, self.state.client_h);
+            let mut view = View::new(&mut painter, &mut self.state, &self.preview_data);
+            draw_views(&mut view, &layout);
+        }
+        unsafe {
+            let _ = target.EndDraw(None, None);
+        }
+    }
+
+    pub fn sync_preview(&mut self) {
+        let snapshot = {
+            let shared = self.shared.lock().unwrap();
+            (
+                shared.seq,
+                shared.size,
+                shared.pixels.clone(),
+                shared.error.clone(),
+                shared.format.clone(),
+            )
+        };
+        if snapshot.0 != self.preview_data.seq {
+            self.preview_data.seq = snapshot.0;
+            self.preview_data.size = snapshot.1;
+            self.preview_data.pixels = snapshot.2;
+        }
+        self.preview_data.error = snapshot.3;
+        self.preview_data.format = snapshot.4;
+    }
+
+    pub fn pointer_move(&mut self, x: f32, y: f32) {
+        let effects = self.state.pointer_move(x, y);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn pointer_down(&mut self, x: f32, y: f32) {
+        let effects = self.state.pointer_down(x, y);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn pointer_up(&mut self) {
+        let effects = self.state.pointer_up();
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn press_key(&mut self, key: char) {
+        let effects = self.state.press_key(key);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.state.scale
+    }
+
+    pub fn shutdown(&mut self) {
+        if let Some(mut handle) = self.preview.take() {
+            handle.stop();
+        }
+    }
+
+    fn dispatch_effects(&mut self, effects: &[Effect]) {
+        for effect in effects {
+            match effect {
+                Effect::ThemeChanged(dark) => self.apply_theme(*dark),
+                Effect::PreviewStart => self.start_preview(),
+                Effect::PreviewStop => self.stop_preview(),
+                Effect::Redraw => self.request_redraw(),
+            }
+        }
+    }
+
+    fn file_dialog(&mut self, save: bool) -> Option<PathBuf> {
+        let mut buffer = vec![0u16; 260];
+        let filter = w!("JSON profile (*.json)\0*.json\0All files (*.*)\0*.*\0\0");
+        let title = if save {
+            w!("Save profile")
+        } else {
+            w!("Open profile")
+        };
+        let flags = if save {
+            OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+        } else {
+            OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+        };
+        let mut dialog = OPENFILENAMEW {
+            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+            hwndOwner: self.hwnd,
+            lpstrFilter: filter,
+            lpstrFile: windows::core::PWSTR(buffer.as_mut_ptr()),
+            nMaxFile: buffer.len() as u32,
+            lpstrTitle: title,
+            Flags: flags,
+            lpstrDefExt: w!("json"),
+            ..Default::default()
+        };
+        let accepted = unsafe {
+            if save {
+                GetSaveFileNameW(&mut dialog)
+            } else {
+                GetOpenFileNameW(&mut dialog)
+            }
+        };
+        if !accepted.as_bool() {
+            return None;
+        }
+        let length = buffer
+            .iter()
+            .position(|value| *value == 0)
+            .unwrap_or(buffer.len());
+        Some(PathBuf::from(String::from_utf16_lossy(&buffer[..length])))
+    }
+}
+
+impl Host for NativeApp {
+    fn apply_theme(&mut self, dark: bool) {
+        unsafe {
+            platform::apply_theme(self.hwnd, dark);
+        }
+    }
+
+    fn start_preview(&mut self) {
+        self.preview_data.enabled = true;
+        self.preview_data.error = None;
+        if self.preview.is_none() {
+            self.preview = Some(spawn_preview(self.hwnd, Arc::clone(&self.shared)));
+        }
+    }
+
+    fn stop_preview(&mut self) {
+        self.preview_data.enabled = false;
+        if let Some(mut handle) = self.preview.take() {
+            handle.stop();
+        }
+    }
+
+    fn request_redraw(&mut self) {
+        let _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+    }
+
+    fn clipboard_text(&self) -> Option<String> {
+        unsafe {
+            OpenClipboard(Some(self.hwnd)).ok()?;
+            let result = (|| {
+                let handle = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
+                let global = HGLOBAL(handle.0);
+                let pointer = GlobalLock(global) as *const u16;
+                if pointer.is_null() {
+                    return None;
+                }
+                let mut length = 0;
+                while *pointer.add(length) != 0 {
+                    length += 1;
+                }
+                let slice = std::slice::from_raw_parts(pointer, length);
+                let value = String::from_utf16_lossy(slice);
+                let _ = GlobalUnlock(global);
+                Some(value)
+            })();
+            let _ = CloseClipboard();
+            result
+        }
+    }
+
+    fn set_clipboard_text(&mut self, text: &str) {
+        unsafe {
+            if OpenClipboard(Some(self.hwnd)).is_err() {
+                return;
+            }
+            let _ = EmptyClipboard();
+            let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+            if let Ok(global) = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2) {
+                let pointer = GlobalLock(global) as *mut u16;
+                if !pointer.is_null() {
+                    ptr::copy_nonoverlapping(wide.as_ptr(), pointer, wide.len());
+                    let _ = GlobalUnlock(global);
+                    let _ = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(global.0)));
+                }
+            }
+            let _ = CloseClipboard();
+        }
+    }
+
+    fn choose_file(&mut self) -> Option<PathBuf> {
+        self.file_dialog(false)
+    }
+
+    fn save_file(&mut self) -> Option<PathBuf> {
+        self.file_dialog(true)
+    }
+}

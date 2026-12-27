@@ -1,0 +1,159 @@
+use crate::model::{Hit, RectF, State};
+use crate::painter::{Painter, TextAlign, TextStyle};
+use crate::preview::PreviewData;
+use crate::theme::{Color, Palette};
+
+pub struct View<'a> {
+    pub painter: &'a mut dyn Painter,
+    pub pal: Palette,
+    pub state: &'a mut State,
+    pub preview: &'a PreviewData,
+}
+
+impl<'a> View<'a> {
+    pub fn new(
+        painter: &'a mut dyn Painter,
+        state: &'a mut State,
+        preview: &'a PreviewData,
+    ) -> Self {
+        let pal = Palette::for_theme(state.dark);
+        Self {
+            painter,
+            pal,
+            state,
+            preview,
+        }
+    }
+
+    pub fn fill_round(&mut self, rect: RectF, radius: f32, color: Color) {
+        self.painter.fill_round(rect, radius, color);
+    }
+
+    pub fn stroke_round(&mut self, rect: RectF, radius: f32, color: Color, width: f32) {
+        self.painter.stroke_round(rect, radius, color, width);
+    }
+
+    pub fn circle(&mut self, center: (f32, f32), radius: f32, color: Color) {
+        self.painter.circle(center, radius, color);
+    }
+
+    pub fn ring(&mut self, center: (f32, f32), radius: f32, color: Color, width: f32) {
+        self.painter.ring(center, radius, color, width);
+    }
+
+    pub fn line(&mut self, from: (f32, f32), to: (f32, f32), color: Color, width: f32) {
+        self.painter.line(from, to, color, width);
+    }
+
+    pub fn text(
+        &mut self,
+        rect: RectF,
+        value: &str,
+        style: TextStyle,
+        color: Color,
+        align: TextAlign,
+    ) {
+        self.painter.text(rect, value, style, color, align);
+    }
+
+    pub fn measure_text(&mut self, value: &str, style: TextStyle) -> (f32, f32) {
+        self.painter.measure_text(value, style)
+    }
+
+    pub fn preview_frame(&mut self, pixels: &[u8], size: (u32, u32), seq: u64, rect: RectF) {
+        self.painter.preview_frame(pixels, size, seq, rect);
+    }
+
+    pub fn hit(&mut self, hit: Hit, rect: RectF) {
+        self.state.hits.push((hit, rect));
+    }
+
+    pub fn is_hover(&self, hit: Hit) -> bool {
+        self.state.hover == Some(hit)
+    }
+
+    pub fn button(&mut self, hit: Hit, rect: RectF, label: &str, primary: bool) {
+        let hovered = self.is_hover(hit);
+        let (bg, border, text) = if primary {
+            (
+                if hovered {
+                    self.pal.accent_hover
+                } else {
+                    self.pal.accent
+                },
+                self.pal.accent,
+                self.pal.accent_text,
+            )
+        } else {
+            (
+                if hovered {
+                    self.pal.hover
+                } else {
+                    self.pal.subtle
+                },
+                self.pal.border,
+                self.pal.text,
+            )
+        };
+        self.fill_round(rect, 8.0, bg);
+        if !primary {
+            self.stroke_round(rect, 8.0, border, 1.0);
+        }
+        let size = if rect.h <= 26.0 { 11.5 } else { 12.5 };
+        let top = rect.y + (rect.h - size * 1.45) * 0.5;
+        let text_rect = RectF::new(rect.x, top, rect.w, rect.h);
+        self.text(
+            text_rect,
+            label,
+            TextStyle::new(size, 600),
+            text,
+            TextAlign::Center,
+        );
+        self.hit(hit, rect);
+    }
+
+    pub fn pill(&mut self, rect: RectF, label: &str, color: Color, dot: Option<Color>) {
+        self.fill_round(rect, rect.h * 0.5, self.pal.chip);
+        let mut tx = rect.x + 10.0;
+        if let Some(dot_color) = dot {
+            self.circle((tx + 3.0, rect.y + rect.h * 0.5), 3.0, dot_color);
+            tx += 12.0;
+        }
+        let effective = if dot.is_some() { rect.w - 12.0 } else { rect.w };
+        let top = rect.y + (rect.h - 11.0 * 1.45) * 0.5;
+        let text_rect = RectF::new(tx, top, effective, rect.h);
+        self.text(
+            text_rect,
+            label,
+            TextStyle::new(11.0, 600),
+            color,
+            TextAlign::Left,
+        );
+    }
+
+    pub fn card(&mut self, rect: RectF, title: &str, badge: Option<&str>) {
+        self.fill_round(rect, crate::theme::CARD_RADIUS, self.pal.card);
+        self.stroke_round(rect, crate::theme::CARD_RADIUS, self.pal.border, 1.0);
+        self.text(
+            RectF::new(rect.x + 16.0, rect.y + 12.0, rect.w - 90.0, 24.0),
+            title,
+            TextStyle::new(14.5, 650),
+            self.pal.text,
+            TextAlign::Left,
+        );
+        if let Some(text) = badge {
+            let (measured, _) = self.measure_text(text, TextStyle::new(10.0, 650));
+            let bw = (measured + 20.0).max(48.0);
+            let badge_rect = RectF::new(rect.x + rect.w - bw - 14.0, rect.y + 13.0, bw, 20.0);
+            self.fill_round(badge_rect, 10.0, self.pal.subtle);
+            let hit_rect = RectF::new(badge_rect.x, rect.y + 16.0, bw, 18.0);
+            self.text(
+                hit_rect,
+                text,
+                TextStyle::new(10.0, 650),
+                self.pal.muted,
+                TextAlign::Center,
+            );
+        }
+    }
+}
