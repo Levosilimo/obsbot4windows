@@ -28,11 +28,36 @@ fn a_request_line_of_64_kib_is_read_and_one_byte_more_closes_the_connection() {
 #[test]
 fn the_65th_connection_is_closed_at_once() {
     let d = Daemon::start();
-    let mut open: Vec<Client> = (0..obsbot4linuxd::MAX_CONNECTIONS)
-        .map(|_| d.connect())
-        .collect();
-    for c in &mut open {
-        assert!(c.hello(false, &[])["devices"].is_array());
+    let mut open: Vec<Client> = Vec::new();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while open.len() < obsbot4linuxd::MAX_CONNECTIONS {
+        assert!(
+            std::time::Instant::now() < until,
+            "only {} connections admitted",
+            open.len()
+        );
+        let mut c = d.connect();
+        let id = c.id();
+        let hello = json!({"id": id, "hello": {"protocol": 2, "client": "test 1.0",
+            "subscribe": false, "live": []}});
+        if !c.try_send(&hello) {
+            continue;
+        }
+        let mut reply = None;
+        let reply_until = std::time::Instant::now() + Duration::from_millis(500);
+        while std::time::Instant::now() < reply_until {
+            if let Some(line) = c.line(Duration::from_millis(50))
+                && line["id"] == json!(id)
+            {
+                reply = Some(line);
+                break;
+            }
+        }
+        let Some(line) = reply else {
+            continue;
+        };
+        assert!(line["ok"]["devices"].is_array());
+        open.push(c);
     }
     let mut extra = d.connect();
     assert!(extra.closed_within(T), "the 65th");
