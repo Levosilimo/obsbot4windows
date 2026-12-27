@@ -454,6 +454,9 @@ fn diagnostics_info(
 fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, BridgeError> {
     let actual = apply_autostart(&app, enabled)?;
     let _ = app.emit("autostart-changed", actual);
+    if let Some(controller) = app.try_state::<TrayController>() {
+        controller.refresh();
+    }
     Ok(actual)
 }
 

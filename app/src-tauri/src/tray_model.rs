@@ -54,7 +54,6 @@ impl TrayModel {
         self.error = None;
     }
 
-    #[cfg(windows)]
     pub fn devices(&mut self, devices: &[Device]) {
         self.devices = devices.to_vec();
         let ids: Vec<String> = devices.iter().map(|device| device.id.clone()).collect();
@@ -79,7 +78,6 @@ impl TrayModel {
         self.error = Some(message.into());
     }
 
-    #[cfg(windows)]
     pub fn clear_error(&mut self) {
         self.error = None;
     }
@@ -374,6 +372,25 @@ mod tests {
         let view = model.view();
         assert!(view.presets.is_empty());
         assert!(!view.stop_tracking_enabled);
+    }
+
+    #[test]
+    fn device_updates_drop_stale_states_and_errors_clear() {
+        let dev = device("cam-1");
+        let mut model = TrayModel::new();
+        let states = BTreeMap::from([("cam-1".to_string(), rev(state(false, false, "normal")))]);
+        model.connected(std::slice::from_ref(&dev), &states);
+        model.fail("temporary failure");
+        assert_eq!(model.view().status, "Error");
+        model.clear_error();
+        assert_eq!(model.view().status, "Connected");
+        model.devices(&[dev]);
+        assert_eq!(model.view().tracking_modes.len(), 3);
+        model.devices(&[]);
+        let view = model.view();
+        assert_eq!(view.status, "No camera");
+        assert!(view.tracking_modes.is_empty());
+        assert!(view.device_id.is_none());
     }
 
     #[test]
