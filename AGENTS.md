@@ -126,6 +126,8 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/binding.rs` - protocol description/state mapping into labels, values, units, constraints, requirements, pending/unread flags, actions and gating-ready field views.
 - `crates/obsbot4windows-gui-core/src/panels.rs` - description-driven panel definitions grouping every described setting and action.
 - `crates/obsbot4windows-gui-core/src/filter.rs` - pure settings/action search, Common/All and modified-only filtering, foldable section state, dirty-summary and setting help helpers.
+- `crates/obsbot4windows-gui-core/src/profile.rs` - versioned writable settings profile export, validation/diff/ordered import plan, sanitized schema and import state machine helpers.
+- `crates/obsbot4windows-gui-core/tests/profile.rs` - profile export/redaction, validation rejections, ordering, nullable handling, import preview/apply/failure state tests.
 - `crates/obsbot4windows-gui-core/src/panel_state.rs` - per-panel field/action lists, drafts, submit/confirm paths, settings edits and action parameter handling.
 - `crates/obsbot4windows-gui-core/src/editor.rs` - modal editor and confirm state, component/typed input validation, keyboard editing and parameter building.
 - `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.

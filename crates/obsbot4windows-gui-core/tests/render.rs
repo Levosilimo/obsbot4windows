@@ -106,6 +106,8 @@ impl MockHost {
                 }
                 Effect::CopyText(text) => self.set_clipboard_text(text),
                 Effect::OpenUrl(url) => self.events.push(format!("url:{url}")),
+                Effect::ExportProfile => self.events.push("export-profile".into()),
+                Effect::ImportProfile => self.events.push("import-profile".into()),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.commands.push(command.clone()),
             }

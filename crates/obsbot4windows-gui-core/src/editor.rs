@@ -51,6 +51,7 @@ pub enum ModalState {
         undo: Option<(String, Value)>,
     },
     Editor(EditorState),
+    ProfileImport(crate::profile::ProfileImportState),
 }
 
 impl EditorField {

@@ -253,6 +253,10 @@ impl NativeApp {
                             .map(|message| format!("{}: {message}", command.label()));
                     }
                     self.state.apply_command_finished(&command, result);
+                    let pending = self.state.take_pending_effects();
+                    if !pending.is_empty() {
+                        self.dispatch_effects(&pending);
+                    }
                 }
             }
         }
@@ -818,12 +822,75 @@ impl NativeApp {
                     self.log.write("copied diagnostics text");
                 }
                 Effect::OpenUrl(url) => self.open_url(url),
+                Effect::ExportProfile => self.export_profile(),
+                Effect::ImportProfile => self.import_profile(),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.send_command(command.clone()),
             }
         }
         self.sync_edit_overlay();
         self.sync_a11y();
+    }
+
+    fn export_profile(&mut self) {
+        let Some(path) = self.file_dialog(true) else {
+            self.state.record_shell_event("profile export cancelled");
+            self.request_redraw();
+            return;
+        };
+        let json = match self.state.profile_export_json() {
+            Ok(json) => json,
+            Err(message) => {
+                self.log.write(&format!("profile export failed: {message}"));
+                self.state
+                    .record_shell_event(format!("profile export failed: {message}"));
+                self.state.error = Some(message);
+                self.request_redraw();
+                return;
+            }
+        };
+        match std::fs::write(&path, json) {
+            Ok(()) => {
+                let message = format!("profile exported to {}", path.display());
+                self.log.write(&message);
+                self.state.record_shell_event(message);
+                self.state.last_event = "profile exported".into();
+            }
+            Err(error) => {
+                let message = format!("profile export failed: {error}");
+                self.log.write(&message);
+                self.state.record_shell_event(message.clone());
+                self.state.error = Some(message);
+            }
+        }
+        self.request_redraw();
+    }
+
+    fn import_profile(&mut self) {
+        let Some(path) = self.file_dialog(false) else {
+            self.state.record_shell_event("profile import cancelled");
+            self.request_redraw();
+            return;
+        };
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_else(|| "profile.json".into());
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                self.log
+                    .write(&format!("profile import read {}", path.display()));
+                let effects = self.state.begin_profile_import(&text, &file_name);
+                self.dispatch_effects(&effects);
+            }
+            Err(error) => {
+                let message = format!("profile read failed: {error}");
+                self.log.write(&message);
+                self.state.record_shell_event(message.clone());
+                self.state.error = Some(message);
+                self.request_redraw();
+            }
+        }
     }
 
     fn file_dialog(&mut self, save: bool) -> Option<PathBuf> {

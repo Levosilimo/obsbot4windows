@@ -212,7 +212,40 @@ impl State {
             | Hit::SettingsModifiedOnly
             | Hit::SettingsClear
             | Hit::SectionToggle(_)
-            | Hit::DirtyFocus(_) => None,
+            | Hit::DirtyFocus(_)
+            | Hit::DiagnosticsExportProfile
+            | Hit::DiagnosticsImportProfile => None,
+            Hit::ProfileApply => {
+                let import = self.profile_modal()?;
+                if import.phase != crate::profile::ImportPhase::Preview {
+                    return Some("profile is not awaiting apply".into());
+                }
+                if import.plan.changes.is_empty() {
+                    return Some("no changes to apply".into());
+                }
+                None
+            }
+            Hit::ProfileExportCurrent => {
+                let import = self.profile_modal()?;
+                if import.phase != crate::profile::ImportPhase::Preview {
+                    return Some("export is available in the preview".into());
+                }
+                None
+            }
+            Hit::ProfileRestartApply | Hit::ProfileRestartSkip => {
+                let import = self.profile_modal()?;
+                if import.phase != crate::profile::ImportPhase::ConfirmRestart {
+                    return Some("no restarting setting is awaiting confirmation".into());
+                }
+                None
+            }
+            Hit::ProfileCancel => {
+                let import = self.profile_modal()?;
+                if import.phase == crate::profile::ImportPhase::Applying {
+                    return Some("profile import is in progress".into());
+                }
+                None
+            }
             _ => None,
         }
     }
@@ -265,6 +298,45 @@ impl State {
                 self.step_action_param(index, param, direction)
             }
             Hit::ActionParamClear(index, param) => self.clear_action_param(index, param),
+            Hit::DiagnosticsExportProfile => {
+                self.last_event = "export profile requested".into();
+                vec![Effect::ExportProfile, Effect::Redraw]
+            }
+            Hit::DiagnosticsImportProfile => {
+                self.last_event = "import profile requested".into();
+                vec![Effect::ImportProfile, Effect::Redraw]
+            }
+            Hit::ProfileApply => {
+                if let Some(import) = self.profile_modal_mut() {
+                    import.phase = crate::profile::ImportPhase::Applying;
+                }
+                self.profile_advance_import()
+            }
+            Hit::ProfileExportCurrent => self.profile_change_export_current(),
+            Hit::ProfileRestartApply => {
+                if let Some(import) = self.profile_modal_mut() {
+                    import.confirmed_index = Some(import.index);
+                    import.phase = crate::profile::ImportPhase::Applying;
+                }
+                self.profile_advance_import()
+            }
+            Hit::ProfileRestartSkip => {
+                if let Some(import) = self.profile_modal_mut() {
+                    if import.index < import.results.len() {
+                        import.results[import.index] = crate::profile::ChangeStatus::Skipped(
+                            "skipped restarting setting".into(),
+                        );
+                    }
+                    import.index += 1;
+                    import.phase = crate::profile::ImportPhase::Applying;
+                }
+                self.profile_advance_import()
+            }
+            Hit::ProfileCancel => {
+                self.modal = None;
+                self.restore_focus();
+                vec![Effect::Redraw]
+            }
             Hit::ModalConfirm => self.confirm_modal(),
             Hit::ModalCancel => self.cancel_modal(),
             Hit::SettingsSearch => {
@@ -681,6 +753,10 @@ impl State {
                 self.modal = Some(ModalState::Editor(editor));
                 self.editor_commit()
             }
+            Some(ModalState::ProfileImport(import)) => {
+                self.modal = Some(ModalState::ProfileImport(import));
+                vec![Effect::Redraw]
+            }
             None => vec![Effect::Redraw],
         }
     }
@@ -692,6 +768,13 @@ impl State {
     }
 
     pub fn scroll_by(&mut self, delta: f32) -> Vec<Effect> {
+        if self.profile_modal().is_some() {
+            let lines = (delta / 24.0).round() as i32;
+            if lines != 0 {
+                return self.profile_scroll(lines);
+            }
+            return Vec::new();
+        }
         let next = (self.scroll + delta).clamp(0.0, self.scroll_max.max(0.0));
         if (next - self.scroll).abs() > 0.01 {
             self.scroll = next;
@@ -797,6 +880,36 @@ impl State {
             };
         }
         match self.modal.clone() {
+            Some(ModalState::ProfileImport(_)) => match key {
+                0x09 => self.move_focus(shift),
+                0x26 | 0x28 => self.profile_scroll(if key == 0x26 { -1 } else { 1 }),
+                0x21 => self.profile_scroll(-6),
+                0x22 => self.profile_scroll(6),
+                0x25 | 0x27 => self.move_focus(key == 0x27),
+                0x0D | 0x20 => match self.focus {
+                    Some(hit)
+                        if matches!(
+                            hit,
+                            Hit::ProfileApply
+                                | Hit::ProfileExportCurrent
+                                | Hit::ProfileRestartApply
+                                | Hit::ProfileRestartSkip
+                                | Hit::ProfileCancel
+                        ) =>
+                    {
+                        self.activate_hit(hit)
+                    }
+                    _ => Vec::new(),
+                },
+                0x1B => {
+                    if self.hit_disabled_reason(Hit::ProfileCancel).is_none() {
+                        self.activate_hit(Hit::ProfileCancel)
+                    } else {
+                        Vec::new()
+                    }
+                }
+                _ => Vec::new(),
+            },
             Some(ModalState::Editor(mut editor)) => match key {
                 0x1B => {
                     self.modal = None;
@@ -921,6 +1034,9 @@ impl State {
             self.modal.as_ref().map(|modal| match modal {
                 ModalState::Confirm { title, .. } => format!("confirm {title}"),
                 ModalState::Editor(editor) => format!("editing {}", editor.title),
+                ModalState::ProfileImport(import) => {
+                    format!("profile import {}", import.file_name)
+                }
             })
         })
     }

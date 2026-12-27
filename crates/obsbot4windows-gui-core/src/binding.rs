@@ -85,6 +85,7 @@ pub struct FieldView {
     pub settle_ms: Option<u32>,
     pub live: Option<String>,
     pub no_readback: bool,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -449,6 +450,7 @@ fn field_view(_desc: &Description, path: &str, setting: &Setting, state: &ProtoS
         requires: requirement_views(&setting.requires, state),
         settle_ms: setting.settle_ms,
         live: setting.live.clone(),
+        warnings: setting.warning.iter().map(warning_text).collect(),
     }
 }
 
@@ -642,6 +644,7 @@ impl State {
         self.field_drafts.clear();
         self.action_drafts.clear();
         self.clear_session_undo();
+        self.pending_effects.clear();
         self.modal = None;
         self.scroll = 0.0;
         self.scroll_max = 0.0;

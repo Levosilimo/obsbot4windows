@@ -49,6 +49,8 @@ pub enum Hit {
     DiagnosticsCopyReport,
     DiagnosticsCopyLog,
     DiagnosticsOpenLink(usize),
+    DiagnosticsExportProfile,
+    DiagnosticsImportProfile,
     BrightnessSlider,
     GimbalPad,
     ContextMenuItem(usize),
@@ -61,6 +63,11 @@ pub enum Hit {
     DirtyFocus(usize),
     DirtyReset(usize),
     UndoLastChange,
+    ProfileApply,
+    ProfileExportCurrent,
+    ProfileRestartApply,
+    ProfileRestartSkip,
+    ProfileCancel,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +150,8 @@ pub enum Effect {
     SetAutostart(bool),
     CopyText(String),
     OpenUrl(String),
+    ExportProfile,
+    ImportProfile,
     Redraw,
     Command(UiCommand),
 }
@@ -276,6 +285,7 @@ pub struct State {
     pub pending_undo: Option<PendingUndo>,
     pub undo_in_flight: bool,
     pub focus_path: Option<String>,
+    pub pending_effects: Vec<Effect>,
 }
 
 impl State {
@@ -352,6 +362,7 @@ impl State {
             pending_undo: None,
             undo_in_flight: false,
             focus_path: None,
+            pending_effects: Vec::new(),
         }
     }
 
@@ -902,7 +913,14 @@ impl State {
                 .find(|(hit, rect)| {
                     matches!(
                         hit,
-                        Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
+                        Hit::ModalConfirm
+                            | Hit::ModalCancel
+                            | Hit::ModalField(_)
+                            | Hit::ProfileApply
+                            | Hit::ProfileExportCurrent
+                            | Hit::ProfileRestartApply
+                            | Hit::ProfileRestartSkip
+                            | Hit::ProfileCancel
                     ) && rect.contains(x, y)
                 })
                 .map(|(hit, _)| *hit);
@@ -1004,7 +1022,14 @@ impl State {
     fn modal_scope_hit(hit: Hit) -> bool {
         matches!(
             hit,
-            Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
+            Hit::ModalConfirm
+                | Hit::ModalCancel
+                | Hit::ModalField(_)
+                | Hit::ProfileApply
+                | Hit::ProfileExportCurrent
+                | Hit::ProfileRestartApply
+                | Hit::ProfileRestartSkip
+                | Hit::ProfileCancel
         )
     }
 
@@ -1106,6 +1131,37 @@ impl State {
             editor.focus_next(backwards);
             let focus = editor.focus;
             self.focus = Some(Hit::ModalField(focus));
+            self.focus_visible = true;
+            return vec![Effect::Redraw];
+        }
+        if let Some(ModalState::ProfileImport(import)) = self.modal.clone() {
+            let order: Vec<Hit> = match import.phase {
+                crate::profile::ImportPhase::Preview => {
+                    vec![
+                        Hit::ProfileCancel,
+                        Hit::ProfileExportCurrent,
+                        Hit::ProfileApply,
+                    ]
+                }
+                crate::profile::ImportPhase::ConfirmRestart => {
+                    vec![Hit::ProfileRestartSkip, Hit::ProfileRestartApply]
+                }
+                crate::profile::ImportPhase::Applying => Vec::new(),
+                _ => vec![Hit::ProfileCancel],
+            };
+            if order.is_empty() {
+                return vec![Effect::Redraw];
+            }
+            let current = self
+                .focus
+                .and_then(|focus| order.iter().position(|hit| *hit == focus));
+            let next = match (current, backwards) {
+                (Some(index), false) => (index + 1) % order.len(),
+                (Some(index), true) => (index + order.len() - 1) % order.len(),
+                (None, false) => 0,
+                (None, true) => order.len() - 1,
+            };
+            self.focus = Some(order[next]);
             self.focus_visible = true;
             return vec![Effect::Redraw];
         }
@@ -1314,6 +1370,13 @@ impl State {
                 | Hit::DirtyFocus(_)
                 | Hit::DirtyReset(_)
                 | Hit::UndoLastChange
+                | Hit::DiagnosticsExportProfile
+                | Hit::DiagnosticsImportProfile
+                | Hit::ProfileApply
+                | Hit::ProfileExportCurrent
+                | Hit::ProfileRestartApply
+                | Hit::ProfileRestartSkip
+                | Hit::ProfileCancel
         ) {
             return self.apply_panel_hit(hit);
         }
@@ -1507,7 +1570,14 @@ impl State {
             | Hit::SectionToggle(_)
             | Hit::DirtyFocus(_)
             | Hit::DirtyReset(_)
-            | Hit::UndoLastChange => return self.apply_panel_hit(hit),
+            | Hit::UndoLastChange
+            | Hit::DiagnosticsExportProfile
+            | Hit::DiagnosticsImportProfile
+            | Hit::ProfileApply
+            | Hit::ProfileExportCurrent
+            | Hit::ProfileRestartApply
+            | Hit::ProfileRestartSkip
+            | Hit::ProfileCancel => return self.apply_panel_hit(hit),
         }
         vec![Effect::Redraw]
     }
@@ -1617,6 +1687,10 @@ impl State {
     }
 
     pub fn apply_command_finished(&mut self, command: &UiCommand, result: Result<(), String>) {
+        let profile_handled = self.profile_command_finished(command, &result);
+        if profile_handled {
+            return;
+        }
         match result {
             Ok(()) => {
                 self.error = None;

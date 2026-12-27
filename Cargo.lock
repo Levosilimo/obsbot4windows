@@ -2626,6 +2626,7 @@ dependencies = [
  "accesskit",
  "obsbot-device",
  "obsbot-proto",
+ "serde",
  "serde_json",
 ]
 

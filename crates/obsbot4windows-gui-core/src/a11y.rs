@@ -93,6 +93,32 @@ fn modal_node(state: &State) -> Option<Node> {
             node.set_modal();
             Some(node)
         }
+        Some(ModalState::ProfileImport(import)) => {
+            let rejected = matches!(
+                import.phase,
+                crate::profile::ImportPhase::Rejected | crate::profile::ImportPhase::Failed
+            );
+            let mut node = Node::new(if rejected {
+                Role::AlertDialog
+            } else {
+                Role::Dialog
+            });
+            node.set_label(format!("Import profile {}", import.file_name));
+            let description = import
+                .message
+                .clone()
+                .or_else(|| import.error.clone())
+                .unwrap_or_else(|| {
+                    format!(
+                        "{} change(s), {} warning(s)",
+                        import.plan.changes.len(),
+                        import.plan.warnings.len()
+                    )
+                });
+            node.set_description(description);
+            node.set_modal();
+            Some(node)
+        }
         None => None,
     }
 }
@@ -196,6 +222,7 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::ModalConfirm => match &state.modal {
             Some(ModalState::Confirm { confirm_label, .. }) => confirm_label.clone(),
             Some(ModalState::Editor(_)) => "Save".into(),
+            Some(ModalState::ProfileImport(_)) => "Apply profile".into(),
             None => "Confirm".into(),
         },
         Hit::ModalCancel => "Cancel".into(),
@@ -251,6 +278,13 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
             .as_ref()
             .map(|undo| format!("Undo last change: {}", undo.label))
             .unwrap_or_else(|| "Undo last change".into()),
+        Hit::DiagnosticsExportProfile => "Export settings profile".into(),
+        Hit::DiagnosticsImportProfile => "Import settings profile".into(),
+        Hit::ProfileApply => "Apply profile changes".into(),
+        Hit::ProfileExportCurrent => "Export current profile first".into(),
+        Hit::ProfileRestartApply => "Apply restarting setting".into(),
+        Hit::ProfileRestartSkip => "Skip restarting setting".into(),
+        Hit::ProfileCancel => "Close profile import".into(),
     }
 }
 
@@ -505,10 +539,20 @@ fn hit_numeric(state: &State, hit: Hit) -> Option<(f64, f64, f64, f64, String)> 
 fn controls_visible(state: &State, hit: Hit) -> bool {
     let modal = state.modal.is_some();
     if modal {
-        matches!(
-            hit,
-            Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
-        )
+        match &state.modal {
+            Some(ModalState::ProfileImport(_)) => matches!(
+                hit,
+                Hit::ProfileApply
+                    | Hit::ProfileExportCurrent
+                    | Hit::ProfileRestartApply
+                    | Hit::ProfileRestartSkip
+                    | Hit::ProfileCancel
+            ),
+            _ => matches!(
+                hit,
+                Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
+            ),
+        }
     } else {
         true
     }

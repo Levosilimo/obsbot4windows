@@ -388,6 +388,16 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
             150.0,
         ),
         (Hit::DiagnosticsOpenLink(2), "Open releases".into(), 140.0),
+        (
+            Hit::DiagnosticsExportProfile,
+            "Export profile".into(),
+            135.0,
+        ),
+        (
+            Hit::DiagnosticsImportProfile,
+            "Import profile".into(),
+            135.0,
+        ),
     ];
     let mut action_rows: Vec<Vec<(Hit, String, RectF)>> = Vec::new();
     let mut current_row: Vec<(Hit, String, RectF)> = Vec::new();

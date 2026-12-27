@@ -84,6 +84,7 @@ fn a11y_nodes_carry_toggle_and_selection_state() {
             settle_ms: None,
             live: None,
             no_readback: false,
+            warnings: Vec::new(),
         },
     );
     state.brightness_draft = Some(42.0);
@@ -259,6 +260,7 @@ fn arrow_keys_adjust_focused_brightness_slider() {
             settle_ms: None,
             live: None,
             no_readback: false,
+            warnings: Vec::new(),
         },
     );
     state.focus = Some(Hit::BrightnessSlider);

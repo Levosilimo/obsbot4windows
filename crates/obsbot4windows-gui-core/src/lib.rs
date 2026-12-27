@@ -9,6 +9,7 @@ pub mod painter;
 pub mod panel_state;
 pub mod panels;
 pub mod preview;
+pub mod profile;
 pub mod shell;
 pub mod theme;
 pub mod view;
