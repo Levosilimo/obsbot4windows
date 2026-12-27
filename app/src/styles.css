@@ -7,18 +7,20 @@
   --panel: #ffffff;
   --panel-soft: #f8fafc;
   --ink: #17202b;
-  --muted: #667085;
+  --muted: #5d6878;
   --line: #e3e8ef;
   --line-strong: #cdd5df;
   --accent: #1e6bb8;
   --accent-soft: #e8f2ff;
   --accent-strong: #0f4c8c;
-  --green: #17805a;
+  --accent-contrast: #ffffff;
+  --green: #13734f;
   --green-soft: #e6f6ef;
   --amber: #9a6200;
   --amber-soft: #fff4da;
   --red: #b42318;
   --red-soft: #feeceb;
+  --red-contrast: #ffffff;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.05);
   --radius: 14px;
 }
@@ -35,6 +37,8 @@
     --accent: #69aef7;
     --accent-soft: #172b43;
     --accent-strong: #b7d8ff;
+    --accent-contrast: #06182c;
+    --red-contrast: #2f0805;
     --green: #63d3a4;
     --green-soft: #143226;
     --amber: #f1bf63;
@@ -75,6 +79,13 @@ button {
 button:disabled {
   cursor: default;
   opacity: 0.55;
+}
+
+button:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .mono {
@@ -1147,25 +1158,25 @@ h3 {
 .btn.primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .btn.primary:hover:not(:disabled) {
   background: var(--accent-strong);
   border-color: var(--accent-strong);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 .btn.danger {
   border-color: var(--red);
   background: var(--red);
-  color: #fff;
+  color: var(--red-contrast);
 }
 
 .btn.danger:hover:not(:disabled) {
   background: var(--red);
   border-color: var(--red);
-  color: #fff;
+  color: var(--red-contrast);
   filter: brightness(1.08);
 }
 
@@ -1776,6 +1787,11 @@ h3 {
 
 .switch-input input:disabled + .switch-track {
   opacity: 0.55;
+}
+
+.switch-input input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .switch-text {

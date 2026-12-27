@@ -5,6 +5,7 @@ use crate::bridge::{
 use crate::diagnostics;
 use crate::tray_model::{TrayModel, TrayView};
 use crate::updater::{self, UpdateInfo};
+use crate::window_fit::fit_to_work_area;
 use obsbot_proto::{Device, HelloOk, State};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State as TauriState, WindowEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, RunEvent, State as TauriState, WindowEvent};
 use tauri_plugin_autostart::AutoLaunchManager;
 use tauri_plugin_window_state::StateFlags;
 
@@ -636,8 +637,32 @@ pub fn run() {
                 tray,
                 model: Mutex::new(TrayModel::new()),
             });
-            if minimized && let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let _ = window.hide();
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                let monitor = window
+                    .current_monitor()
+                    .ok()
+                    .flatten()
+                    .or_else(|| window.primary_monitor().ok().flatten());
+                if let (Some(monitor), Ok(size)) = (monitor, window.inner_size()) {
+                    let scale = monitor.scale_factor();
+                    let work = monitor.work_area();
+                    let current = (
+                        f64::from(size.width) / scale,
+                        f64::from(size.height) / scale,
+                    );
+                    let available = (
+                        f64::from(work.size.width) / scale,
+                        f64::from(work.size.height) / scale,
+                    );
+                    let fitted = fit_to_work_area(current, available);
+                    if (fitted.0 - current.0).abs() > 0.5 || (fitted.1 - current.1).abs() > 0.5 {
+                        let _ = window.set_size(LogicalSize::new(fitted.0, fitted.1));
+                        let _ = window.center();
+                    }
+                }
+                if minimized {
+                    let _ = window.hide();
+                }
             }
             if let Ok(bridge) = watch_bridge {
                 let endpoint = bridge.endpoint().to_path_buf();

@@ -95,6 +95,7 @@ Desktop app (#13):
 - `app/src-tauri/src/updater.rs` - updater check/install bridge over `tauri-plugin-updater`, typed update info and shutdown-before-install handling.
 - `app/src-tauri/src/diagnostics.rs` - app version, bounded application log, sanitized devices report, project link allow-list and Windows shell open.
 - `app/src-tauri/src/tray_model.rs` - tray status, tooltip, wake/sleep, tracking-mode and preset view model built from bridge events, with unit tests.
+- `app/src-tauri/src/window_fit.rs` - work-area window clamping helper for high DPI and small desktops, with unit tests.
 - `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts (`check`, `test`, `build`).
 - `app/vite.config.ts`, `app/svelte.config.js`, `app/tsconfig.json`, `app/index.html` - frontend build, Vitest, type-check and JSON fixture configuration.
 - `app/src/main.ts` - Svelte mount point.

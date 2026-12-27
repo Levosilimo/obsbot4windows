@@ -15,6 +15,10 @@ All notable changes to OBSBot4Linux. The format follows
 - Windows portable release packaging: `scripts/package-windows.ps1` derives the version from the `obsbot4windows` Cargo package, builds the release binaries and packages `obsbot4windows-<version>-windows-x86_64.zip` with `README.md`, `LICENSE`, `CHANGELOG.md` and an internal `SHA256SUMS.txt`; a matching `SHA256SUMS.txt` records the zip checksum. `.github/workflows/windows.yml` runs formatting, clippy, all workspace tests, the release build and packaging on `windows-latest`, uploads the zip and checksums as a CI artifact, and uploads them to the GitHub release on `v*.*.*` tags.
 - Windows README section with download and verification steps, requirements, daemon startup, `OBSBOT4WINDOWS_PIPE` examples, CLI examples, Tiny 2 Lite support scope and known limitations (unsigned portable build, Windows control quantization, no Windows installer/service, named-pipe semantics). Documentation records that the unsigned portable zip is the current Windows distribution.
 
+### Fixed
+
+- Windows desktop UI accessibility and scaling checks (#17): the confirmation prompt traps Tab and Shift+Tab inside the dialog, focuses the primary or Cancel action on open, closes on Escape and restores focus to the trigger; keyboard focus rings are visible on buttons, selects, inputs and the hidden checkbox switch; light and dark text/token pairs meet WCAG AA contrast (minimum measured 4.66 light, 5.61 dark); the main window clamps restored dimensions to the monitor work area for high DPI and small desktops, with minimum size lowered to 640×420 and CSS layout verified from 640×420 to 1280×720 at 1×–2× device scale.
+
 ## [1.5.0] - 2026-12-05
 
 The start picture settings (#89) and the camera's USB name (#90). Tested on the camera: start

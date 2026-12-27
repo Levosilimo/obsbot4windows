@@ -15,8 +15,8 @@
         "title": "OBSBot4Windows",
         "width": 1180,
         "height": 820,
-        "minWidth": 900,
-        "minHeight": 640,
+        "minWidth": 640,
+        "minHeight": 420,
         "label": "main",
         "center": true
       }

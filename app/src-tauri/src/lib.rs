@@ -7,6 +7,8 @@ mod diagnostics;
 mod tray_model;
 #[cfg(windows)]
 mod updater;
+#[cfg(any(windows, test))]
+mod window_fit;
 
 pub use bridge::{
     BridgeError, BridgeEvent, CommandReply, DesktopBridge, StateReply, parse_fake_args,
