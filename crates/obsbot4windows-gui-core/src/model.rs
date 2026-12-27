@@ -1,4 +1,6 @@
 use crate::binding::{ActionView, AsleepKind, FieldView, GimbalRange, format_json_value};
+use crate::editor::ModalState;
+use crate::panels::PanelData;
 use crate::preview::{PreviewData, PreviewSnapshotData, PreviewState};
 use obsbot_proto::values::{number, rounded};
 use obsbot_proto::{Description, Device, State as ProtoState};
@@ -26,6 +28,22 @@ pub enum Hit {
     PreviewStop,
     PreviewSnapshot,
     ApplyExposure,
+    Nav(usize),
+    OverviewReset,
+    FieldToggle(usize),
+    FieldChoice(usize, usize),
+    FieldStep(usize, i8),
+    FieldEdit(usize),
+    FieldApply(usize),
+    FieldClear(usize),
+    ActionRun(usize),
+    ActionChoice(usize, usize, usize),
+    ActionParamEdit(usize, usize),
+    ActionParamStep(usize, usize, i8),
+    ActionParamClear(usize, usize),
+    ModalConfirm,
+    ModalCancel,
+    ModalField(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +160,7 @@ pub struct State {
     pub connection: ConnectionState,
     pub error: Option<String>,
     pub last_event: String,
+    pub events: Vec<String>,
     pub devices: Vec<Device>,
     pub daemon_version: Option<String>,
     pub device_id: Option<String>,
@@ -170,6 +189,16 @@ pub struct State {
     pub brightness_slider: RectF,
     pub gimbal_pad: RectF,
     pub preview: PreviewData,
+    pub panels: Vec<PanelData>,
+    pub panel_index: usize,
+    pub panel_setting_paths: Vec<String>,
+    pub panel_action_names: Vec<String>,
+    pub scroll: f32,
+    pub scroll_max: f32,
+    pub scroll_rect: RectF,
+    pub field_drafts: BTreeMap<String, Value>,
+    pub action_drafts: BTreeMap<String, BTreeMap<String, Value>>,
+    pub modal: Option<ModalState>,
 }
 
 impl State {
@@ -185,6 +214,7 @@ impl State {
             connection: ConnectionState::Connecting,
             error: None,
             last_event: "connecting to daemon".into(),
+            events: Vec::new(),
             devices: Vec::new(),
             daemon_version: None,
             device_id: None,
@@ -213,6 +243,16 @@ impl State {
             brightness_slider: RectF::default(),
             gimbal_pad: RectF::default(),
             preview: PreviewData::default(),
+            panels: crate::panels::panel_defs(None),
+            panel_index: 0,
+            panel_setting_paths: Vec::new(),
+            panel_action_names: Vec::new(),
+            scroll: 0.0,
+            scroll_max: 0.0,
+            scroll_rect: RectF::default(),
+            field_drafts: BTreeMap::new(),
+            action_drafts: BTreeMap::new(),
+            modal: None,
         }
     }
 
@@ -348,6 +388,8 @@ impl State {
                         .or(Some("no changes to apply".into()))
                 }
             }),
+            Hit::Nav(_) | Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_) => None,
+            other => self.panel_hit_disable_reason(other),
         }
     }
 
@@ -623,6 +665,9 @@ impl State {
     }
 
     pub fn press_key(&mut self, key: char) -> Vec<Effect> {
+        if self.modal.is_some() {
+            return self.char_input(key);
+        }
         if key == 'l' || key == 'L' {
             self.dark = !self.dark;
             vec![Effect::ThemeChanged(self.dark), Effect::Redraw]
@@ -690,6 +735,27 @@ impl State {
             && let Some(reason) = self.hit_disabled_reason(hit)
         {
             return self.fail_local(reason);
+        }
+        if matches!(
+            hit,
+            Hit::Nav(_)
+                | Hit::OverviewReset
+                | Hit::FieldToggle(_)
+                | Hit::FieldChoice(_, _)
+                | Hit::FieldStep(_, _)
+                | Hit::FieldEdit(_)
+                | Hit::FieldApply(_)
+                | Hit::FieldClear(_)
+                | Hit::ActionRun(_)
+                | Hit::ActionChoice(_, _, _)
+                | Hit::ActionParamEdit(_, _)
+                | Hit::ActionParamStep(_, _, _)
+                | Hit::ActionParamClear(_, _)
+                | Hit::ModalConfirm
+                | Hit::ModalCancel
+                | Hit::ModalField(_)
+        ) {
+            return self.apply_panel_hit(hit);
         }
         match hit {
             Hit::Theme => {
@@ -824,6 +890,22 @@ impl State {
                 self.last_event = "saving preview snapshot".into();
                 return vec![Effect::PreviewSnapshot, Effect::Redraw];
             }
+            Hit::Nav(_)
+            | Hit::OverviewReset
+            | Hit::FieldToggle(_)
+            | Hit::FieldChoice(_, _)
+            | Hit::FieldStep(_, _)
+            | Hit::FieldEdit(_)
+            | Hit::FieldApply(_)
+            | Hit::FieldClear(_)
+            | Hit::ActionRun(_)
+            | Hit::ActionChoice(_, _, _)
+            | Hit::ActionParamEdit(_, _)
+            | Hit::ActionParamStep(_, _, _)
+            | Hit::ActionParamClear(_, _)
+            | Hit::ModalConfirm
+            | Hit::ModalCancel
+            | Hit::ModalField(_) => return self.apply_panel_hit(hit),
         }
         vec![Effect::Redraw]
     }
@@ -847,15 +929,30 @@ impl State {
         vec![Effect::Command(command), Effect::Redraw]
     }
 
-    fn fail_local(&mut self, reason: String) -> Vec<Effect> {
+    pub(crate) fn record_event(&mut self, event: impl Into<String>) {
+        self.events.push(event.into());
+        if self.events.len() > 40 {
+            let overflow = self.events.len() - 40;
+            self.events.drain(..overflow);
+        }
+    }
+
+    pub(crate) fn fail_local(&mut self, reason: String) -> Vec<Effect> {
         self.error = Some(reason.clone());
-        self.last_event = reason;
+        self.last_event = reason.clone();
+        self.record_event(format!("error: {reason}"));
         vec![Effect::Redraw]
+    }
+
+    pub(crate) fn fail_local_public(&mut self, reason: String) -> Vec<Effect> {
+        self.fail_local(reason)
     }
 
     pub fn apply_command_started(&mut self, command: &UiCommand) {
         self.error = None;
         self.last_event = format!("sending {}", command.label());
+        let label = command.label();
+        self.record_event(format!("send {label}"));
     }
 
     pub fn apply_command_finished(&mut self, command: &UiCommand, result: Result<(), String>) {
@@ -863,10 +960,14 @@ impl State {
             Ok(()) => {
                 self.error = None;
                 self.last_event = format!("{} ok", command.label());
+                let label = command.label();
+                self.record_event(format!("ok {label}"));
             }
             Err(message) => {
                 self.error = Some(format!("{} failed: {message}", command.label()));
                 self.last_event = format!("{} failed", command.label());
+                let label = command.label();
+                self.record_event(format!("failed {label}: {message}"));
             }
         }
     }

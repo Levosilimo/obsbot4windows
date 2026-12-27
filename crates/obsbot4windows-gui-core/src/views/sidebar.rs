@@ -3,18 +3,6 @@ use crate::painter::{TextAlign, TextStyle};
 use crate::theme::SIDEBAR_WIDTH;
 use crate::view::View;
 
-const GROUPS: [(&str, &[&str]); 3] = [
-    (
-        "CONTROL",
-        &["Overview", "Image", "Exposure", "Focus", "Framing", "Zoom"],
-    ),
-    (
-        "MOTION",
-        &["Tracking", "Gimbal", "Presets", "Views", "Zones", "Hand"],
-    ),
-    ("DEVICE", &["Audio", "LED", "USB", "Sleep", "Power-on"]),
-];
-
 pub struct Sidebar;
 
 impl Sidebar {
@@ -31,24 +19,62 @@ impl Sidebar {
             1.0,
         );
         Self::brand(view);
-        let mut y = 74.0;
-        for (header, items) in GROUPS {
+        let panels = view.state.panels.clone();
+        let active = view.state.panel_index;
+        let available = (height - 108.0 - 78.0).max(120.0);
+        let rows = panels.len().max(1) as f32;
+        let headers = 4.0_f32;
+        let gap = 5.0_f32;
+        let row_h = ((available - headers * 20.0 - gap * headers) / rows).clamp(17.0, 25.0);
+        let mut y = 70.0;
+        for group in ["CONTROL", "MOTION", "DEVICE", "TOOLS"] {
+            let members: Vec<(usize, &crate::panels::PanelData)> = panels
+                .iter()
+                .enumerate()
+                .filter(|(_, panel)| panel.group == group)
+                .collect();
+            if members.is_empty() {
+                continue;
+            }
             view.text(
                 RectF::new(20.0, y, 180.0, 16.0),
-                header,
+                group,
                 TextStyle::new(9.5, 700),
                 view.pal.muted,
                 TextAlign::Left,
             );
             y += 20.0;
-            for item in items {
-                Self::item(view, item, y);
-                y += 26.0;
+            for (index, panel) in members {
+                Self::item(view, index, &panel.label, y, row_h, index == active);
+                y += row_h;
             }
-            y += 6.0;
+            y += gap;
         }
         Self::device_card(view, height);
         Self::theme_button(view, height);
+    }
+
+    fn item(view: &mut View<'_>, index: usize, label: &str, y: f32, row_h: f32, active: bool) {
+        let rect = RectF::new(10.0, y, 200.0, row_h);
+        let hovered = view.is_hover(Hit::Nav(index));
+        if active {
+            view.fill_round(rect, 7.0, view.pal.accent_soft);
+        } else if hovered {
+            view.fill_round(rect, 7.0, view.pal.hover);
+        }
+        let size = (row_h * 0.5).clamp(10.0, 12.0);
+        view.text(
+            RectF::new(22.0, y + (row_h - size * 1.45) * 0.5, 180.0, 20.0),
+            label,
+            TextStyle::new(size, if active { 650 } else { 450 }),
+            if active {
+                view.pal.accent
+            } else {
+                view.pal.text
+            },
+            TextAlign::Left,
+        );
+        view.register_hit(Hit::Nav(index), rect);
     }
 
     fn brand(view: &mut View<'_>) {
@@ -76,24 +102,6 @@ impl Sidebar {
             &tagline,
             TextStyle::new(10.5, 450),
             view.pal.muted,
-            TextAlign::Left,
-        );
-    }
-
-    fn item(view: &mut View<'_>, item: &str, y: f32) {
-        let active = item == "Overview";
-        if active {
-            view.fill_round(RectF::new(10.0, y, 200.0, 25.0), 7.0, view.pal.accent_soft);
-        }
-        view.text(
-            RectF::new(22.0, y + 4.0, 180.0, 20.0),
-            item,
-            TextStyle::new(12.0, if active { 650 } else { 450 }),
-            if active {
-                view.pal.accent
-            } else {
-                view.pal.text
-            },
             TextAlign::Left,
         );
     }

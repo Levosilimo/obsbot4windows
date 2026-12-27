@@ -242,8 +242,25 @@ impl NativeApp {
         self.dispatch_effects(&effects);
     }
 
-    pub fn press_key(&mut self, key: char) {
-        let effects = self.state.press_key(key);
+    pub fn type_char(&mut self, ch: char) {
+        let effects = self.state.char_input(ch);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn key_down(&mut self, virtual_key: u32) {
+        let effects = self.state.key_input(virtual_key);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn paste_clipboard(&mut self) {
+        if let Some(text) = self.clipboard_text() {
+            let effects = self.state.paste_text(&text);
+            self.dispatch_effects(&effects);
+        }
+    }
+
+    pub fn scroll(&mut self, delta: f32) {
+        let effects = self.state.scroll_by(delta);
         self.dispatch_effects(&effects);
     }
 

@@ -25,13 +25,14 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA,
     GetClientRect, GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MSG, PostQuitMessage,
     RegisterClassExW, SIZE_MINIMIZED, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_DESTROY, WM_DPICHANGED,
-    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT,
-    WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_DESTROY,
+    WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::w;
 
@@ -239,9 +240,26 @@ unsafe extern "system" fn wndproc(
                 LRESULT(0)
             }
             WM_KEYDOWN => {
-                if wparam.0 == 0x4C {
-                    app.press_key('l');
+                let virtual_key = wparam.0 as u32;
+                let control_down = GetKeyState(VK_CONTROL.0 as i32) < 0;
+                if control_down && virtual_key == 0x56 {
+                    app.paste_clipboard();
+                } else {
+                    app.key_down(virtual_key);
                 }
+                LRESULT(0)
+            }
+            WM_CHAR => {
+                if let Some(ch) = char::from_u32(wparam.0 as u32)
+                    && !ch.is_control()
+                {
+                    app.type_char(ch);
+                }
+                LRESULT(0)
+            }
+            WM_MOUSEWHEEL => {
+                let delta = ((wparam.0 >> 16) & 0xffff) as i16 as f32;
+                app.scroll(-delta / 120.0 * 64.0);
                 LRESULT(0)
             }
             value if value == PREVIEW_MESSAGE => {

@@ -69,6 +69,10 @@ impl Painter for MockPainter {
         )
     }
 
+    fn push_clip(&mut self, _rect: RectF) {}
+
+    fn pop_clip(&mut self) {}
+
     fn preview_frame(&mut self, _pixels: &[u8], size: (u32, u32), seq: u64, _rect: RectF) {
         self.frames += 1;
         self.last_frame = Some((size.0, size.1, seq));

@@ -1,0 +1,391 @@
+use crate::model::{RectF, abbreviate};
+use crate::painter::{TextAlign, TextStyle};
+use crate::view::View;
+
+pub fn devices(view: &mut View<'_>, inner: RectF) {
+    let devices = view.state.devices.clone();
+    let selected = view.state.device_id.clone();
+    let mut y = inner.y + 8.0;
+    let total = 54.0 + devices.len().max(1) as f32 * 74.0;
+    view.state.scroll_max = (total - inner.h).max(0.0);
+    let scroll = view.state.scroll;
+    y -= scroll;
+    view.text(
+        RectF::new(inner.x + 8.0, y, inner.w - 16.0, 24.0),
+        &format!("{} device(s) reported by the daemon", devices.len()),
+        TextStyle::new(12.0, 650),
+        view.pal.text,
+        TextAlign::Left,
+    );
+    y += 38.0;
+    if devices.is_empty() {
+        view.text(
+            RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+            "No devices reported",
+            TextStyle::new(11.0, 500),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        return;
+    }
+    for device in devices {
+        let active = selected.as_deref() == Some(device.id.as_str());
+        let row = RectF::new(inner.x + 6.0, y, inner.w - 12.0, 66.0);
+        view.fill_round(
+            row,
+            10.0,
+            if active {
+                view.pal.accent_soft
+            } else {
+                view.pal.subtle
+            },
+        );
+        view.stroke_round(
+            row,
+            10.0,
+            if active {
+                view.pal.accent
+            } else {
+                view.pal.border
+            },
+            if active { 1.5 } else { 1.0 },
+        );
+        view.text(
+            RectF::new(row.x + 12.0, row.y + 8.0, row.w - 24.0, 20.0),
+            &abbreviate(&device.name, 60),
+            TextStyle::new(12.5, 650),
+            view.pal.text,
+            TextAlign::Left,
+        );
+        let availability = if device.available {
+            "available"
+        } else if device.leased_by.is_some() {
+            "leased"
+        } else {
+            "unavailable"
+        };
+        let line = format!(
+            "{} · {} · model {} · {}{} · USB {}:{} · {}",
+            device.id,
+            abbreviate(&format!("{:?}", device.support).to_lowercase(), 20),
+            device.model,
+            availability,
+            device
+                .firmware
+                .as_ref()
+                .map(|firmware| format!(" · firmware {firmware}"))
+                .unwrap_or_default(),
+            device.usb.vendor,
+            device.usb.product,
+            device.usb.path
+        );
+        view.text(
+            RectF::new(row.x + 12.0, row.y + 28.0, row.w - 24.0, 18.0),
+            &abbreviate(&line, 140),
+            TextStyle::new(9.8, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        let mut details = format!(
+            "{} settings · {} actions",
+            device.description.settings.len(),
+            device.description.actions.len()
+        );
+        if let Some(product) = &device.usb.product_name {
+            details.push_str(&format!(" · product {product}"));
+        }
+        if let Some(serial) = &device.serial {
+            details.push_str(&format!(" · serial {serial}"));
+        }
+        if let Some(replaced) = &device.replaced_by {
+            details.push_str(&format!(" · replaced by {replaced}"));
+        }
+        if let Some(leased) = &device.leased_by {
+            details.push_str(&format!(" · leased by {leased}"));
+        }
+        view.text(
+            RectF::new(row.x + 12.0, row.y + 45.0, row.w - 24.0, 16.0),
+            &abbreviate(&details, 140),
+            TextStyle::new(9.5, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        y += 74.0;
+    }
+}
+
+pub fn description(view: &mut View<'_>, inner: RectF) {
+    let Some(desc) = view.state.description.clone() else {
+        view.text(
+            RectF::new(inner.x + 8.0, inner.y + 12.0, inner.w - 16.0, 20.0),
+            "No description available",
+            TextStyle::new(11.0, 500),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        view.state.scroll_max = 0.0;
+        return;
+    };
+    let settings_h = 40.0 + desc.settings.len() as f32 * 44.0;
+    let actions_h = 40.0 + desc.actions.len() as f32 * 48.0;
+    let total = settings_h + actions_h + 60.0;
+    view.state.scroll_max = (total - inner.h).max(0.0);
+    let mut y = inner.y + 8.0 - view.state.scroll;
+    view.text(
+        RectF::new(inner.x + 8.0, y, inner.w - 16.0, 24.0),
+        &format!(
+            "Description · {} settings · {} actions · {} list limits",
+            desc.settings.len(),
+            desc.actions.len(),
+            desc.limits.len()
+        ),
+        TextStyle::new(12.5, 650),
+        view.pal.text,
+        TextAlign::Left,
+    );
+    y += 40.0;
+    for (path, setting) in &desc.settings {
+        view.text(
+            RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+            &abbreviate(&format!("{} · {}", setting.label, path), 100),
+            TextStyle::new(11.5, 600),
+            view.pal.text,
+            TextAlign::Left,
+        );
+        let mut detail = format!(
+            "{:?} · {} · readable {}",
+            setting.kind,
+            if setting.readonly {
+                "read-only"
+            } else {
+                "writable"
+            },
+            if setting.readback { "yes" } else { "no" }
+        );
+        if setting.nullable || setting.writable_null {
+            detail.push_str(" · nullable");
+        }
+        if let Some(unit) = &setting.unit {
+            detail.push_str(&format!(" · unit {unit:?}"));
+        }
+        if let Some(settle) = setting.settle_ms {
+            detail.push_str(&format!(" · settle {settle} ms"));
+        }
+        if let Some(live) = &setting.live {
+            detail.push_str(&format!(" · live {live}"));
+        }
+        if let Some(max_len) = setting.max_len {
+            detail.push_str(&format!(" · max len {max_len}"));
+        }
+        if !setting.requires.is_empty() {
+            detail.push_str(&format!(" · {} requirement(s)", setting.requires.len()));
+        }
+        view.text(
+            RectF::new(inner.x + 8.0, y + 20.0, inner.w - 16.0, 18.0),
+            &abbreviate(&detail, 140),
+            TextStyle::new(9.8, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        y += 44.0;
+    }
+    y += 24.0;
+    if y > inner.y - 100.0 && y < inner.y + inner.h + 100.0 {
+        view.line(
+            (inner.x + 8.0, y - 10.0),
+            (inner.x + inner.w - 8.0, y - 10.0),
+            view.pal.border,
+            1.0,
+        );
+    }
+    for (name, action) in &desc.actions {
+        view.text(
+            RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+            &abbreviate(&format!("{} · {}", action.label, name), 100),
+            TextStyle::new(11.5, 600),
+            view.pal.text,
+            TextAlign::Left,
+        );
+        let params: Vec<String> = action
+            .params
+            .iter()
+            .map(|(param, setting)| {
+                format!(
+                    "{param}:{:?}{}",
+                    setting.kind,
+                    if setting.optional { "?" } else { "" }
+                )
+            })
+            .collect();
+        let mut detail = format!(
+            "asleep {:?} · params {}",
+            action.asleep,
+            if params.is_empty() {
+                "none".to_string()
+            } else {
+                params.join(", ")
+            }
+        );
+        if !action.warning.is_empty() {
+            detail.push_str(&format!(" · warnings {:?}", action.warning));
+        }
+        if !action.requires.is_empty() {
+            detail.push_str(&format!(" · {} requirement(s)", action.requires.len()));
+        }
+        if let Some(result) = &action.result {
+            detail.push_str(&format!(
+                " · result {}",
+                result.keys().cloned().collect::<Vec<_>>().join(",")
+            ));
+        }
+        view.text(
+            RectF::new(inner.x + 8.0, y + 20.0, inner.w - 16.0, 18.0),
+            &abbreviate(&detail, 140),
+            TextStyle::new(9.8, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        y += 48.0;
+    }
+}
+
+pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
+    let mut lines: Vec<(String, String)> = Vec::new();
+    lines.push((
+        "Connection".into(),
+        format!(
+            "{} · rev {}",
+            view.state.connection_label(),
+            view.state
+                .rev
+                .map(|rev| rev.to_string())
+                .unwrap_or_else(|| "—".into())
+        ),
+    ));
+    lines.push((
+        "Daemon".into(),
+        view.state
+            .daemon_version
+            .clone()
+            .unwrap_or_else(|| "—".into()),
+    ));
+    lines.push((
+        "Device".into(),
+        format!(
+            "{} · {} · firmware {} · USB {}",
+            view.state.device_name().unwrap_or("—"),
+            view.state.device_id.as_deref().unwrap_or("—"),
+            view.state.firmware().unwrap_or("—"),
+            view.state.usb_id().unwrap_or_else(|| "—".into())
+        ),
+    ));
+    lines.push((
+        "Availability".into(),
+        format!(
+            "available {} · asleep {} · on air {}",
+            view.state.available,
+            view.state.asleep,
+            view.state.on_air_text()
+        ),
+    ));
+    lines.push(("Pending writes".into(), view.state.pending_text()));
+    lines.push(("Unread leaves".into(), view.state.unread_text()));
+    lines.push(("Last event".into(), abbreviate(&view.state.last_event, 140)));
+    lines.push((
+        "Last error".into(),
+        view.state
+            .error
+            .as_ref()
+            .map(|error| abbreviate(error, 140))
+            .unwrap_or_else(|| "none".into()),
+    ));
+    lines.push((
+        "Capabilities".into(),
+        format!(
+            "{} panels · {} settings · {} actions · {} devices",
+            view.state.panels.len(),
+            view.state.fields.len(),
+            view.state.actions.len(),
+            view.state.devices.len()
+        ),
+    ));
+    lines.push((
+        "Draft state".into(),
+        view.state
+            .last_draft_summary()
+            .unwrap_or_else(|| "no drafts or modal".into()),
+    ));
+    lines.push((
+        "Preview".into(),
+        format!(
+            "{:?} · {} frames · {} dropped · {} errors",
+            view.state.preview.state,
+            view.state.preview.frames,
+            view.state.preview.dropped_frames,
+            view.state.preview.errors
+        ),
+    ));
+    if let Some(snapshot) = &view.state.preview.snapshot {
+        lines.push((
+            "Last snapshot".into(),
+            format!("{} · {}×{}", snapshot.path, snapshot.width, snapshot.height),
+        ));
+    }
+    if let Some(error) = &view.state.preview.snapshot_error {
+        lines.push(("Snapshot error".into(), error.clone()));
+    }
+    if let Some(error) = &view.state.preview.message {
+        lines.push(("Preview message".into(), error.clone()));
+    }
+    let rows = lines.len();
+    let events: Vec<String> = view.state.events.iter().rev().take(12).cloned().collect();
+    let total = (rows + 2 + events.len()) as f32 * 54.0 + 24.0;
+    view.state.scroll_max = (total - inner.h).max(0.0);
+    let mut y = inner.y + 10.0 - view.state.scroll;
+    for (title, value) in lines {
+        view.text(
+            RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+            &title,
+            TextStyle::new(12.0, 650),
+            view.pal.text,
+            TextAlign::Left,
+        );
+        view.text(
+            RectF::new(inner.x + 8.0, y + 20.0, inner.w - 16.0, 24.0),
+            &value,
+            TextStyle::new(10.5, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        y += 54.0;
+    }
+    y += 18.0;
+    view.text(
+        RectF::new(inner.x + 8.0, y, inner.w - 16.0, 22.0),
+        &format!("Recent events ({})", view.state.events.len()),
+        TextStyle::new(12.0, 650),
+        view.pal.text,
+        TextAlign::Left,
+    );
+    y += 30.0;
+    if events.is_empty() {
+        view.text(
+            RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+            "No events recorded yet",
+            TextStyle::new(10.5, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+    } else {
+        for event in events {
+            view.text(
+                RectF::new(inner.x + 8.0, y, inner.w - 16.0, 22.0),
+                &abbreviate(&event, 140),
+                TextStyle::new(10.0, 450),
+                view.pal.muted,
+                TextAlign::Left,
+            );
+            y += 24.0;
+        }
+    }
+}

@@ -29,4 +29,6 @@ pub trait Painter {
     fn text(&mut self, rect: RectF, value: &str, style: TextStyle, color: Color, align: TextAlign);
     fn measure_text(&mut self, value: &str, style: TextStyle) -> (f32, f32);
     fn preview_frame(&mut self, pixels: &[u8], size: (u32, u32), seq: u64, rect: RectF);
+    fn push_clip(&mut self, rect: RectF);
+    fn pop_clip(&mut self);
 }

@@ -1,5 +1,5 @@
 use obsbot4windows_gui_bridge::{BridgeEvent, DesktopBridge, watch_endpoint};
-use obsbot4windows_gui_core::model::{Hit, RectF, State, UiCommand};
+use obsbot4windows_gui_core::model::{Effect, Hit, RectF, State, UiCommand};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -106,6 +106,195 @@ fn send_act(
         }
         Err(message) => state.apply_command_finished(&command, Err(message)),
     }
+}
+
+fn command(effects: &[Effect]) -> Option<UiCommand> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Command(command) => Some(command.clone()),
+        _ => None,
+    })
+}
+
+fn send_ui_command(
+    state: &mut State,
+    bridge: &DesktopBridge,
+    device: &str,
+    effects: &[Effect],
+) -> UiCommand {
+    let command = command(effects).expect("ui command");
+    state.apply_command_started(&command);
+    let result = match &command {
+        UiCommand::Set { path, value } => bridge
+            .set(device, path, value.clone())
+            .map(|reply| reply.state.map(|proto| (reply.rev, proto)))
+            .map_err(|error| error.to_string()),
+        UiCommand::Act { action, params } => bridge
+            .act(device, action, params.clone())
+            .map(|reply| reply.state.map(|proto| (reply.rev, proto)))
+            .map_err(|error| error.to_string()),
+        other => {
+            state.apply_command_finished(&command, Ok(()));
+            panic!("unsupported ui command in test: {other:?}");
+        }
+    };
+    match result {
+        Ok(state_update) => {
+            if let Some((rev, proto)) = state_update {
+                state.apply_state(device, rev, &proto);
+            }
+            state.apply_command_finished(&command, Ok(()));
+        }
+        Err(message) => state.apply_command_finished(&command, Err(message)),
+    }
+    command
+}
+
+fn panel_with_setting(state: &State, path: &str) -> usize {
+    state
+        .panels
+        .iter()
+        .position(|panel| panel.settings.iter().any(|item| item == path))
+        .expect("panel with setting")
+}
+
+fn panel_with_action(state: &State, action: &str) -> usize {
+    state
+        .panels
+        .iter()
+        .position(|panel| panel.actions.iter().any(|item| item == action))
+        .expect("panel with action")
+}
+
+#[test]
+fn native_gui_fake_daemon_drives_panel_controls_and_readback() {
+    let path = endpoint("panels");
+    let bridge =
+        DesktopBridge::new(path.clone(), Some(vec!["fake-a".into()])).expect("start fake daemon");
+    let hello = bridge.hello().expect("hello");
+    let device = hello
+        .devices
+        .iter()
+        .find(|device| device.model == "fake-a")
+        .expect("fake-a device");
+    let device_id = device.id.clone();
+    let mut state = State::new(false);
+    state.apply_hello(&hello);
+    let reply = bridge.get(&device_id, None).expect("get initial state");
+    state.apply_state(&device_id, reply.rev, &reply.state);
+    assert_eq!(
+        state
+            .field("image.brightness")
+            .and_then(|field| field.number()),
+        Some(50.0)
+    );
+
+    let image = panel_with_setting(&state, "image.brightness");
+    state.apply_panel_hit(Hit::Nav(image));
+    let brightness = state
+        .panel_setting_paths
+        .iter()
+        .position(|item| item == "image.brightness")
+        .expect("brightness row");
+    let _ = state.apply_panel_hit(Hit::FieldStep(brightness, 1));
+    assert_eq!(
+        state
+            .field_draft("image.brightness")
+            .and_then(|value| value.as_f64()),
+        Some(51.0)
+    );
+    let effects = state.apply_panel_hit(Hit::FieldApply(brightness));
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    wait_for(
+        &mut state,
+        &bridge,
+        &device_id,
+        "panel brightness readback",
+        |state| {
+            state
+                .field("image.brightness")
+                .and_then(|field| field.number())
+                == Some(51.0)
+                && !state.pending.contains("image.brightness")
+        },
+    );
+    assert!(state.field_draft("image.brightness").is_none());
+
+    let mirror = state
+        .panel_setting_paths
+        .iter()
+        .position(|item| item == "image.mirror")
+        .expect("mirror row");
+    let effects = state.apply_panel_hit(Hit::FieldToggle(mirror));
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    wait_for(
+        &mut state,
+        &bridge,
+        &device_id,
+        "mirror readback",
+        |state| {
+            state
+                .field("image.mirror")
+                .and_then(|field| field.boolean())
+                == Some(true)
+        },
+    );
+
+    let audio = panel_with_setting(&state, "audio.noise_reduction");
+    state.apply_panel_hit(Hit::Nav(audio));
+    let noise = state
+        .panel_setting_paths
+        .iter()
+        .position(|item| item == "audio.noise_reduction")
+        .expect("noise row");
+    let field = state.field("audio.noise_reduction").unwrap().clone();
+    let medium = field
+        .allowed_values()
+        .iter()
+        .position(|value| value == "medium")
+        .expect("medium value");
+    let effects = state.apply_panel_hit(Hit::FieldChoice(noise, medium));
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    wait_for(
+        &mut state,
+        &bridge,
+        &device_id,
+        "noise reduction readback",
+        |state| {
+            state
+                .field("audio.noise_reduction")
+                .and_then(|field| field.text_value())
+                == Some("medium")
+        },
+    );
+
+    let sleep_panel = panel_with_action(&state, "sleep");
+    state.apply_panel_hit(Hit::Nav(sleep_panel));
+    let sleep = state
+        .panel_action_names
+        .iter()
+        .position(|item| item == "sleep")
+        .expect("sleep action");
+    let effects = state.apply_panel_hit(Hit::ActionRun(sleep));
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    wait_for(&mut state, &bridge, &device_id, "sleep state", |state| {
+        state.asleep
+    });
+    assert!(state.field_disable_reason("zoom.field_of_view").is_some());
+
+    let wake = state
+        .panel_action_names
+        .iter()
+        .position(|item| item == "wake")
+        .expect("wake action");
+    let effects = state.apply_panel_hit(Hit::ActionRun(wake));
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    wait_for(&mut state, &bridge, &device_id, "wake state", |state| {
+        !state.asleep
+    });
+
+    bridge.stop_embedded();
+    drop(bridge);
+    cleanup(&path);
 }
 
 #[test]

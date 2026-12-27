@@ -1,8 +1,11 @@
 pub mod binding;
+pub mod editor;
 pub mod host;
 pub mod layout;
 pub mod model;
 pub mod painter;
+pub mod panel_state;
+pub mod panels;
 pub mod preview;
 pub mod theme;
 pub mod view;

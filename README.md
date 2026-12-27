@@ -177,6 +177,10 @@ protocol tests without a camera. Without `--fake` it enumerates connected Window
 The shared `obsbot4linuxd.exe` and `obsbot4linux.exe` binaries also build and serve the same
 protocol on Windows when invoked from a source build.
 
+### Native desktop GUI
+
+The native Direct2D desktop shell (`obsbot4windows-gui-native`, under migration from the frozen Tauri shell in `app/` until packaging lands in #34) builds its sidebar and panels from the connected camera's `describe` response. Every described setting and action is reachable in grouped panels: settings render as dense rows with typed controls (on/off toggles, enum chips, number steppers with Apply, Clear for nullable leaves, string fields, composite range/pose/point/box editors and read-only values) and show units, constraints, requirements, pending readback and daemon-echo states. Actions render with their described parameters (number/string/bool/enum and composite forms, required markers and Clear), warning/destructive confirmation prompts, asleep/read-only/requirement gating and error messages. **Devices**, **Description** and **Diagnostics** views inspect the daemon and device; Diagnostics includes the current revision, pending/unread/error state and a bounded recent-event trail that records each state revision with the leaves that changed. The preview and gimbal pad from the sections below remain available in the shell. Build it from a Windows checkout with `cargo run --release -p obsbot4windows-gui-native` (add `-- --fake fake-a` for the fake device, `--light` for the light palette or `--no-preview` to disable preview); it attaches to the daemon pipe or embeds the daemon when none is running.
+
 ### Desktop preview
 
 The desktop app's **Preview** view (Tools → Preview, also on the Overview card) starts a

@@ -57,6 +57,14 @@ impl<'a> View<'a> {
         self.painter.preview_frame(pixels, size, seq, rect);
     }
 
+    pub fn push_clip(&mut self, rect: RectF) {
+        self.painter.push_clip(rect);
+    }
+
+    pub fn pop_clip(&mut self) {
+        self.painter.pop_clip();
+    }
+
     pub fn hit(&mut self, hit: Hit, rect: RectF) {
         self.state.hits.push((hit, rect));
     }

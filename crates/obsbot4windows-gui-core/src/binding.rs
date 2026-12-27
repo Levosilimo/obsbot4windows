@@ -47,6 +47,17 @@ pub struct RequirementView {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct ComponentView {
+    pub key: String,
+    pub label: String,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub step: Option<f64>,
+    pub precision: Option<f64>,
+    pub unit: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct FieldView {
     pub path: String,
     pub label: String,
@@ -62,8 +73,11 @@ pub struct FieldView {
     pub max: Option<f64>,
     pub step: Option<f64>,
     pub precision: Option<f64>,
+    pub max_len: Option<u32>,
+    pub ascii: bool,
     pub values: Vec<String>,
     pub writable_values: Vec<String>,
+    pub components: Vec<ComponentView>,
     pub pending: Option<Value>,
     pub unread: bool,
     pub asleep_behavior: AsleepKind,
@@ -81,7 +95,15 @@ pub struct ParamView {
     pub min: Option<f64>,
     pub max: Option<f64>,
     pub step: Option<f64>,
+    pub precision: Option<f64>,
     pub unit: Option<String>,
+    pub values: Vec<String>,
+    pub writable_values: Vec<String>,
+    pub components: Vec<ComponentView>,
+    pub max_len: Option<u32>,
+    pub ascii: bool,
+    pub nullable: bool,
+    pub writable_null: bool,
     pub optional: bool,
 }
 
@@ -233,6 +255,28 @@ impl FieldView {
         }
         parts.join(" · ")
     }
+
+    pub fn allowed_values(&self) -> Vec<String> {
+        if self.kind == FieldKind::Bool {
+            if self.writable_values.is_empty() {
+                vec!["true".to_string(), "false".to_string()]
+            } else {
+                self.writable_values.clone()
+            }
+        } else if self.writable_values.is_empty() {
+            self.values.clone()
+        } else {
+            self.writable_values.clone()
+        }
+    }
+
+    pub fn has_value_editor(&self) -> bool {
+        !self.readonly
+            && !matches!(
+                self.kind,
+                FieldKind::Bool | FieldKind::Enum | FieldKind::List
+            )
+    }
 }
 
 pub fn format_json_value(value: &Value) -> String {
@@ -268,22 +312,26 @@ fn map_asleep(asleep: &Asleep) -> AsleepKind {
     }
 }
 
+fn unit_label(unit: &Unit) -> String {
+    match unit {
+        Unit::Deg => "deg".to_string(),
+        Unit::DegPerSecond => "deg/s".to_string(),
+        Unit::Microseconds => "µs".to_string(),
+        Unit::Seconds => "s".to_string(),
+        Unit::Kelvin => "K".to_string(),
+        Unit::Percent => "%".to_string(),
+        Unit::Factor => "×".to_string(),
+        Unit::Fraction => "fraction".to_string(),
+        Unit::Fps => "fps".to_string(),
+        Unit::Other(text) => text.clone(),
+        _ => "unit".to_string(),
+    }
+}
+
 fn unit_text(unit: &UnitSpec) -> String {
     match unit {
         UnitSpec::Each(_) => "mixed".to_string(),
-        UnitSpec::One(unit) => match unit {
-            Unit::Deg => "deg".to_string(),
-            Unit::DegPerSecond => "deg/s".to_string(),
-            Unit::Microseconds => "µs".to_string(),
-            Unit::Seconds => "s".to_string(),
-            Unit::Kelvin => "K".to_string(),
-            Unit::Percent => "%".to_string(),
-            Unit::Factor => "×".to_string(),
-            Unit::Fraction => "fraction".to_string(),
-            Unit::Fps => "fps".to_string(),
-            Unit::Other(text) => text.clone(),
-            _ => "unit".to_string(),
-        },
+        UnitSpec::One(unit) => unit_label(unit),
     }
 }
 
@@ -298,6 +346,43 @@ fn warning_text(warning: &Warning) -> String {
 
 fn single_bound(bound: &Option<Bound>) -> Option<f64> {
     bound.as_ref().and_then(|b| b.get(None))
+}
+
+fn component_bound(bound: &Option<Bound>, key: &str) -> Option<f64> {
+    bound.as_ref().and_then(|b| b.get(Some(key)))
+}
+
+fn component_unit(unit: &Option<UnitSpec>, key: &str) -> Option<String> {
+    match unit {
+        Some(UnitSpec::One(value)) => Some(unit_label(value)),
+        Some(UnitSpec::Each(map)) => map.get(key).map(unit_label),
+        _ => None,
+    }
+}
+
+fn component_label(key: &str) -> String {
+    let mut chars = key.chars();
+    match chars.next() {
+        Some(first) => format!("{}{}", first.to_uppercase(), chars.as_str()),
+        None => String::new(),
+    }
+}
+
+fn component_views(setting: &Setting) -> Vec<ComponentView> {
+    let Some(keys) = setting.kind.components() else {
+        return Vec::new();
+    };
+    keys.iter()
+        .map(|key| ComponentView {
+            key: (*key).to_string(),
+            label: component_label(key),
+            min: component_bound(&setting.min, key),
+            max: component_bound(&setting.max, key),
+            step: component_bound(&setting.step, key),
+            precision: component_bound(&setting.precision, key),
+            unit: component_unit(&setting.unit, key),
+        })
+        .collect()
 }
 
 fn requirement_views(requirements: &[Requirement], state: &ProtoState) -> Vec<RequirementView> {
@@ -349,8 +434,11 @@ fn field_view(_desc: &Description, path: &str, setting: &Setting, state: &ProtoS
         max: single_bound(&setting.max),
         step: single_bound(&setting.step),
         precision: single_bound(&setting.precision),
+        max_len: setting.max_len,
+        ascii: setting.ascii,
         values: setting.values.clone(),
         writable_values: setting.writable.clone(),
+        components: component_views(setting),
         pending: state.pending.get(path).cloned(),
         unread: state.unread.iter().any(|p| p == path),
         asleep_behavior: setting
@@ -385,7 +473,15 @@ fn action_view(name: &str, action: &Action, state: &ProtoState) -> ActionView {
                     min: single_bound(&setting.min),
                     max: single_bound(&setting.max),
                     step: single_bound(&setting.step),
+                    precision: single_bound(&setting.precision),
                     unit: setting.unit.as_ref().map(unit_text),
+                    values: setting.values.clone(),
+                    writable_values: setting.writable.clone(),
+                    components: component_views(setting),
+                    max_len: setting.max_len,
+                    ascii: setting.ascii,
+                    nullable: setting.nullable,
+                    writable_null: setting.writable_null,
                     optional: setting.optional,
                 },
             )
@@ -429,6 +525,9 @@ impl State {
             self.apply_proto_state(rev_state.rev, &rev_state.state);
         }
         self.last_event = "connected".into();
+        let devices = self.devices.len();
+        let event = format!("connected: {devices} device(s)");
+        self.record_event(event);
     }
 
     pub fn apply_devices(&mut self, devices: &[Device]) {
@@ -454,8 +553,47 @@ impl State {
         if self.device_id.is_none() {
             return;
         }
+        let changes = self.state_changes(state);
         self.apply_proto_state(rev, state);
         self.last_event = format!("state rev {rev}");
+        self.record_event(format!("state rev {rev}: {changes}"));
+    }
+
+    fn state_changes(&self, state: &ProtoState) -> String {
+        let old = self.raw_state.as_ref();
+        let mut changed: Vec<String> = Vec::new();
+        for path in self.fields.keys() {
+            let before = old.and_then(|state| state.at(path));
+            let after = state.at(path);
+            if before != after {
+                changed.push(path.clone());
+            }
+        }
+        if old.is_some_and(|old| old.pending != state.pending) {
+            changed.push(format!("pending({})", state.pending.len()));
+        }
+        if old.is_some_and(|old| {
+            let mut old_unread = old.unread.clone();
+            old_unread.sort();
+            let mut new_unread = state.unread.clone();
+            new_unread.sort();
+            old_unread != new_unread
+        }) {
+            changed.push(format!("unread({})", state.unread.len()));
+        }
+        if old.is_some_and(|old| old.available != state.available) {
+            changed.push(format!("available({})", state.available));
+        }
+        if changed.is_empty() {
+            return "no described change".into();
+        }
+        let extra = changed.len().saturating_sub(8);
+        changed.truncate(8);
+        let mut text = changed.join(", ");
+        if extra > 0 {
+            text.push_str(&format!(" +{extra} more"));
+        }
+        text
     }
 
     pub fn disconnected(&mut self, message: &str) {
@@ -463,6 +601,7 @@ impl State {
         self.clear_selected();
         self.last_event = "daemon disconnected".into();
         self.error = Some(message.to_string());
+        self.record_event(format!("disconnected: {message}"));
     }
 
     pub fn disconnected_without_message(&mut self) {
@@ -496,6 +635,15 @@ impl State {
         self.gimbal_target = None;
         self.gimbal_turn_speeds = None;
         self.last_turn_speeds = None;
+        self.panels = crate::panels::panel_defs(None);
+        self.panel_index = self.panel_index.min(self.panels.len().saturating_sub(1));
+        self.panel_setting_paths.clear();
+        self.panel_action_names.clear();
+        self.field_drafts.clear();
+        self.action_drafts.clear();
+        self.modal = None;
+        self.scroll = 0.0;
+        self.scroll_max = 0.0;
     }
 
     pub fn select_device(&mut self, id: &str) {
@@ -520,6 +668,10 @@ impl State {
         let Some(desc) = self.description.clone() else {
             self.fields.clear();
             self.actions.clear();
+            self.panels = crate::panels::panel_defs(None);
+            self.panel_index = self.panel_index.min(self.panels.len().saturating_sub(1));
+            self.panel_setting_paths.clear();
+            self.panel_action_names.clear();
             return;
         };
         let state = self
@@ -528,6 +680,9 @@ impl State {
             .unwrap_or_else(|| ProtoState::new(false));
         self.fields = field_views(&desc, &state);
         self.actions = action_views(&desc, &state);
+        self.panels = crate::panels::panel_defs(Some(&desc));
+        self.refresh_panel_lists();
+        self.drop_stale_drafts();
         self.available = self.device.as_ref().is_some_and(|d| d.available) && state.available;
         self.asleep = state.at("asleep").and_then(Value::as_bool).unwrap_or(false);
         self.on_air = state

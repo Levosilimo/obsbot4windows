@@ -7,9 +7,7 @@ pub struct SettingsView;
 
 impl SettingsView {
     pub fn draw(view: &mut View<'_>, rect: RectF) {
-        let count = view.state.fields.len();
-        let badge = format!("{count} fields");
-        view.card(rect, "Image settings", Some(&badge));
+        view.card(rect, "Quick settings", Some("4 rows"));
         let row_x = rect.x + 16.0;
         let row_h = (rect.h - 46.0) / 4.0;
         let mut y = rect.y + 44.0;
