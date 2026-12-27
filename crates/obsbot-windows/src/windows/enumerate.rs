@@ -67,8 +67,10 @@ fn wide(text: &str) -> Vec<u16> {
 
 fn decode_utf16(bytes: &[u8]) -> Vec<u16> {
     bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[low, high]| u16::from_le_bytes([low, high]))
         .collect()
 }
 
