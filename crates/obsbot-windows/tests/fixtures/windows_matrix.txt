@@ -1,0 +1,48 @@
+2026-12-27 Windows Tiny 2 Lite 3564:fef9 firmware 6.2.5.3 Windows 10.0.22621 build 22621 default pipe \\.\pipe\obsbot4windows
+A focus.position expected-refusal	pass	before=7 set=20 exit=3 error={"error": {"code": "conflict", "message": "focus.position requires focus.mode = \"manual\""}}
+A focus.position write	pass	value=20 readback=20
+A focus.position write	pass	value=80 readback=80
+A focus.mode write	pass	value=single code=0 readback="single"
+A focus.mode write	pass	value=continuous code=0 readback="continuous"
+A focus.region write	pass	value=face readback="face"
+A focus.region write	pass	value=global readback="global"
+A exposure.time write	pass	value=62500 expected=62500 code=0 readback=62500 lag_ms=41 err=
+A exposure.time write	pass	value=125000 expected=125000 code=0 readback=125000 lag_ms=40 err=
+A exposure.time write	pass	value=250000 expected=250000 code=0 readback=250000 lag_ms=39 err=
+A exposure.time write	pass	value=100 expected=100 code=0 readback=100 lag_ms=39 err=
+A exposure.time write	pass	value=33000 expected=31300 code=0 readback=31300 lag_ms=3413 err=
+A exposure.time write	pass	value=300 expected=200 code=0 readback=200 lag_ms=2669 err=
+B sleep.wake_zoom write	pass	value=1.99 expected=1.99 code=0 readback=1.99 lag_ms=41 err=
+B gimbal.turn/stop	pass	before=0.1 after=34.7 moved_elapsed_ms=1846 turn_exit=0 stop_exit=0 pan_after_stop=39.6->39.6 err= 
+B preset.save static	pass	slot=2 exit=0 saved={"name": "MatrixStatic", "pose": {"pan": 25, "tilt": -15, "zoom": 1}, "slot": 2} err=
+B preset.recall static	pass	slot=2 exit=0 pose=(24.8, -14.9) elapsed_ms=882 tracking.mode_after="static" err=
+B preset.delete static	pass	slot=2 exit=0 remaining=[{"name": "Preset1", "pose": {"pan": 9, "tilt": -33, "zoom": 2.02}, "slot": 0}, {"name": "Preset2", "pose": {"pan": -5.4, "tilt": -21.3, "zoom": 1}, "slot": 1}]
+B sleep.wake_zoom write	pass	value=2.29 expected=2.29 code=0 readback=2.29 lag_ms=28
+B sleep.wake_zoom write	pass	value=3.04 expected=3.04 code=0 readback=3.04 lag_ms=30
+B sleep.wake_zoom write	pass	value=1.0 expected=1.0 code=0 readback=1 lag_ms=135
+B sleep.wake_zoom write	pass	value=4.0 expected=4.0 code=0 readback=4 lag_ms=28
+B sleep.wake_zoom quantized	info	value=2.0 code=0 readback=1.99 expected_quantized=1.99 lag_ms=3511 note="0-100 percent integer encoding, 0.03 factor step"
+B sleep action explicit	pass	exit=0 asleep=True elapsed_ms=2574 err=
+B wake action explicit	pass	exit=0 asleep=False elapsed_ms=428 err=
+C2 usb.name initial	info	name="OBSBOT Tiny 2 Lite StreamCamera"
+C2 usb.name cycle MatrixCam	fail	target=MatrixCam before="OBSBOT Tiny 2 Lite StreamCamera" gone_ms=2221 back_ms=22234 name_readback_ms=None final_name="OBSBOT Tiny 2 Lite StreamCamera" final_available=True product_name="OBSBOT Tiny 2 Lite" transitions=[[0.05, true, "OBSBOT Tiny 2 Lite", true, "OBSBOT Tiny 2 Lite StreamCamera"], [2.22, false, "OBSBOT Tiny 2 Lite", false, null], [22.23, true, "OBSBOT Tiny 2 Lite", true, "OBSBOT Tiny 2 Lite StreamCamera"]]
+C3 default restore	pass	exit=0 gone=True gone_ms=1429 back=True back_ms=21405 state_name="OBSBOT Tiny 2 Lite StreamCamera" pnp=["USB\\VID_3564&PID_FEF9&MI_02\\8&34A56107&0&0002|OBSBOT Tiny 2 Lite Audio", "USB\\VID_3564&PID_FEF9\\7&2D79CC36&0&3|OBSBOT Tiny 2 Lite", "USB\\VID_3564&PID_FEF9&MI_00\\8&34A56107&0&0000|OBSBOT Tiny 2 Lite StreamCamera"]
+C audio.enabled restart	pass	target=False before=true exit=0 gone=True gone_ms=616 back=True back_ms=23056 readback=false err=
+C audio.enabled restart	pass	target=True before=false exit=0 gone=True gone_ms=3123 back=True back_ms=24480 readback=true err=
+C audio.enabled final	pass	initial=true readback=true
+D single-instance refusal	pass	exit=1 elapsed_ms=34 stderr='obsbot4windowsd: another daemon holds \\\\.\\pipe\\obsbot4windows' stdout='' note="second daemon same pipe refused by named mutex"
+D concurrent clients 8x4	pass	clients=8 commands_each=4 total=32 elapsed_ms=740 failures=[]
+D post-concurrency daemon alive	pass	status_exit=0 available=True err=''
+E on_air during MF stream	pass	active=True apps=[{"name": "on_air_probe.exe"}] probe_pid_wsl=528514
+E daemon control during MF stream	pass	brightness_readback=51 asleep=False tracking=static zoom=1 devices_exit=0
+E on_air after MF stream	pass	active=False apps=[]
+E OBS on_air active	pass	active=True apps=[{"name": "obs64.exe"}] timeline=[[0.33, ["32056"], false, []], [1.65, ["32056"], false, []], [3.35, ["32056"], false, []], [4.68, ["32056"], true, [{"name": "obs64.exe"}]]]
+E daemon control during OBS	pass	details=[["get", 0, {"rev": 30, "state": {"available": true, "pending": {}, "unread": ["exposure.gain", "exposure.time", "image.white_balance.temperature", "tracking.target.box", "tracking.target.detected"], "image": {"brightness": 50}, "on_air": {"active": true}, "tracking": {"mode": "static"}, "zoom": {"factor": 1}}}, ""], ["set51", 0, 51, "{\"rev\":31}", ""], ["set50", 0, 50, "{\"rev\":32}", ""]]
+E on_air after OBS	pass	active=False apps=[]
+E Chrome on_air active	pass	active=True apps=[{"name": "chrome.exe"}] timeline=[[0.07, false, [], 0], [1.15, false, [], 2], [2.61, false, [{"name": "chrome.exe"}], 2], [3.69, true, [{"name": "chrome.exe"}], 3]]
+E daemon control during Chrome	pass	details=[["get", 0, {"rev": 45, "state": {"available": true, "pending": {}, "unread": ["exposure.gain", "exposure.time", "image.white_balance.temperature", "tracking.target.box", "tracking.target.detected"], "image": {"brightness": 50}, "on_air": {"active": true}, "tracking": {"mode": "static"}, "zoom": {"factor": 1}}}, ""], ["set51", 0, 51, "{\"rev\":46}", ""], ["set50", 0, 50, "{\"rev\":47}", ""]]
+E Chrome media stream established	pass	events=[[1798338287.523, "/favicon.ico"], [1798338287.888, "/enumerate?%5B%7B%22id%22%3A%223a3b29972a7078a3ede2ba124426b348662e0fb0becc9b0ed1aa2ac1ff850807%22%2C%22label%22%3A%22Iriun%20Webcam%22%7D%2C%7B%22id%22%3A%22caa746fd1010f2cf01c4e0ec76ae466d948d1829410f80753a20ee3e10b1ef21%22%2C%22label%22%3A%22USB%20Video%20Device%20(3564%3Afef9)%22%7D%2C%7B%22id%22%3A%229b911cff4e386986c0849c86cd3000044c5760afb61bccba86db2d18b0eaaa61%22%2C%22label%22%3A%22OBS-Camera%22%7D%2C%7B%22id%22%3A%221573789e300151bb43564d72a98e63597a31e789e14433f2b65fceb63fd268f7%22%2C%22label%22%3A%22OBS-Camera2%22%7D%2C%7B%22id%22%3A%224c6b4f2a126b23562fb12be854b5009b5d43fce9dea6a48ca68394b995ec1377%22%2C%22label%22%3A%22OBS-Camera3%22%7D%2C%7B%22id%22%3A%225b0c7ce5b4299605c6b205486ded4ed98a2c654aed0fe4030a6b72e9847555f8%22%2C%22label%22%3A%22OBS-Camera4%22%7D%2C%7B%22id%22%3A%228159e7030a5dc54819383e4da8e73cc288f1b329e3c2d259c88c8c854dcee94b%22%2C%22label%22%3A%22OBSBOT%20Virtual%20Camera%22%7D%2C%7B%22id%22%3A%22f5e094bd4fa58edca70e4c72ccc0ead22198daaf5c5f0f178119053820530ffb%22%2C%22label%22%3A%22Logitech%20C920%22%7D%5D"], [1798338289.701, "/stream?ok=USB%20Video%20Device%20(3564%3Afef9)%7C640x480%7C30%7Cmethod%3DUSB%20Video%20Device%20(3564%3Afef9)"], [1798338294.9, "/stream?stopped=1"]]
+E on_air after Chrome	pass	active=False apps=[]
+frame_rate after host streaming	info	initial=60 after OBS/Chrome capture=30 after sleep/wake and PnP disable/enable=30 (read-only status field)
+OBS scene mismatch	info	DirectShow FriendlyName=USB Video Device while daemon/PnP name=OBSBOT Tiny 2 Lite StreamCamera; stale OBS device id failed data.GetDevice; reselecting the current DirectShow device id let OBS open the camera
+final writable state restore	info	gimbal={pan:2,tilt:7.7} zone.return={pan:0,tilt:0,zoom:1} framing.auto_zoom=false framing.size=medium_shot usb.name=OBSBOT Tiny 2 Lite StreamCamera; image.frame_rate read-only status=30 (initial 60)

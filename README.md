@@ -148,10 +148,12 @@ protocol on Windows when invoked from a source build.
 ### Known limitations
 
 - **Hardware support is Tiny 2 Lite only.** The transport, standard controls, bus facts,
-  camera lock and on-air detection were measured on the owned `3564:fef9` unit. The full
-  end-to-end hardware matrix on a Windows host (gimbal, tracking, framing, presets,
-  sleep/wake, restart, OBS/Teams streaming, hotplug) is not complete yet; treat untested
-  features as unverified.
+  camera lock and on-air detection were measured on the owned `3564:fef9` unit. A Windows
+  hardware matrix on 2026-12-27 (firmware 6.2.5.3) verified controls, focus, framing,
+  tracking, gimbal, presets, sleep/wake, restarts, hotplug, daemon concurrency and
+  Media Foundation/OBS/Chrome capture; see `docs/decisions.md` and
+  `crates/obsbot-windows/tests/fixtures/windows_matrix.txt`. The Microsoft Teams client
+  was not driven in a signed-in meeting, and untested features remain unverified.
 - **The camera must be attached to Windows.** Passing it through to WSL or another VM is not
   a supported Windows port path.
 - **Unsigned portable build.** There is no installer, automatic startup at login, service
@@ -162,8 +164,12 @@ protocol on Windows when invoked from a source build.
   truth for settings.
 - **Windows API quantization.** Standard UVC controls are mapped through Windows
   `IAMCameraControl`/`IAMVideoProcAmp`. Exposure is in integer log2-second steps rather than
-  Linux's 100 us units, so some exposure values read back quantized (the measured default is
-  313 rather than Linux's 330).
+  Linux's 100 us units: measured `exposure.time` writes of 33000 and 300 read back as 31300
+  and 200, and `sleep.wake_zoom=2.0` reads back as 1.99 (integer percent encoding, 0.03 step).
+- **OBS DirectShow naming.** On Windows OBS sees the camera through DirectShow as
+  `USB Video Device` (with the current device path), while the daemon and PnP name is
+  `OBSBOT Tiny 2 Lite StreamCamera`. A saved OBS scene with a stale device id fails until the
+  camera is reselected; an active OBS capture still appears in `on_air` as `obs64.exe`.
 - **Named-pipe IPC semantics.** Windows named pipes have no half-close; a client closing its
   write side closes the connection. `obsbot4windows.exe watch` exits on Ctrl+C or Ctrl+Break
   after finishing the current line.

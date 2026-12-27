@@ -67,7 +67,8 @@ Port-owned crates:
 - `crates/obsbot-windows/examples/controls_probe.rs` - Windows hardware probe for standard-control ranges, write/read round-trips, automatic-mode refusals, exposure clamps, zoom settling and state restore.
 - `crates/obsbot-windows/examples/bus_probe.rs` - Windows hardware probe for bus scan facts, open/status/usb/on-air reads, video-node open checks and lock contention.
 - `crates/obsbot-windows/examples/on_air_probe.rs` - Windows hardware probe that streams the camera in a child process and records on-air transitions and the streaming app name.
-- `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block, firmware reply, controls probe and bus/on-air probe output.
+- `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block, firmware reply, controls probe, bus/on-air probe and #11 hardware-matrix output.
+- `crates/obsbot-windows/tests/fixtures/windows_matrix.txt` - recorded Windows Tiny 2 Lite #11 hardware-matrix rows (controls, focus/framing, tracking/gimbal/presets, sleep/wake, restarts, daemon concurrency and on-air apps).
 
 - `crates/obsbot4windows/Cargo.toml` - Windows binary package for `obsbot4windowsd`.
 - `crates/obsbot4windows/src/bin/obsbot4windowsd.rs` - Windows daemon entry point: arguments, fake mode, console Ctrl handler and clean shutdown.

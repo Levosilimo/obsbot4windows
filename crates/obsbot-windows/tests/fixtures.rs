@@ -156,3 +156,30 @@ fn the_windows_on_air_probe_detects_a_streaming_process_and_clears_afterwards() 
         assert!(WINDOWS_ON_AIR.contains(expected), "missing {expected:?}");
     }
 }
+
+const WINDOWS_MATRIX: &str = include_str!("fixtures/windows_matrix.txt");
+
+#[test]
+fn the_windows_matrix_fixture_records_measured_windows_behavior() {
+    for expected in [
+        "firmware 6.2.5.3",
+        "value=33000 expected=31300 code=0 readback=31300",
+        "value=300 expected=200 code=0 readback=200",
+        "value=2.0 code=0 readback=1.99 expected_quantized=1.99",
+        "B gimbal.turn/stop\tpass\tbefore=0.1 after=34.7 moved_elapsed_ms=1846",
+        "B preset.recall static\tpass\tslot=2 exit=0 pose=(24.8, -14.9) elapsed_ms=882 tracking.mode_after=\"static\"",
+        "C2 usb.name cycle MatrixCam\tfail\ttarget=MatrixCam",
+        "gone_ms=2221 back_ms=22234",
+        "C audio.enabled restart\tpass\ttarget=False",
+        "D single-instance refusal\tpass\texit=1 elapsed_ms=34",
+        "D concurrent clients 8x4\tpass\tclients=8 commands_each=4 total=32 elapsed_ms=740",
+        "E on_air during MF stream\tpass\tactive=True apps=[{\"name\": \"on_air_probe.exe\"}]",
+        "E OBS on_air active\tpass\tactive=True apps=[{\"name\": \"obs64.exe\"}]",
+        "E Chrome on_air active\tpass\tactive=True apps=[{\"name\": \"chrome.exe\"}]",
+        "E daemon control during Chrome\tpass",
+        "image.frame_rate read-only status=30 (initial 60)",
+        "OBS scene mismatch",
+    ] {
+        assert!(WINDOWS_MATRIX.contains(expected), "missing {expected:?}");
+    }
+}
