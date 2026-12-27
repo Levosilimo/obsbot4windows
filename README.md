@@ -76,18 +76,99 @@ cd packaging/arch && makepkg -si    # Arch package of the committed HEAD
 
 ## Windows
 
-The Windows build provides `obsbot4windowsd.exe` and `obsbot4windows.exe` (and the shared
-`obsbot4linuxd.exe` / `obsbot4linux.exe` build the same way) with the same protocol-2 commands
-and JSON formats. The daemon serves the named pipe
-`\\.\pipe\obsbot4windows`; set `OBSBOT4WINDOWS_PIPE` to use another pipe for both the daemon
-and the command line. Unix uses `OBSBOT4LINUX_SOCKET`, otherwise
-`$XDG_RUNTIME_DIR/obsbot4linux.sock`.
+OBSBot4Windows ports the protocol-2 daemon and command line to Windows 10/11 x64. Windows
+support covers the **OBSBOT Tiny 2 Lite** (`3564:fef9`) only. The port talks to the camera
+through the normal Windows UVC driver (`usbvideo.sys`) using Media Foundation with a
+DirectShow fallback; it does not replace the camera driver, require WinUSB/Zadig, or stop
+OBS, Teams or a browser from using the camera. Other OBSBOT cameras are listed as
+`unsupported` and receive nothing.
+
+### Requirements and download
+
+- Windows 10 or 11, x64.
+- A downloaded release is an unsigned portable zip. Windows SmartScreen may warn when the
+executables are first run; there is currently no installer and no code signing.
+- Download `obsbot4windows-<version>-windows-x86_64.zip` from the
+  [releases](https://github.com/Levosilimo/obsbot4windows/releases) page (or the `windows`
+  workflow artifact of the build run). `SHA256SUMS.txt` lists the zip's SHA-256. The zip
+  contains `obsbot4windowsd.exe`, `obsbot4windows.exe`, `README.md`, `LICENSE`,
+  `CHANGELOG.md`, and its own `SHA256SUMS.txt` for those files.
+
+To build and package from source (Rust 1.88 or newer with the MSVC toolchain, PowerShell):
 
 ```powershell
-cargo build --release --locked
-.\target\release\obsbot4windowsd.exe
-.\target\release\obsbot4windows.exe status --json
+cargo build --release --locked -p obsbot4windows --bins
+.\scripts\package-windows.ps1    # writes dist\obsbot4windows-<version>-windows-x86_64.zip
 ```
+
+GitHub Actions `.github/workflows/windows.yml` runs formatting, clippy, the workspace tests,
+the release build and this packaging step on `windows-latest`, uploads the zip and
+`SHA256SUMS.txt` as an artifact, and on a `v*.*.*` tag uploads them to the GitHub release.
+
+### Start the daemon and use the CLI
+
+Extract the zip and run the daemon in a terminal. It owns the camera, serves protocol 2 on
+the named pipe `\\.\pipe\obsbot4windows`, and stays in the foreground until stopped with
+Ctrl+C or Ctrl+Break (closing the window also stops it):
+
+```powershell
+.\obsbot4windowsd.exe
+```
+
+Run the command line in another terminal. `OBSBOT4WINDOWS_PIPE` changes the pipe name for
+both processes and must be set in each terminal before starting them:
+
+```powershell
+$env:OBSBOT4WINDOWS_PIPE = '\\.\pipe\my-obsbot4windows'
+.\obsbot4windowsd.exe
+# second terminal, with the same OBSBOT4WINDOWS_PIPE value:
+.\obsbot4windows.exe devices
+```
+
+The command line takes the same arguments, values, JSON shapes and exit codes as the Linux
+`obsbot4linux` command in [Use](#use):
+
+```powershell
+.\obsbot4windows.exe devices
+.\obsbot4windows.exe status
+.\obsbot4windows.exe describe gimbal.move
+.\obsbot4windows.exe get tracking.mode zoom
+.\obsbot4windows.exe set tracking.mode=upper_body
+.\obsbot4windows.exe set exposure.mode=manual exposure.time=20000
+.\obsbot4windows.exe do gimbal.move pan=20 tilt=-5
+.\obsbot4windows.exe do preset.save slot=0 name=Desk
+.\obsbot4windows.exe watch --live pose
+```
+
+`obsbot4windowsd.exe --fake fake-a,fake-b,unknown` runs the daemon against fake devices for
+protocol tests without a camera. Without `--fake` it enumerates connected Windows cameras.
+The shared `obsbot4linuxd.exe` and `obsbot4linux.exe` binaries also build and serve the same
+protocol on Windows when invoked from a source build.
+
+### Known limitations
+
+- **Hardware support is Tiny 2 Lite only.** The transport, standard controls, bus facts,
+  camera lock and on-air detection were measured on the owned `3564:fef9` unit. The full
+  end-to-end hardware matrix on a Windows host (gimbal, tracking, framing, presets,
+  sleep/wake, restart, OBS/Teams streaming, hotplug) is not complete yet; treat untested
+  features as unverified.
+- **The camera must be attached to Windows.** Passing it through to WSL or another VM is not
+  a supported Windows port path.
+- **Unsigned portable build.** There is no installer, automatic startup at login, service
+  manager, tray icon or GUI. Start `obsbot4windowsd.exe` manually; closing its console stops
+  the daemon.
+- **Linux V4L2 tooling does not apply.** The udev rule, `obsbot4linux-v4l2map` helper and
+  `v4l2-ctl` control mapping are Linux-only. Use the Windows daemon and CLI as the source of
+  truth for settings.
+- **Windows API quantization.** Standard UVC controls are mapped through Windows
+  `IAMCameraControl`/`IAMVideoProcAmp`. Exposure is in integer log2-second steps rather than
+  Linux's 100 us units, so some exposure values read back quantized (the measured default is
+  313 rather than Linux's 330).
+- **Named-pipe IPC semantics.** Windows named pipes have no half-close; a client closing its
+  write side closes the connection. `obsbot4windows.exe watch` exits on Ctrl+C or Ctrl+Break
+  after finishing the current line.
+- **Linux-only packaging and scripts** (`.deb`/`.rpm`/Arch packages, systemd units, shell
+  completions, `scripts/check-model.sh`) are not part of the Windows zip.
 
 ## Use
 

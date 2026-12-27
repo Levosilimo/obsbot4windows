@@ -73,6 +73,8 @@ Port-owned crates:
 - `crates/obsbot4windows/src/bin/obsbot4windowsd.rs` - Windows daemon entry point: arguments, fake mode, console Ctrl handler and clean shutdown.
 - `crates/obsbot4windows/src/bin/obsbot4windows.rs` - Windows CLI entry point dispatching to the shared command-line library.
 - `crates/obsbot4windows/tests/cli.rs` - CLI integration tests over the local IPC endpoint: commands, JSON output, watch events and error paths.
+- `scripts/package-windows.ps1` - portable Windows zip packaging: version from `cargo metadata`, release binaries, docs, internal and external `SHA256SUMS.txt`.
+- `.github/workflows/windows.yml` - Windows CI: fmt, clippy, workspace tests, release build, packaged artifact upload and tag release asset upload.
 
 ## Hardware
 

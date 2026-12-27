@@ -3,18 +3,79 @@ name: windows
 on:
   push:
     branches: [main]
+    tags: ["v*.*.*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: Resolve package version
+        id: meta
+        shell: pwsh
+        run: |
+          $metadata = (& cargo metadata --no-deps --format-version 1 --locked) -join "`n" | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object { $_.name -eq 'obsbot4windows' }).version
+          if (-not $version) { throw 'obsbot4windows version missing from cargo metadata' }
+          "version=$version" >> $env:GITHUB_OUTPUT
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Build release binaries
+        run: cargo build --release --locked -p obsbot4windows --bins
+      - name: Package portable zip
+        shell: pwsh
+        run: ./scripts/package-windows.ps1
+      - name: Upload portable artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: obsbot4windows-${{ steps.meta.outputs.version }}-windows-x64
+          path: |
+            dist/obsbot4windows-${{ steps.meta.outputs.version }}-windows-x86_64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  release:
+    needs: windows
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: obsbot4windows-${{ needs.windows.outputs.version }}-windows-x64
+          path: dist
+      - name: Verify tag and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF_NAME}" = "v${{ needs.windows.outputs.version }}"
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          ls -l
+      - name: Publish release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          set -euo pipefail
+          zip="obsbot4windows-${VERSION}-windows-x86_64.zip"
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "OBSBot4Windows $TAG" --notes "Unsigned portable Windows x64 build of OBSBot4Windows $TAG. Download ${zip} and verify it with SHA256SUMS.txt." || gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          fi
+          gh release upload "$TAG" "dist/${zip}" "dist/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --clobber
