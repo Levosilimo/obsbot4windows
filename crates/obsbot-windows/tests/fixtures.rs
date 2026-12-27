@@ -116,3 +116,43 @@ fn the_windows_controls_probe_records_ranges_roundtrips_refusals_and_restore() {
         assert!(WINDOWS_CONTROLS.contains(expected), "missing {expected:?}");
     }
 }
+
+const WINDOWS_BUS: &str = include_str!("fixtures/windows_bus.txt");
+
+#[test]
+fn the_windows_bus_probe_records_tiny2lite_facts_open_and_lock_contention() {
+    for expected in [
+        "scan_count=1",
+        "scan path=7&2d79cc36&0&3 devnum=54 model=tiny2lite vendor=3564 product=fef9 bcd=0510",
+        "product_name=Some(\"OBSBOT Tiny 2 Lite\")",
+        "interfaces=[\"0e\", \"0e\", \"01\", \"01\"]",
+        "units=[\"2:9a1e7291-6843-4683-6d92-39bc7906ee49:19\"]",
+        "serial_present=false",
+        "MI_00#8&34a56107&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}",
+        "open=Ok",
+        "status_asleep=Some(Bool(true)) status_values=20",
+        "usb_name=Some(String(\"OBSBOT Tiny 2 Lite StreamCamera\"))",
+        "on_air_active=Some(Bool(false)) on_air_apps=Some(Array [])",
+        "lock_wait_seconds=5",
+        "lock_first=Ok(())",
+        "lock_contention=Err(Locked)",
+        "lock_after_release=Ok(())",
+    ] {
+        assert!(WINDOWS_BUS.contains(expected), "missing {expected:?}");
+    }
+}
+
+const WINDOWS_ON_AIR: &str = include_str!("fixtures/windows_onair.txt");
+
+#[test]
+fn the_windows_on_air_probe_detects_a_streaming_process_and_clears_afterwards() {
+    for expected in [
+        "idle_active=Some(Bool(false)) idle_apps=Some(Array [])",
+        "during active=true apps=[{\"name\":\"on_air_probe.exe\"}]",
+        "stream_samples=",
+        "stream_done=true",
+        "after_active=Some(Bool(false)) after_apps=Some(Array []) active_seen=true",
+    ] {
+        assert!(WINDOWS_ON_AIR.contains(expected), "missing {expected:?}");
+    }
+}

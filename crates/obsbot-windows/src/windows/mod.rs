@@ -1,8 +1,12 @@
+pub mod bus;
 mod com;
 mod controls;
 mod ds;
+pub mod enumerate;
 mod ks;
+pub mod lock;
 mod mf;
+pub mod on_air;
 
 use crate::guid::XuGuid;
 use crate::xu::Xu;

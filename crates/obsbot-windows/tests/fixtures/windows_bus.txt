@@ -1,0 +1,27 @@
+﻿cargo :    Compiling windows-core v0.62.2
+строка:1 знак:79
++ ... ows-probe'; cargo run --offline -p obsbot-windows --example bus_probe ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling windows-core v0.62.2:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+   Compiling windows-collections v0.3.2
+   Compiling windows-future v0.3.2
+   Compiling windows-numerics v0.3.1
+   Compiling windows v0.62.2
+   Compiling obsbot-windows v1.5.0 (C:\Users\Professional\AppData\Local\Temp\obsbot4windows-probe\crates\obsbot-windows
+)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.33s
+     Running `target\debug\examples\bus_probe.exe`
+scan_count=1
+scan path=7&2d79cc36&0&3 devnum=54 model=tiny2lite vendor=3564 product=fef9 bcd=0510 product_name=Some("OBSBOT Tiny 2 Lite") interfaces=["0e", "0e", "01", "01"] units=["2:9a1e7291-6843-4683-6d92-39bc7906ee49:19"] serial_present=false link=\\?\USB#VID_3564&PID_FEF9&MI_00#8&34a56107&0&0000#{e5323777-f976-4f5b-9b55-b94699c46e44}\GLOBAL
+open=Ok
+status_asleep=Some(Bool(true)) status_values=20
+usb_name=Some(String("OBSBOT Tiny 2 Lite StreamCamera"))
+on_air_active=Some(Bool(false)) on_air_apps=Some(Array [])
+create_file_exclusive=Ok
+create_file_shared=Ok
+lock_wait_seconds=5
+lock_first=Ok(())
+lock_contention=Err(Locked)
+lock_after_release=Ok(())

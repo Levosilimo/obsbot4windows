@@ -45,6 +45,13 @@ Port-owned crates:
 - `crates/obsbot-windows/src/xu.rs` - extension-unit transport over a mockable KS channel, selector length/get/set, standard-control delegation and `Transport` implementation.
 - `crates/obsbot-windows/src/controls.rs` - V4L2-to-IAM control mapping, exposure conversion, ranges, automatic-mode gating and the mockable `StandardControls` backend trait.
 - `crates/obsbot-windows/src/topology.rs` - KS topology node selection and extension-unit open flow.
+- `crates/obsbot-windows/src/bus.rs` - Windows device scan/open backend seam and `ObservedDevice` facts.
+- `crates/obsbot-windows/src/transport.rs` - `DeviceTransport` combining the XU transport with the Windows host operations.
+- `crates/obsbot-windows/src/usb.rs` - USB configuration descriptor parsing and USB facts for `obsbot_proto::Usb`.
+- `crates/obsbot-windows/src/windows/bus.rs` - `WindowsHost` and `WindowsSource`: USB facts, serial, on-air, per-camera lock and camera open.
+- `crates/obsbot-windows/src/windows/enumerate.rs` - SetupAPI/CM enumeration, hub port information, descriptor reads and presence checks.
+- `crates/obsbot-windows/src/windows/lock.rs` - per-camera named mutex with the 5 s node lock wait.
+- `crates/obsbot-windows/src/windows/on_air.rs` - Media Foundation sensor activity monitor for streaming state and app names.
 - `crates/obsbot-windows/src/device_path.rs` - Media Foundation and DirectShow device-path normalisation and matching.
 - `crates/obsbot-windows/src/windows/mod.rs` - Windows `open`: Media Foundation first, DirectShow fallback.
 - `crates/obsbot-windows/src/windows/com.rs` - COM apartment session guard.
@@ -54,9 +61,12 @@ Port-owned crates:
 - `crates/obsbot-windows/src/windows/ds.rs` - DirectShow fallback enumeration, filter binding and topology adapter.
 - `crates/obsbot-windows/tests/xu.rs` - mock KS channel/topology, selector frame, 60-byte, error, stale-answer and path tests.
 - `crates/obsbot-windows/tests/controls.rs` - mock standard-control backend tests for ranges, every V4L2 mapping, flag preservation, automatic-mode refusals, exposure conversion and error classification.
+- `crates/obsbot-windows/tests/bus.rs` - fake-backend bus tests for scan/open, USB descriptor facts, replug devnum identity and transport delegation.
 - `crates/obsbot-windows/examples/probe.rs` - read-only Windows hardware probe for MF/DirectShow device enumeration and selector `0x06`/`0x02` reads.
 - `crates/obsbot-windows/examples/controls_probe.rs` - Windows hardware probe for standard-control ranges, write/read round-trips, automatic-mode refusals, exposure clamps, zoom settling and state restore.
-- `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block, firmware reply and controls probe output.
+- `crates/obsbot-windows/examples/bus_probe.rs` - Windows hardware probe for bus scan facts, open/status/usb/on-air reads, video-node open checks and lock contention.
+- `crates/obsbot-windows/examples/on_air_probe.rs` - Windows hardware probe that streams the camera in a child process and records on-air transitions and the streaming app name.
+- `crates/obsbot-windows/tests/fixtures.rs` - Windows hardware fixture assertions for the captured status block, firmware reply, controls probe and bus/on-air probe output.
 
 ## Hardware
 

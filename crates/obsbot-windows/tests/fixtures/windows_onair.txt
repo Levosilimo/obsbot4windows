@@ -1,0 +1,15 @@
+﻿cargo :    Compiling obsbot-windows v1.5.0 (C:\Users\Professional\AppData\Local\Temp\obsbot4windows-probe\crates\obsbot
+-windows)
+строка:1 знак:79
++ ... ows-probe'; cargo run --offline -p obsbot-windows --example on_air_pr ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (   Compiling ob...obsbot-windows):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running `target\debug\examples\on_air_probe.exe`
+idle_active=Some(Bool(false)) idle_apps=Some(Array [])
+during active=true apps=[{"name":"on_air_probe.exe"}] at_ms=0
+stream_samples=85
+stream_done=true
+after_active=Some(Bool(false)) after_apps=Some(Array []) active_seen=true
