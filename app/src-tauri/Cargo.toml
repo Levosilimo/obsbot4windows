@@ -23,10 +23,8 @@ obsbot-device.workspace = true
 obsbot-proto.workspace = true
 obsbot4linuxd.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
-
-[dev-dependencies]
-serde_json.workspace = true

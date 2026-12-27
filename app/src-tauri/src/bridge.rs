@@ -1,9 +1,10 @@
 use obsbot_device::models::fake::{FakeBus, KEYS};
 use obsbot_proto::client::{Client, ClientError, Incoming};
 use obsbot_proto::ipc::Stream;
-use obsbot_proto::{Device, Event, Hello, HelloOk, State};
+use obsbot_proto::{Device, Event, Hello, HelloOk, Patch, State};
 use obsbot4linuxd::Config;
 use serde::Serialize;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,6 +15,7 @@ const CLIENT_NAME: &str = concat!("obsbot4windows-gui ", env!("CARGO_PKG_VERSION
 const DEFAULT_FAKE: &str = "fake-a,fake-b,unknown";
 const START_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_DELAY: Duration = Duration::from_millis(250);
+const LIVE_TOPICS: [&str; 3] = ["pose", "target", "auto"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BridgeError {
@@ -105,6 +107,13 @@ impl std::error::Error for BridgeError {}
 pub struct StateReply {
     pub rev: u64,
     pub state: State,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CommandReply {
+    pub rev: u64,
+    pub result: Option<Value>,
+    pub state: Option<State>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -230,12 +239,46 @@ impl DesktopBridge {
             .map_err(BridgeError::from)?;
         Ok(StateReply { rev, state })
     }
+
+    pub fn set(&self, device: &str, path: &str, value: Value) -> Result<CommandReply, BridgeError> {
+        let mut client = self.client()?;
+        let patch = Patch::new().leaf(path, value);
+        let rev = client.set(device, patch).map_err(BridgeError::from)?;
+        let state = client.get(device, None).ok().map(|(_, state)| state);
+        Ok(CommandReply {
+            rev,
+            result: None,
+            state,
+        })
+    }
+
+    pub fn act(
+        &self,
+        device: &str,
+        action: &str,
+        params: Value,
+    ) -> Result<CommandReply, BridgeError> {
+        let mut client = self.client()?;
+        let (rev, result) = client
+            .act(device, action, params)
+            .map_err(BridgeError::from)?;
+        let state = client.get(device, None).ok().map(|(_, state)| state);
+        Ok(CommandReply {
+            rev,
+            result: result.map(Value::Object),
+            state,
+        })
+    }
+}
+
+pub fn watch_hello() -> Hello {
+    Hello::new(CLIENT_NAME).subscribe(true).live(&LIVE_TOPICS)
 }
 
 pub fn watch_endpoint(endpoint: PathBuf, stop: Arc<AtomicBool>, mut emit: impl FnMut(BridgeEvent)) {
     let mut reported_down = false;
     while !stop.load(Ordering::SeqCst) {
-        match Client::subscribe_to(&endpoint, Hello::new(CLIENT_NAME).subscribe(true)) {
+        match Client::subscribe_to(&endpoint, watch_hello()) {
             Ok((hello, _sender, receiver)) => {
                 reported_down = false;
                 emit(BridgeEvent::Connected { hello });
@@ -384,6 +427,13 @@ mod tests {
     }
 
     #[test]
+    fn the_watch_hello_subscribes_live_topics() {
+        let hello = watch_hello();
+        assert!(hello.subscribe);
+        assert_eq!(hello.live, vec!["pose", "target", "auto"]);
+    }
+
+    #[test]
     fn fake_arguments_are_parsed_for_development() {
         let args = |items: &[&str]| {
             items
@@ -504,6 +554,110 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert!(watch.is_finished(), "the watch thread stops after shutdown");
+        watch.join().expect("watch thread");
+        cleanup_endpoint(&endpoint);
+    }
+
+    #[test]
+    fn bridge_set_and_action_round_trip_against_the_fake_daemon() {
+        let endpoint = test_endpoint("commands");
+        let bridge = DesktopBridge::new(endpoint.clone(), Some(vec!["fake-a".into()]))
+            .expect("bridge starts");
+        let hello = bridge.hello().expect("hello reply");
+        let device = hello.devices[0].id.clone();
+        let before = bridge.get(&device, None).expect("initial state").rev;
+        let changed = bridge
+            .set(&device, "image.brightness", json!(64))
+            .expect("set brightness");
+        assert!(changed.rev > before);
+        let state = changed.state.expect("state after set");
+        assert_eq!(state.at("image.brightness"), Some(&json!(64)));
+        let moved = bridge
+            .act(&device, "gimbal.move", json!({"pan": 10, "tilt": -5}))
+            .expect("gimbal move");
+        assert!(moved.rev >= changed.rev);
+        assert!(moved.state.is_some());
+        let pose = json!({"pan": 10, "tilt": -5, "zoom": 2});
+        let initial_pose = bridge
+            .act(&device, "power_on.set_pose", json!({"pose": pose}))
+            .expect("set initial pose");
+        let state = initial_pose.state.expect("state after pose action");
+        assert_eq!(state.at("power_on.start.pose"), Some(&pose));
+        assert_eq!(state.at("power_on.start.source"), Some(&json!("own")));
+        let saved = bridge
+            .act(&device, "view.save", json!({"name": "Desk"}))
+            .expect("save view");
+        assert_eq!(saved.result, Some(json!({"id": 0})));
+        let state = saved.state.expect("state after save");
+        assert_eq!(
+            state
+                .at("views")
+                .and_then(|views| views.as_array())
+                .map(Vec::len),
+            Some(1)
+        );
+        let range = bridge
+            .set(&device, "image.brightness", json!(101))
+            .expect_err("brightness above range is refused");
+        assert_eq!(range.code, "out_of_range");
+        assert!(!range.message.is_empty());
+        let unknown = bridge
+            .act(&device, "does.not.exist", json!({}))
+            .expect_err("unknown action is refused");
+        assert_eq!(unknown.code, "unsupported");
+        let confirm = bridge
+            .act(&device, "factory_reset", json!({}))
+            .expect_err("factory reset needs confirm");
+        assert_eq!(confirm.code, "invalid");
+        drop(bridge);
+        cleanup_endpoint(&endpoint);
+    }
+
+    #[test]
+    fn the_watch_stream_recovers_after_the_daemon_restarts() {
+        let endpoint = test_endpoint("reconnect");
+        let (stop, handle) = spawn_daemon(&endpoint, &["fake-a"]);
+        let (tx, rx) = mpsc::channel();
+        let watch_stop = Arc::new(AtomicBool::new(false));
+        let watch_path = endpoint.clone();
+        let watch_flag = watch_stop.clone();
+        let watch = thread::spawn(move || {
+            watch_endpoint(watch_path, watch_flag, move |event| {
+                let _ = tx.send(event);
+            });
+        });
+        let connected = rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("first connect");
+        assert!(matches!(connected, BridgeEvent::Connected { .. }));
+        stop.store(true, Ordering::SeqCst);
+        handle.join().expect("daemon thread").expect("daemon stop");
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut saw_drop = false;
+        while Instant::now() < until && !saw_drop {
+            if let Ok(BridgeEvent::Disconnected { .. }) =
+                rx.recv_timeout(Duration::from_millis(200))
+            {
+                saw_drop = true;
+            }
+        }
+        assert!(saw_drop, "the watch reports the daemon going away");
+        let (stop2, handle2) = spawn_daemon(&endpoint, &["fake-a"]);
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut reconnected = false;
+        while Instant::now() < until && !reconnected {
+            if let Ok(BridgeEvent::Connected { .. }) = rx.recv_timeout(Duration::from_millis(200)) {
+                reconnected = true;
+            }
+        }
+        assert!(reconnected, "the watch reconnects after the daemon returns");
+        watch_stop.store(true, Ordering::SeqCst);
+        stop2.store(true, Ordering::SeqCst);
+        handle2.join().expect("daemon thread").expect("daemon stop");
+        let until = Instant::now() + Duration::from_secs(5);
+        while !watch.is_finished() && Instant::now() < until {
+            thread::sleep(Duration::from_millis(20));
+        }
         watch.join().expect("watch thread");
         cleanup_endpoint(&endpoint);
     }

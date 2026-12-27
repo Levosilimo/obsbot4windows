@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { BridgeError, BridgeEvent, HelloOk, StateReply } from "./types";
+import type { BridgeError, BridgeEvent, CommandReply, HelloOk, StateReply } from "./types";
 
 export function hello(): Promise<HelloOk> {
   return invoke<HelloOk>("bridge_hello");
@@ -8,6 +8,18 @@ export function hello(): Promise<HelloOk> {
 
 export function getState(device: string, paths: string[] | null = null): Promise<StateReply> {
   return invoke<StateReply>("bridge_get", { device, paths });
+}
+
+export function setLeaf(device: string, path: string, value: unknown): Promise<CommandReply> {
+  return invoke<CommandReply>("bridge_set", { device, path, value });
+}
+
+export function act(
+  device: string,
+  action: string,
+  params: Record<string, unknown>,
+): Promise<CommandReply> {
+  return invoke<CommandReply>("bridge_do", { device, action, params });
 }
 
 export function onBridgeEvent(handler: (event: BridgeEvent) => void): Promise<UnlistenFn> {

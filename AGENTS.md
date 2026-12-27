@@ -18,7 +18,7 @@ Repository: `Levosilimo/obsbot4windows`, a Windows port of `hellwand/obsbot4linu
 - `cargo fmt --check`
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace --locked`
-- On Windows: the same three commands with the MSVC toolchain, plus `npm ci` and `npm run build` in `app/` before cargo clippy/test so the Tauri context has `app/dist`; build the production desktop app with `npm run tauri build -- --no-bundle` in `app/` (plain `cargo build` embeds the dev URL).
+- On Windows: the same three commands with the MSVC toolchain, plus `npm ci`, `npm run check`, `npm test` and `npm run build` in `app/` before cargo clippy/test so the Tauri context has `app/dist`; build the production desktop app with `npm run tauri build -- --no-bundle` in `app/` (plain `cargo build` embeds the dev URL).
 - `lefthook` pre-commit runs format, clippy, the doctrine gates and aislop; the full `cargo test --workspace --locked` runs on pre-push and in CI. `bunx @commitlint/cli@21 --edit <file>` checks the message; `bunx block-no-verify` forbids bypasses.
 
 ## Module map
@@ -87,11 +87,14 @@ Desktop app (#13):
 - `app/src-tauri/src/lib.rs` - crate root exposing the bridge and Windows `run` entry.
 - `app/src-tauri/src/main.rs` - binary entry point calling the Windows app entry and rejecting other platforms.
 - `app/src-tauri/src/bridge.rs` - protocol-2 daemon bridge: endpoint attachment or embedded fake/real daemon, typed hello/get replies, event watch loop, fake CLI argument parser and bridge tests.
-- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands, single-instance plugin, event emission and app lifecycle.
-- `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts.
-- `app/vite.config.ts`, `app/svelte.config.js`, `app/tsconfig.json`, `app/index.html` - frontend build and type-check configuration.
+- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`), single-instance plugin, event emission and app lifecycle.
+- `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts (`check`, `test`, `build`).
+- `app/vite.config.ts`, `app/svelte.config.js`, `app/tsconfig.json`, `app/index.html` - frontend build, Vitest, type-check and JSON fixture configuration.
 - `app/src/main.ts` - Svelte mount point.
-- `app/src/App.svelte`, `app/src/styles.css` - read-only Overview, Devices and Describe views over the protocol bridge.
+- `app/src/App.svelte`, `app/src/styles.css` - generated Overview, grouped control panels, Devices and Describe views with live state, gating, confirmations and disconnect handling over the protocol bridge.
+- `app/src/SettingRow.svelte`, `app/src/FieldControl.svelte`, `app/src/ActionCard.svelte`, `app/src/PromptModal.svelte` - setting/action editors, typed controls, validation and confirmation prompts.
+- `app/src/labels.ts`, `app/src/logic.ts` - Tiny 2 Lite labels, help text, enum value labels, panel generation, validation, gating and display logic.
+- `app/src/logic.test.ts` - Vitest tests over the real Tiny 2 Lite description, labels, gating, validation, drafts, action parameters and display formatting.
 - `app/src/api.ts`, `app/src/types.ts` - Tauri invoke/listen wrappers and protocol 2 TypeScript types.
 
 ## Hardware

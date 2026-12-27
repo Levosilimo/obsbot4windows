@@ -1,5 +1,8 @@
-use crate::bridge::{BridgeError, DesktopBridge, StateReply, parse_fake_args, watch_endpoint};
+use crate::bridge::{
+    BridgeError, CommandReply, DesktopBridge, StateReply, parse_fake_args, watch_endpoint,
+};
 use obsbot_proto::HelloOk;
+use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager, RunEvent, State};
@@ -26,6 +29,26 @@ fn bridge_get(
     paths: Option<Vec<String>>,
 ) -> Result<StateReply, BridgeError> {
     state.bridge()?.get(&device, paths)
+}
+
+#[tauri::command]
+fn bridge_set(
+    state: State<'_, DesktopState>,
+    device: String,
+    path: String,
+    value: Value,
+) -> Result<CommandReply, BridgeError> {
+    state.bridge()?.set(&device, &path, value)
+}
+
+#[tauri::command]
+fn bridge_do(
+    state: State<'_, DesktopState>,
+    device: String,
+    action: String,
+    params: Value,
+) -> Result<CommandReply, BridgeError> {
+    state.bridge()?.act(&device, &action, params)
 }
 
 pub fn run() {
@@ -62,7 +85,12 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![bridge_hello, bridge_get])
+        .invoke_handler(tauri::generate_handler![
+            bridge_hello,
+            bridge_get,
+            bridge_set,
+            bridge_do
+        ])
         .build(tauri::generate_context!())
         .expect("cannot build OBSBot4Windows");
     app.run(|app_handle, event| {

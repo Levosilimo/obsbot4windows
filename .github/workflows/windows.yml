@@ -30,6 +30,8 @@ jobs:
         working-directory: app
         run: |
           npm ci
+          npm run check
+          npm test
           npm run build
       - name: Resolve package version
         id: meta

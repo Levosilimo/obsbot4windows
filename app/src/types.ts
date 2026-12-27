@@ -100,6 +100,12 @@ export interface StateReply {
   state: State;
 }
 
+export interface CommandReply {
+  rev: number;
+  result?: Record<string, unknown> | null;
+  state?: State | null;
+}
+
 export interface BridgeError {
   code: string;
   message: string;

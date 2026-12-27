@@ -3,7 +3,8 @@ mod bridge;
 mod desktop;
 
 pub use bridge::{
-    BridgeError, BridgeEvent, DesktopBridge, StateReply, parse_fake_args, watch_endpoint,
+    BridgeError, BridgeEvent, CommandReply, DesktopBridge, StateReply, parse_fake_args,
+    watch_endpoint, watch_hello,
 };
 
 #[cfg(windows)]

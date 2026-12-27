@@ -2,85 +2,158 @@
   import { onMount } from "svelte";
   import type { UnlistenFn } from "@tauri-apps/api/event";
   import * as api from "./api";
-  import type { Action, Bound, BridgeError, BridgeEvent, Device, HelloOk, RevState, Setting, State, UnitSpec } from "./types";
+  import ActionCard from "./ActionCard.svelte";
+  import PromptModal from "./PromptModal.svelte";
+  import SettingRow from "./SettingRow.svelte";
+  import { actionLabel, sectionLabel, settingLabel, valueLabel } from "./labels";
+  import {
+    actionTitle,
+    conditionSummary,
+    displayValue,
+    gateAction,
+    gateSetting,
+    panelsForDevice,
+    sleepSummary,
+    valueAt,
+    warningSummary,
+    type ConfirmRequest,
+    type Gate,
+    type GateContext,
+    type PromptRequest,
+  } from "./logic";
+  import type {
+    Action,
+    Bound,
+    BridgeError,
+    BridgeEvent,
+    Device,
+    HelloOk,
+    RevState,
+    Setting,
+    State,
+    UnitSpec,
+  } from "./types";
 
-  type View = "overview" | "devices" | "describe";
+  interface GroupView {
+    label: string;
+    items: Array<[string, Setting]>;
+  }
 
-  const groupLabels: Record<string, string> = {
-    image: "Image",
-    exposure: "Exposure",
-    focus: "Focus",
-    framing: "Framing",
-    zoom: "Zoom",
-    tracking: "Tracking",
-    gimbal: "Gimbal",
-    gestures: "Gestures",
-    zone: "Zones",
-    hand: "Hand",
-    audio: "Audio",
-    led: "LED",
-    usb: "USB",
-    sleep: "Sleep",
-    power_on: "Power on",
-    on_air: "On air",
-    presets: "Presets",
-    views: "Views",
-  };
-
-  const overviewPaths: Array<[string, string]> = [
-    ["asleep", "Camera state"],
-    ["on_air.active", "On air"],
-    ["on_air.apps", "Using the camera"],
-    ["tracking.mode", "Tracking mode"],
-    ["gimbal.pan", "Pan"],
-    ["gimbal.tilt", "Tilt"],
-    ["zoom.factor", "Zoom"],
-    ["exposure.mode", "Exposure mode"],
-    ["image.brightness", "Brightness"],
-    ["image.white_balance.auto", "Auto white balance"],
-    ["image.frame_rate", "Frame rate"],
-    ["audio.enabled", "Audio"],
-  ];
+  interface QuickRow {
+    path: string;
+    label: string;
+    text: string;
+  }
 
   let snapshot = $state<HelloOk | null>(null);
   let devices = $state<Device[]>([]);
   let states = $state<Record<string, RevState>>({});
   let selectedId = $state<string | null>(null);
-  let view = $state<View>("overview");
+  let view = $state<string>("overview");
   let connected = $state(false);
   let connecting = $state(true);
   let loadingState = $state(false);
   let error = $state<BridgeError | null>(null);
+  let notice = $state<string | null>(null);
   let lastEventAt = $state<string | null>(null);
   let watchMessage = $state<string | null>(null);
+  let busy = $state<string | null>(null);
+  let promptRequest = $state<PromptRequest | null>(null);
+  let promptResolve: ((value: string | null) => void) | null = null;
 
   let selected = $derived(devices.find((device) => device.id === selectedId) ?? devices[0] ?? null);
   let selectedState = $derived<State | null>(selected && states[selected.id] ? states[selected.id].state : null);
   let selectedRev = $derived(selected && states[selected.id] ? states[selected.id].rev : null);
-  let overviewRows = $derived(
-    overviewPaths
-      .map(([path, label]) => ({ path, label, value: valueAt(selectedState, path) }))
-      .filter((row) => row.value !== undefined),
+  let panels = $derived(selected ? panelsForDevice(selected) : []);
+  let isTools = $derived(view === "devices" || view === "describe");
+  let activePanel = $derived(
+    panels.find((panel) => panel.id === view) ?? panels.find((panel) => panel.id === "overview") ?? panels[0] ?? null,
   );
-  let settingEntries = $derived(
-    selected ? Object.entries(selected.settings).sort(([left], [right]) => left.localeCompare(right)) : [],
-  );
-  let settingGroups = $derived(groupSettings(settingEntries));
-  let actionEntries = $derived(
-    selected ? Object.entries(selected.actions).sort(([left], [right]) => left.localeCompare(right)) : [],
-  );
+  let gateContext = $derived<GateContext>({ connected, busy: busy !== null });
+  let settingGates = $derived.by(() => {
+    const gates: Record<string, Gate> = {};
+    if (selected) {
+      for (const [path, setting] of Object.entries(selected.settings)) {
+        gates[path] = gateSetting(path, setting, selected, selectedState, gateContext);
+      }
+    }
+    return gates;
+  });
+  let actionGates = $derived.by(() => {
+    const gates: Record<string, Gate> = {};
+    if (selected) {
+      for (const [name, action] of Object.entries(selected.actions)) {
+        gates[name] = gateAction(action, selected, selectedState, gateContext);
+      }
+    }
+    return gates;
+  });
+  let activeSettingGroups = $derived.by<GroupView[]>(() => {
+    if (!selected || !activePanel) {
+      return [];
+    }
+    const groups: GroupView[] = [];
+    for (const path of activePanel.settings) {
+      const setting = selected.settings[path];
+      if (!setting) {
+        continue;
+      }
+      const label = sectionLabel(path) ?? activePanel.label;
+      let group = groups.find((item) => item.label === label);
+      if (!group) {
+        group = { label, items: [] };
+        groups.push(group);
+      }
+      group.items.push([path, setting]);
+    }
+    return groups;
+  });
+  let overviewLiveRows = $derived.by<QuickRow[]>(() => {
+    if (!selected || !activePanel || activePanel.id !== "overview") {
+      return [];
+    }
+    const paths = [...new Set([...activePanel.settings, ...activePanel.quickSettings.map((item) => item.path)])];
+    const rows: QuickRow[] = [];
+    for (const path of paths) {
+      const setting = selected.settings[path];
+      if (!setting) {
+        continue;
+      }
+      rows.push({
+        path,
+        label: settingLabel(path, setting.label),
+        text: displayValue(setting, valueAt(selectedState, path), path),
+      });
+    }
+    return rows;
+  });
+  let asleep = $derived(valueAt(selectedState, "asleep") === true);
+  let onAir = $derived(valueAt(selectedState, "on_air.active") === true);
+  let onAirApps = $derived(valueAt(selectedState, "on_air.apps"));
+  let usbFacts = $derived(selected?.usb ?? null);
   let limitEntries = $derived(selected ? Object.entries(selected.limits) : []);
+  let settingsCount = $derived(selected ? Object.keys(selected.settings).length : 0);
+  let actionsCount = $derived(selected ? Object.keys(selected.actions).length : 0);
 
   function applyHello(next: HelloOk): void {
     snapshot = next;
     devices = next.devices;
-    states = next.states;
+    const ids = new Set(next.devices.map((device) => device.id));
+    states = Object.fromEntries(Object.entries(next.states).filter(([id]) => ids.has(id)));
     connected = true;
     connecting = false;
     watchMessage = null;
+    lastEventAt = new Date().toLocaleTimeString();
     if (!selectedId || !next.devices.some((device) => device.id === selectedId)) {
       selectedId = next.devices[0]?.id ?? null;
     }
+  }
+
+  function applyState(id: string, rev: number, state: State): void {
+    if (!devices.some((device) => device.id === id)) {
+      return;
+    }
+    states = { ...states, [id]: { rev, state } };
   }
 
   function handleEvent(event: BridgeEvent): void {
@@ -88,14 +161,30 @@
     if (event.kind === "connected") {
       applyHello(event.hello);
     } else if (event.kind === "state") {
-      states = { ...states, [event.device]: { rev: event.rev, state: event.state } };
+      if (devices.some((device) => device.id === event.device)) {
+        applyState(event.device, event.rev, event.state);
+      }
     } else if (event.kind === "devices") {
       devices = event.devices;
-      if (selectedId && !event.devices.some((device) => device.id === selectedId)) {
+      const ids = new Set(event.devices.map((device) => device.id));
+      states = Object.fromEntries(Object.entries(states).filter(([id]) => ids.has(id)));
+      if (!selectedId || !ids.has(selectedId)) {
         selectedId = event.devices[0]?.id ?? null;
+      }
+      if (selectedId) {
+        const available = panelsForDevice(event.devices.find((device) => device.id === selectedId) ?? event.devices[0]);
+        if (!isTools && !available.some((panel) => panel.id === view)) {
+          view = "overview";
+        }
       }
     } else if (event.kind === "disconnected") {
       connected = false;
+      connecting = false;
+      snapshot = null;
+      devices = [];
+      states = {};
+      selectedId = null;
+      busy = null;
       watchMessage = event.message;
     }
   }
@@ -114,15 +203,15 @@
     }
   }
 
-  async function refreshState(id: string | null = selectedId): Promise<void> {
+  async function refreshState(): Promise<void> {
+    const id = selectedId;
     if (!id) {
       return;
     }
     loadingState = true;
     try {
       const reply = await api.getState(id);
-      states = { ...states, [id]: { rev: reply.rev, state: reply.state } };
-      connected = true;
+      applyState(id, reply.rev, reply.state);
       error = null;
     } catch (failure) {
       error = api.toBridgeError(failure);
@@ -131,75 +220,162 @@
     }
   }
 
+  async function reconcileState(id: string): Promise<void> {
+    try {
+      const reply = await api.getState(id);
+      applyState(id, reply.rev, reply.state);
+    } catch {
+      return;
+    }
+  }
+
   function selectDevice(id: string): void {
     selectedId = id;
     error = null;
-    view = "overview";
-    void refreshState(id);
-  }
-
-  function valueAt(state: State | null, path: string): unknown {
-    if (!state) {
-      return undefined;
-    }
-    let node: unknown = state;
-    for (const part of path.split(".")) {
-      if (node && typeof node === "object" && part in node) {
-        node = (node as Record<string, unknown>)[part];
-      } else {
-        return undefined;
+    notice = null;
+    const device = devices.find((item) => item.id === id);
+    if (device && view !== "devices" && view !== "describe") {
+      const available = panelsForDevice(device);
+      if (!available.some((panel) => panel.id === view)) {
+        view = "overview";
       }
     }
-    return node;
+    void refreshState();
   }
 
-  function displayValue(value: unknown): string {
-    if (value === undefined) {
-      return "—";
+  function pendingFor(path: string): unknown {
+    const pending = selectedState?.pending;
+    if (!pending || !(path in pending)) {
+      return undefined;
     }
-    if (value === null) {
-      return "not set";
-    }
-    if (typeof value === "boolean") {
-      return value ? "on" : "off";
-    }
-    if (typeof value === "number") {
-      return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
-    }
-    if (typeof value === "string") {
-      return value;
-    }
-    if (Array.isArray(value)) {
-      return value.length === 0
-        ? "none"
-        : value
-            .map((item) => {
-              if (item && typeof item === "object" && "name" in item) {
-                return String((item as { name: unknown }).name);
-              }
-              return JSON.stringify(item);
-            })
-            .join(", ");
-    }
-    return JSON.stringify(value);
+    return pending[path];
   }
 
-  function groupSettings(entries: Array<[string, Setting]>): Array<{ name: string; label: string; items: Array<[string, Setting]> }> {
-    const groups = new Map<string, Array<[string, Setting]>>();
-    for (const entry of entries) {
-      const name = entry[0].split(".")[0];
-      const group = groups.get(name) ?? [];
-      group.push(entry);
-      groups.set(name, group);
-    }
-    return Array.from(groups.entries()).map(([name, items]) => ({
-      name,
-      label: groupLabels[name] ?? name,
-      items,
-    }));
+  function unreadFor(path: string): boolean {
+    return selectedState?.unread?.includes(path) ?? false;
   }
 
-  function boundText(bound: Bound): string {
+  function openPrompt(request: PromptRequest): Promise<string | null> {
+    if (promptRequest) {
+      return Promise.resolve(null);
+    }
+    return new Promise((resolve) => {
+      promptResolve = resolve;
+      promptRequest = request;
+    });
+  }
+
+  function choosePrompt(value: string | null): void {
+    const resolve = promptResolve;
+    promptResolve = null;
+    promptRequest = null;
+    resolve?.(value);
+  }
+
+  async function askConfirm(request: ConfirmRequest): Promise<boolean> {
+    const choice = await openPrompt({
+      title: request.title,
+      message: request.message,
+      details: request.details,
+      options: [
+        { label: "Cancel", value: null },
+        {
+          label: request.confirmLabel,
+          value: "confirm",
+          primary: !request.danger,
+          danger: request.danger,
+        },
+      ],
+    });
+    return choice === "confirm";
+  }
+
+  async function askTrackingStep(actionName: string, mode: string): Promise<boolean> {
+    const action = selected?.actions[actionName];
+    const title = action ? actionTitle(actionName, action) : actionName;
+    const choice = await openPrompt({
+      title: "Gimbal movement while tracking",
+      message: `Tracking is currently ${valueLabel(mode)}. Moves and turns do not stop tracking on their own.`,
+      details: [`${title} leaves tracking as it is unless tracking is stopped first.`],
+      options: [
+        { label: "Cancel", value: null },
+        { label: "Move without stopping tracking", value: "continue", primary: true },
+        { label: "Stop tracking first, then move", value: "stop" },
+      ],
+    });
+    if (choice === "stop") {
+      return applyLeaf("tracking.mode", "static");
+    }
+    return choice === "continue";
+  }
+
+  async function applyLeaf(path: string, value: unknown): Promise<boolean> {
+    const device = selected;
+    if (!device) {
+      return false;
+    }
+    busy = `set ${path}`;
+    error = null;
+    notice = null;
+    try {
+      const reply = await api.setLeaf(device.id, path, value);
+      if (reply.state) {
+        applyState(device.id, reply.rev, reply.state);
+      } else {
+        void reconcileState(device.id);
+      }
+      const setting = device.settings[path];
+      notice = `${setting ? settingLabel(path, setting.label) : path} saved (rev ${reply.rev})`;
+      return true;
+    } catch (failure) {
+      const failureError = api.toBridgeError(failure);
+      error = failureError;
+      if (failureError.rev !== undefined) {
+        void reconcileState(device.id);
+      }
+      return false;
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function runAction(
+    name: string,
+    params: Record<string, unknown>,
+  ): Promise<{ ok: boolean; result?: Record<string, unknown> | null }> {
+    const device = selected;
+    if (!device) {
+      return { ok: false };
+    }
+    busy = `do ${name}`;
+    error = null;
+    notice = null;
+    try {
+      const reply = await api.act(device.id, name, params);
+      if (reply.state) {
+        applyState(device.id, reply.rev, reply.state);
+      } else {
+        void reconcileState(device.id);
+      }
+      const action = device.actions[name];
+      notice = `${action ? actionLabel(name, action.label) : name} sent (rev ${reply.rev})`;
+      return { ok: true, result: reply.result ?? null };
+    } catch (failure) {
+      const failureError = api.toBridgeError(failure);
+      error = failureError;
+      if (failureError.rev !== undefined) {
+        void reconcileState(device.id);
+      }
+      return { ok: false };
+    } finally {
+      busy = null;
+    }
+  }
+
+  function boundText(bound: Bound | undefined): string {
+    if (bound === undefined) {
+      return "−∞/+∞";
+    }
     if (typeof bound === "number") {
       return String(bound);
     }
@@ -208,7 +384,10 @@
       .join(", ");
   }
 
-  function unitText(unit: UnitSpec): string {
+  function unitText(unit: UnitSpec | undefined): string {
+    if (unit === undefined) {
+      return "";
+    }
     if (typeof unit === "string") {
       return unit;
     }
@@ -217,20 +396,25 @@
       .join(", ");
   }
 
-  function settingFacts(setting: Setting): string[] {
-    const facts: string[] = [];
+  function describeFacts(setting: Setting): string {
+    const facts: string[] = [setting.type];
+    if (setting.readonly) {
+      facts.push("read-only");
+    }
+    if (setting.writable_null) {
+      facts.push("null writable");
+    }
+    if (setting.optional) {
+      facts.push("optional");
+    }
     if (setting.values?.length) {
-      facts.push(`values: ${setting.values.join(" | ")}`);
+      facts.push(`values ${setting.values.join(" | ")}`);
     }
     if (setting.writable?.length) {
-      facts.push(`writable: ${setting.writable.join(" | ")}`);
+      facts.push(`writable ${setting.writable.join(" | ")}`);
     }
-    const min = setting.min;
-    const max = setting.max;
-    if (min !== undefined || max !== undefined) {
-      const low = min !== undefined ? boundText(min) : "−∞";
-      const high = max !== undefined ? boundText(max) : "+∞";
-      facts.push(`range ${low} .. ${high}`);
+    if (setting.min !== undefined || setting.max !== undefined) {
+      facts.push(`range ${boundText(setting.min)} .. ${boundText(setting.max)}`);
     }
     if (setting.step !== undefined) {
       facts.push(`step ${boundText(setting.step)}`);
@@ -241,493 +425,587 @@
     if (setting.max_len !== undefined) {
       facts.push(`max ${setting.max_len} chars`);
     }
-    if (setting.readonly) {
-      facts.push("read-only");
-    }
-    if (setting.writable_null) {
-      facts.push("null writable");
-    }
-    if (setting.nullable) {
-      facts.push("nullable");
-    }
     if (setting.asleep) {
-      facts.push(`asleep: ${setting.asleep}`);
+      facts.push(`asleep ${sleepSummary(setting.asleep)}`);
+    }
+    if (setting.requires?.length) {
+      facts.push(`requires ${conditionSummary(setting.requires).join("; ")}`);
     }
     if (setting.warning?.length) {
-      facts.push(`warning: ${setting.warning.join(", ")}`);
+      facts.push(`warning ${warningSummary(setting.warning).join("; ")}`);
     }
-    if (setting.settle_ms !== undefined) {
-      facts.push(`settles in ${setting.settle_ms} ms`);
-    }
-    for (const requirement of setting.requires ?? []) {
-      facts.push(`requires ${requirement.path} = ${displayValue(requirement.equals)}`);
+    if (setting.default !== undefined) {
+      facts.push(`default ${JSON.stringify(setting.default)}`);
     }
     if (setting.live) {
       facts.push(`live ${setting.live}`);
     }
-    if (setting.optional) {
-      facts.push("optional");
+    if (setting.settle_ms !== undefined) {
+      facts.push(`settles ${setting.settle_ms} ms`);
     }
-    return facts;
+    if (setting.readback === false) {
+      facts.push("no readback");
+    }
+    if (setting.no_effect) {
+      facts.push("no effect");
+    }
+    if (setting.item) {
+      facts.push(`item fields ${Object.keys(setting.item).join(", ")}`);
+    }
+    return facts.join(" · ");
   }
 
-  function actionFacts(action: Action): string[] {
-    const facts: string[] = [];
+  function actionFacts(name: string, action: Action): string {
+    const facts: string[] = [action.label];
     if (action.asleep) {
-      facts.push(`asleep: ${action.asleep}`);
+      facts.push(sleepSummary(action.asleep));
+    }
+    if (action.requires?.length) {
+      facts.push(`requires ${conditionSummary(action.requires).join("; ")}`);
     }
     if (action.warning?.length) {
-      facts.push(`warning: ${action.warning.join(", ")}`);
+      facts.push(`warning ${warningSummary(action.warning).join("; ")}`);
     }
-    for (const requirement of action.requires ?? []) {
-      facts.push(`requires ${requirement.path} = ${displayValue(requirement.equals)}`);
+    if (Object.keys(action.params).length > 0) {
+      facts.push(`params ${Object.keys(action.params).join(", ")}`);
     }
-    return facts;
+    if (action.result && Object.keys(action.result).length > 0) {
+      facts.push(`result ${Object.keys(action.result).join(", ")}`);
+    }
+    return `${name} · ${facts.join(" · ")}`;
   }
 
-  function actionParams(action: Action): Array<[string, Setting]> {
-    return Object.entries(action.params).sort(([left], [right]) => left.localeCompare(right));
-  }
-
-  function actionResults(action: Action): Array<[string, Setting]> {
-    return Object.entries(action.result ?? {});
-  }
-
-  function statusLabel(device: Device): string {
-    const state = states[device.id]?.state;
-    if (!device.available) {
-      return "unavailable";
+  function appListText(value: unknown): string {
+    if (!Array.isArray(value)) {
+      return "";
     }
-    if (valueAt(state ?? null, "asleep") === true) {
-      return "asleep";
-    }
-    if (valueAt(state ?? null, "on_air.active") === true) {
-      return "on air";
-    }
-    return "ready";
-  }
-
-  function supportClass(support: string): string {
-    return support === "tested" ? "tested" : support === "untested" ? "untested" : "unsupported";
+    return value
+      .map((item) => {
+        if (item && typeof item === "object" && "name" in item) {
+          return String((item as { name: unknown }).name);
+        }
+        return JSON.stringify(item);
+      })
+      .join(", ");
   }
 
   onMount(() => {
-    let active = true;
-    let unlisten: UnlistenFn | null = null;
-    void api.onBridgeEvent((event) => {
-      if (active) {
-        handleEvent(event);
+    let dispose: UnlistenFn | null = null;
+    let stopped = false;
+    void (async () => {
+      try {
+        const unlisten = await api.onBridgeEvent(handleEvent);
+        if (stopped) {
+          unlisten();
+        } else {
+          dispose = unlisten;
+        }
+      } catch (failure) {
+        error = api.toBridgeError(failure);
       }
-    }).then((stop) => {
-      if (active) {
-        unlisten = stop;
-      } else {
-        stop();
-      }
-    });
-    void loadInitial();
+      await loadInitial();
+    })();
     return () => {
-      active = false;
-      unlisten?.();
+      stopped = true;
+      dispose?.();
     };
   });
 </script>
 
-<main class="shell">
+<div class="app-shell">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" width="28" height="28">
-          <rect x="4" y="8" width="20" height="16" rx="4" fill="currentColor" opacity="0.2" />
-          <circle cx="14" cy="16" r="5" fill="currentColor" />
-          <path d="M23 13l5-3v12l-5-3z" fill="currentColor" />
-        </svg>
-      </div>
+      <div class="brand-mark" aria-hidden="true"></div>
       <div>
-        <div class="brand-name">OBSBot4Windows</div>
-        <div class="brand-tag">Tiny 2 Lite desktop control</div>
+        <div class="brand-title">OBSBot4Windows</div>
+        <div class="brand-subtitle">Desktop control</div>
       </div>
     </div>
 
-    <nav class="nav" aria-label="Sections">
-      <button class={view === "overview" ? "active" : ""} onclick={() => (view = "overview")}>
-        <span class="nav-dot"></span>
-        Overview
+    <label class="device-picker">
+      <span>Camera</span>
+      <select
+        value={selected?.id ?? selectedId ?? ""}
+        disabled={devices.length === 0}
+        onchange={(event) => selectDevice(event.currentTarget.value)}
+      >
+        {#if devices.length === 0}
+          <option value="">No cameras</option>
+        {/if}
+        {#each devices as device (device.id)}
+          <option value={device.id}>{device.name} · {device.model}</option>
+        {/each}
+      </select>
+    </label>
+
+    <nav class="nav" aria-label="Workspace">
+      {#if panels.length > 0}
+        <div class="nav-section">Camera</div>
+        {#each panels as panel (panel.id)}
+          <button
+            type="button"
+            class="nav-item"
+            class:active={!isTools && activePanel?.id === panel.id}
+            data-panel={panel.id}
+            onclick={() => {
+              view = panel.id;
+              error = null;
+              notice = null;
+            }}
+          >
+            <span>{panel.label}</span>
+            <span class="nav-count">{panel.settings.length + panel.actions.length}</span>
+          </button>
+        {/each}
+      {/if}
+      <div class="nav-section">Tools</div>
+      <button
+        type="button"
+        class="nav-item"
+        class:active={view === "devices"}
+        data-panel="devices"
+        onclick={() => {
+          view = "devices";
+          error = null;
+          notice = null;
+        }}
+      >
+        <span>Devices</span>
+        <span class="nav-count">{devices.length}</span>
       </button>
-      <button class={view === "devices" ? "active" : ""} onclick={() => (view = "devices")}>
-        <span class="nav-dot"></span>
-        Devices
-        <span class="count">{devices.length}</span>
-      </button>
-      <button class={view === "describe" ? "active" : ""} onclick={() => (view = "describe")}>
-        <span class="nav-dot"></span>
-        Describe
+      <button
+        type="button"
+        class="nav-item"
+        class:active={view === "describe"}
+        data-panel="describe"
+        disabled={!selected}
+        onclick={() => {
+          view = "describe";
+          error = null;
+          notice = null;
+        }}
+      >
+        <span>Description</span>
       </button>
     </nav>
 
-    <div class="sidebar-section">
-      <label class="field-label" for="device-select">Camera</label>
-      {#if devices.length > 0}
-        <select
-          id="device-select"
-          class="device-select"
-          value={selected?.id ?? ""}
-          onchange={(event) => selectDevice((event.currentTarget as HTMLSelectElement).value)}
-        >
-          {#each devices as device (device.id)}
-            <option value={device.id}>{device.name} · {device.model}</option>
-          {/each}
-        </select>
-      {:else}
-        <div class="empty-small">No cameras discovered</div>
-      {/if}
-    </div>
-
     <div class="sidebar-footer">
-      <div class={`connection-card${connected ? " online" : ""}`}>
-        <span class="status-dot"></span>
-        <div>
-          <div class="connection-title">{connected ? "Daemon connected" : connecting ? "Connecting" : "Daemon offline"}</div>
-          <div class="connection-detail">
-            {#if snapshot}
-              protocol {snapshot.protocol} · daemon {snapshot.daemon}
-            {:else}
-              {watchMessage ?? "Waiting for protocol 2"}
-            {/if}
-          </div>
-        </div>
+      <div class="status-line">
+        <span class="status-dot" class:online={connected} class:offline={!connected}></span>
+        {#if connected}
+          Online{#if selectedRev !== null} · rev {selectedRev}{/if}
+        {:else}
+          Offline
+        {/if}
       </div>
-      <div class="footnote">Read-only shell · protocol 2 over local IPC</div>
+      {#if lastEventAt}
+        <div class="event-time">Last event {lastEventAt}</div>
+      {/if}
+      {#if busy}
+        <div class="busy-line">{busy}…</div>
+      {/if}
     </div>
   </aside>
 
-  <section class="content">
+  <main class="main">
     <header class="topbar">
       <div>
-        <div class="eyebrow">Windows desktop app</div>
-        <h1>{view === "overview" ? "Overview" : view === "devices" ? "Devices" : "Describe"}</h1>
+        <h1>{#if view === "devices"}Devices{:else if view === "describe"}Device description{:else}{activePanel?.label ?? "Camera"}{/if}</h1>
+        <p class="subtitle">
+          {#if selected}
+            {selected.name} · {selected.model}
+            {#if selectedRev !== null} · rev {selectedRev}{/if}
+          {:else}
+            OBSBOT4Windows desktop
+          {/if}
+        </p>
       </div>
       <div class="topbar-actions">
-        <span class={`pill ${connected ? "pill-online" : "pill-offline"}`}>
-          <span class="pill-dot"></span>
-          {connected ? "Connected" : "Offline"}
+        <span class="status-pill" class:online={connected} class:offline={!connected}>
+          <span class="status-dot" class:online={connected} class:offline={!connected}></span>
+          {connected ? "Connected" : "Disconnected"}
         </span>
-        <button class="button ghost" disabled={loadingState || !selected} onclick={() => void refreshState()}>
+        <button
+          type="button"
+          class="btn ghost"
+          disabled={!selected || loadingState || !connected}
+          onclick={() => void refreshState()}
+        >
           {loadingState ? "Refreshing…" : "Refresh state"}
         </button>
       </div>
     </header>
 
     {#if error}
-      <div class="banner error" role="alert">
+      <div class="banner error-banner" role="alert" data-testid="error-banner">
         <div>
           <strong>{error.code}</strong>
           <span>{error.message}</span>
           {#if error.failed}
-            <span class="banner-detail">failed: {error.failed}</span>
+            <span class="error-detail">failed: {error.failed}</span>
+          {/if}
+          {#if error.applied && error.applied.length > 0}
+            <span class="error-detail">applied before failure: {error.applied.join(", ")}</span>
           {/if}
         </div>
-        <button class="banner-close" aria-label="Dismiss error" onclick={() => (error = null)}>×</button>
+        <button type="button" class="btn ghost small" onclick={() => (error = null)}>Dismiss</button>
       </div>
     {/if}
-
-    {#if watchMessage && !connected}
-      <div class="banner warning" role="status">
-        <span>{watchMessage}</span>
+    {#if notice}
+      <div class="banner notice-banner" role="status" data-testid="notice-banner">
+        <span>{notice}</span>
+        <button type="button" class="btn ghost small" onclick={() => (notice = null)}>Dismiss</button>
       </div>
     {/if}
+    {#if watchMessage}
+      <div class="banner warning-banner" role="status">
+        <span>{connected ? watchMessage : `Daemon disconnected: ${watchMessage}. Waiting for it to return.`}</span>
+      </div>
+    {/if}
+    {#if connecting && !connected}
+      <div class="banner info-banner">Connecting to the camera daemon…</div>
+    {/if}
 
-    {#if view === "overview"}
-      {#if !snapshot && connecting}
-        <div class="panel placeholder">
-          <div class="spinner"></div>
-          <div>Connecting to the OBSBot4Windows daemon…</div>
-        </div>
-      {:else if selected}
-        <div class="hero panel">
-          <div class="hero-main">
-            <div class="hero-kicker">Selected camera</div>
-            <h2>{selected.name}</h2>
-            <div class="hero-tags">
-              <span class="tag mono">{selected.model}</span>
-              <span class="tag {supportClass(selected.support)}">{selected.support}</span>
-              <span class="tag">USB {selected.usb.vendor}:{selected.usb.product}</span>
-              {#if selected.firmware}
-                <span class="tag">firmware {selected.firmware}</span>
-              {/if}
-              <span class="tag state-{statusLabel(selected).replace(" ", "-")}">{statusLabel(selected)}</span>
-            </div>
+    {#if view === "devices"}
+      <section class="view-section" data-view="devices">
+        <p class="panel-help">
+          Cameras reported by the daemon over the named pipe. Selecting a camera changes the workspace panel without
+          disconnecting it.
+        </p>
+        {#if devices.length === 0}
+          <div class="empty-state">
+            <h2>No cameras reported</h2>
+            <p>Start the daemon and connect an OBSBOT camera, then refresh.</p>
           </div>
-          <div class="hero-meta">
-            <div>
-              <span class="meta-label">Device id</span>
-              <span class="mono">{selected.id}</span>
-            </div>
-            <div>
-              <span class="meta-label">State revision</span>
-              <span class="mono">{selectedRev ?? "—"}</span>
-            </div>
-            <div>
-              <span class="meta-label">Video node</span>
-              <span class="mono">{selected.video_node ?? "—"}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid two">
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Live state</h3>
-              {#if selectedRev !== null}
-                <span class="muted mono">rev {selectedRev}</span>
-              {/if}
-            </div>
-            {#if overviewRows.length > 0}
-              <dl class="kv-list">
-                {#each overviewRows as row (row.path)}
-                  <div class="kv-row">
-                    <dt>{row.label}<span>{row.path}</span></dt>
-                    <dd class="mono">{displayValue(row.value)}</dd>
-                  </div>
-                {/each}
-              </dl>
-            {:else}
-              <div class="empty-small">No state values have arrived yet.</div>
-            {/if}
-          </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <h3>USB and hardware</h3>
-            </div>
-            <dl class="kv-list">
-              <div class="kv-row">
-                <dt>Product</dt>
-                <dd>{selected.usb.product_name ?? "—"}</dd>
-              </div>
-              <div class="kv-row">
-                <dt>USB revision</dt>
-                <dd class="mono">{selected.usb.bcd_device}</dd>
-              </div>
-              <div class="kv-row">
-                <dt>USB path</dt>
-                <dd class="mono">{selected.usb.path}</dd>
-              </div>
-              <div class="kv-row">
-                <dt>Serial present</dt>
-                <dd>{selected.usb.serial_present ? "yes" : "no"}</dd>
-              </div>
-              <div class="kv-row">
-                <dt>Interfaces</dt>
-                <dd class="mono">{selected.usb.interfaces.join(", ") || "—"}</dd>
-              </div>
-              <div class="kv-row">
-                <dt>Extension units</dt>
-                <dd class="mono">
-                  {#each selected.usb.extension_units as unit (unit.unit)}
-                    <span class="unit-chip">unit {unit.unit} · {unit.guid}</span>
-                  {:else}
-                    none
-                  {/each}
-                </dd>
-              </div>
-            </dl>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Capabilities at a glance</h3>
-            <button class="link" onclick={() => (view = "describe")}>Open description →</button>
-          </div>
-          <div class="stat-grid">
-            <div class="stat">
-              <div class="stat-number">{Object.keys(selected.settings).length}</div>
-              <div class="stat-label">settings described</div>
-            </div>
-            <div class="stat">
-              <div class="stat-number">{Object.keys(selected.actions).length}</div>
-              <div class="stat-label">actions described</div>
-            </div>
-            <div class="stat">
-              <div class="stat-number">{Object.keys(selected.limits).length}</div>
-              <div class="stat-label">limits described</div>
-            </div>
-            <div class="stat">
-              <div class="stat-number">{selectedState?.unread?.length ?? 0}</div>
-              <div class="stat-label">unread leaves</div>
-            </div>
-          </div>
-        </div>
-      {:else}
-        <div class="panel placeholder">
-          <div class="empty-icon">◎</div>
-          <h2>No camera found</h2>
-          <p>The daemon is reachable, but it reported no devices. Connect an OBSBOT Tiny 2 Lite or start the daemon in fake mode to explore the interface.</p>
-        </div>
-      {/if}
-    {:else if view === "devices"}
-      <div class="section-intro">Devices reported by the protocol 2 daemon. Select a card to focus it in Overview.</div>
-      <div class="device-grid">
-        {#each devices as device (device.id)}
-          <button class={`device-card${device.id === selected?.id ? " selected-device" : ""}`} onclick={() => selectDevice(device.id)}>
-            <div class="device-card-top">
-              <div>
-                <div class="device-name">{device.name}</div>
-                <div class="device-model mono">{device.model} · {device.id}</div>
-              </div>
-              <span class="tag {supportClass(device.support)}">{device.support}</span>
-            </div>
-            <div class="device-details">
-              <div><span>USB</span> {device.usb.vendor}:{device.usb.product}</div>
-              <div><span>Path</span> {device.usb.path}</div>
-              <div><span>Firmware</span> {device.firmware ?? "—"}</div>
-              <div><span>State</span> {statusLabel(device)}</div>
-            </div>
-            <div class="device-card-foot">
-              <span>{Object.keys(device.settings).length} settings · {Object.keys(device.actions).length} actions</span>
-              {#if device.id === selected?.id}
-                <span class="selected-label">Selected</span>
-              {/if}
-            </div>
-          </button>
         {:else}
-          <div class="panel placeholder">
-            <div class="empty-icon">◎</div>
-            <h2>No devices</h2>
-            <p>Start the daemon with a connected Tiny 2 Lite, or launch the app with <code>--fake</code>.</p>
-          </div>
-        {/each}
-      </div>
-    {:else if view === "describe"}
-      {#if selected}
-        <div class="section-intro">
-          Read-only description of <strong>{selected.name}</strong>. Every bound, value list and requirement comes from the daemon's protocol 2 <code>describe</code> data.
-        </div>
-        <div class="grid two describe-top">
-          <div class="panel">
-            <div class="panel-head">
-              <h3>Device entry</h3>
-              <span class="tag {supportClass(selected.support)}">{selected.support}</span>
-            </div>
-            <dl class="kv-list">
-              <div class="kv-row"><dt>Id</dt><dd class="mono">{selected.id}</dd></div>
-              <div class="kv-row"><dt>Name</dt><dd>{selected.name}</dd></div>
-              <div class="kv-row"><dt>Model</dt><dd class="mono">{selected.model}</dd></div>
-              <div class="kv-row"><dt>Serial</dt><dd class="mono">{selected.serial ?? "—"}</dd></div>
-              <div class="kv-row"><dt>Firmware</dt><dd class="mono">{selected.firmware ?? "—"}</dd></div>
-              <div class="kv-row"><dt>Available</dt><dd>{selected.available ? "yes" : "no"}</dd></div>
-            </dl>
-          </div>
-          <div class="panel">
-            <div class="panel-head"><h3>Limits</h3></div>
-            {#if limitEntries.length > 0}
-              <dl class="kv-list">
-                {#each limitEntries as [path, limit] (path)}
-                  <div class="kv-row"><dt class="mono">{path}</dt><dd class="mono">{limit}</dd></div>
-                {/each}
-              </dl>
-            {:else}
-              <div class="empty-small">No limits declared.</div>
-            {/if}
-          </div>
-        </div>
-
-        {#each settingGroups as group (group.name)}
-          <div class="panel group-panel">
-            <div class="panel-head">
-              <h3>{group.label} <span class="group-count">{group.items.length}</span></h3>
-              <span class="muted mono">{group.name}.*</span>
-            </div>
-            <div class="setting-list">
-              {#each group.items as [path, setting] (path)}
-                <div class={`setting-row${setting.readonly ? " readonly" : ""}`}>
-                  <div class="setting-title">
-                    <span class="setting-label">{setting.label}</span>
-                    <span class="mono setting-path">{path}</span>
-                    {#if setting.readonly}
-                      <span class="mini-tag">read-only</span>
-                    {/if}
+          <div class="device-grid">
+            {#each devices as device (device.id)}
+              <button
+                type="button"
+                class="device-card"
+                class:selected={selected?.id === device.id}
+                data-device={device.id}
+                onclick={() => selectDevice(device.id)}
+              >
+                <div class="device-card-head">
+                  <div>
+                    <div class="device-name">{device.name}</div>
+                    <div class="device-model">{device.model}</div>
                   </div>
-                  <div class="setting-value mono">
-                    {displayValue(valueAt(selectedState, path))}
-                  </div>
-                  <div class="setting-type mono">{setting.type}</div>
-                  {#if settingFacts(setting).length > 0}
-                    <div class="setting-facts">
-                      {#each settingFacts(setting) as fact}
-                        <span class="fact">{fact}</span>
-                      {/each}
-                    </div>
+                  {#if selected?.id === device.id}
+                    <span class="tag selected-tag">Selected</span>
                   {/if}
                 </div>
+                <div class="tags">
+                  <span class="tag">{device.support}</span>
+                  <span class="tag">{device.available ? "available" : "unavailable"}</span>
+                  {#if device.leased_by}
+                    <span class="tag warn-tag">leased by {device.leased_by}</span>
+                  {/if}
+                  {#if device.replaced_by}
+                    <span class="tag warn-tag">replaced by {device.replaced_by}</span>
+                  {/if}
+                  <span class="tag">USB {device.usb.vendor}:{device.usb.product}</span>
+                </div>
+                <dl class="device-facts">
+                  <div><dt>ID</dt><dd>{device.id}</dd></div>
+                  <div><dt>Serial</dt><dd>{device.serial ?? "not reported"}</dd></div>
+                  <div><dt>Firmware</dt><dd>{device.firmware ?? "not reported"}</dd></div>
+                  <div><dt>Video node</dt><dd>{device.video_node ?? "not reported"}</dd></div>
+                </dl>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </section>
+    {:else if view === "describe"}
+      <section class="view-section" data-view="describe">
+        {#if selected}
+          <div class="card description-intro">
+            <h2>{selected.name} description</h2>
+            <p class="panel-help">
+              The complete schema the daemon served for this camera: every setting and action, its bounds, conditions
+              and warnings. Controls in the camera panels are generated from this schema.
+            </p>
+            <div class="stats-grid">
+              <div><span>Model</span><strong>{selected.model}</strong></div>
+              <div><span>Support</span><strong>{selected.support}</strong></div>
+              <div><span>Device id</span><strong>{selected.id}</strong></div>
+              <div><span>Serial</span><strong>{selected.serial ?? "—"}</strong></div>
+              <div><span>Firmware</span><strong>{selected.firmware ?? "—"}</strong></div>
+              <div><span>Video node</span><strong>{selected.video_node ?? "—"}</strong></div>
+              <div><span>Settings</span><strong>{settingsCount}</strong></div>
+              <div><span>Actions</span><strong>{actionsCount}</strong></div>
+            </div>
+          </div>
+          {#each panels as panel (panel.id)}
+            <div class="card describe-panel" data-describe-panel={panel.id}>
+              <div class="card-head">
+                <h3>{panel.label}</h3>
+                <span class="tag">{panel.settings.length} settings · {panel.actions.length} actions</span>
+              </div>
+              {#if panel.settings.length > 0}
+                <div class="describe-list">
+                  {#each panel.settings as path (path)}
+                    {@const setting = selected.settings[path]}
+                    {#if setting}
+                      <div class="describe-row" data-describe-setting={path}>
+                        <div class="describe-name">
+                          <strong>{settingLabel(path, setting.label)}</strong>
+                          <code>{path}</code>
+                        </div>
+                        <div class="describe-facts">{describeFacts(setting)}</div>
+                        <div class="describe-value">
+                          {displayValue(setting, valueAt(selectedState, path), path)}
+                        </div>
+                      </div>
+                    {/if}
+                  {/each}
+                </div>
+              {/if}
+              {#if panel.actions.length > 0}
+                <div class="describe-list">
+                  {#each panel.actions as name (name)}
+                    {@const action = selected.actions[name]}
+                    {#if action}
+                      <div class="describe-row" data-describe-action={name}>
+                        <div class="describe-name">
+                          <strong>{actionLabel(name, action.label)}</strong>
+                          <code>{name}</code>
+                        </div>
+                        <div class="describe-facts">{actionFacts(name, action)}</div>
+                      </div>
+                    {/if}
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/each}
+        {:else}
+          <div class="empty-state">
+            <h2>No camera selected</h2>
+            <p>Connect a camera to inspect its description.</p>
+          </div>
+        {/if}
+      </section>
+    {:else if !selected}
+      <div class="empty-state">
+        <h2>No cameras available</h2>
+        <p>Connect the camera and start the daemon on the named pipe, then refresh.</p>
+      </div>
+    {:else if activePanel}
+      <section class="panel" data-panel-view={activePanel.id}>
+        <div class="panel-head">
+          <h2>{activePanel.label}</h2>
+          <p class="panel-help">{activePanel.help}</p>
+        </div>
+
+        {#if activePanel.id === "overview"}
+          <div class="card hero-card">
+            <div class="hero-main">
+              <div class="eyebrow">{selected.model} · {selected.id}</div>
+              <h3>{selected.name}</h3>
+              <div class="tags hero-tags">
+                <span class="tag">{selected.support}</span>
+                <span class="tag" class:warn-tag={!selected.available}>
+                  {selected.available ? "available" : "unavailable"}
+                </span>
+                {#if selected.leased_by}
+                  <span class="tag warn-tag">leased by {selected.leased_by}</span>
+                {/if}
+                {#if selectedState}
+                  <span class="tag" class:warn-tag={asleep}>{asleep ? "Asleep" : "Awake"}</span>
+                  <span class="tag" class:warn-tag={onAir}>{onAir ? "On air" : "Not streaming"}</span>
+                {:else}
+                  <span class="tag">State not read yet</span>
+                {/if}
+              </div>
+              {#if asleep}
+                <p class="sleep-note">
+                  The camera is asleep. Settings marked ignored while asleep are disabled until wake; use Wake below or
+                  the Sleep panel.
+                </p>
+              {/if}
+            </div>
+            <div class="hero-facts">
+              <div><span>Firmware</span><strong>{selected.firmware ?? "—"}</strong></div>
+              <div><span>Serial</span><strong>{selected.serial ?? "—"}</strong></div>
+              <div><span>USB</span><strong>{selected.usb.vendor}:{selected.usb.product}</strong></div>
+              <div><span>Product name</span><strong>{selected.usb.product_name ?? "—"}</strong></div>
+              <div><span>Video node</span><strong>{selected.video_node ?? "—"}</strong></div>
+              <div>
+                <span>Apps using camera</span>
+                <strong>{onAirApps ? appListText(onAirApps) || "reported" : "none"}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Live state</h3>
+              <span class="tag">{selectedRev !== null ? `rev ${selectedRev}` : "not read"}</span>
+            </div>
+            {#if overviewLiveRows.length === 0}
+              <p class="muted">No live settings described for this camera.</p>
+            {:else}
+              <div class="state-grid">
+                {#each overviewLiveRows as row (row.path)}
+                  <div class="state-card" data-quick={row.path}>
+                    <span>{row.label}</span>
+                    <strong>{row.text}</strong>
+                    <code>{row.path}</code>
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+
+          {#if activePanel.quickActions.length > 0}
+            <div class="card">
+              <div class="card-head">
+                <h3>Quick actions</h3>
+                <span class="tag">Explicit confirmations and readback</span>
+              </div>
+              <div class="action-grid">
+                {#each activePanel.quickActions as name (name)}
+                  {@const action = selected.actions[name]}
+                  {#if action}
+                    <ActionCard
+                      {name}
+                      {action}
+                      cameraState={selectedState}
+                      gate={actionGates[name]}
+                      busy={busy !== null}
+                      onAct={runAction}
+                      confirm={askConfirm}
+                      onTrackingStep={askTrackingStep}
+                    />
+                  {/if}
+                {/each}
+              </div>
+            </div>
+          {/if}
+
+          {#if usbFacts}
+            <div class="card">
+              <div class="card-head">
+                <h3>USB and hardware</h3>
+                <span class="tag">From the Windows bus</span>
+              </div>
+              <div class="stats-grid">
+                <div><span>Vendor</span><strong>{usbFacts.vendor}</strong></div>
+                <div><span>Product</span><strong>{usbFacts.product}</strong></div>
+                <div><span>Product name</span><strong>{usbFacts.product_name ?? "—"}</strong></div>
+                <div><span>bcdDevice</span><strong>{usbFacts.bcd_device}</strong></div>
+                <div><span>USB path</span><strong>{usbFacts.path}</strong></div>
+                <div><span>Serial present</span><strong>{usbFacts.serial_present ? "yes" : "no"}</strong></div>
+              </div>
+              {#if usbFacts.interfaces.length > 0}
+                <div class="tags">
+                  <span class="tag-label">Interfaces</span>
+                  {#each usbFacts.interfaces as iface (iface)}
+                    <span class="tag">{iface}</span>
+                  {/each}
+                </div>
+              {/if}
+              {#if usbFacts.extension_units.length > 0}
+                <div class="tags">
+                  <span class="tag-label">Extension units</span>
+                  {#each usbFacts.extension_units as unit (unit.unit)}
+                    <span class="tag">unit {unit.unit} · {unit.guid} · {unit.controls} controls</span>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/if}
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Model capabilities</h3>
+              <span class="tag">{settingsCount} settings · {actionsCount} actions</span>
+            </div>
+            <div class="stats-grid">
+              <div><span>Settings</span><strong>{settingsCount}</strong></div>
+              <div><span>Actions</span><strong>{actionsCount}</strong></div>
+              {#each limitEntries as [name, limit] (name)}
+                <div><span>{name}</span><strong>{limit}</strong></div>
               {/each}
             </div>
           </div>
-        {/each}
-
-        <div class="panel group-panel">
-          <div class="panel-head">
-            <h3>Actions <span class="group-count">{actionEntries.length}</span></h3>
-            <span class="muted mono">do</span>
-          </div>
-          <div class="action-list">
-            {#each actionEntries as [name, action] (name)}
-              <div class="action-row">
-                <div class="setting-title">
-                  <span class="setting-label">{action.label}</span>
-                  <span class="mono setting-path">{name}</span>
+        {:else}
+          {#if activeSettingGroups.length > 0}
+            {#each activeSettingGroups as group (group.label)}
+              <div class="card settings-group" data-group={group.label}>
+                <div class="card-head">
+                  <h3>{group.label}</h3>
+                  <span class="tag">{group.items.length} settings</span>
                 </div>
-                {#if actionFacts(action).length > 0}
-                  <div class="setting-facts">
-                    {#each actionFacts(action) as fact}
-                      <span class="fact">{fact}</span>
-                    {/each}
-                  </div>
-                {/if}
-                {#if actionParams(action).length > 0}
-                  <div class="params">
-                    <div class="params-title">Parameters</div>
-                    {#each actionParams(action) as [paramName, param] (paramName)}
-                      <div class="param-row">
-                        <span class="mono param-name">{paramName}</span>
-                        <span>{param.label}</span>
-                        <span class="mono muted">{param.type}</span>
-                        {#each settingFacts(param) as fact}
-                          <span class="fact">{fact}</span>
-                        {/each}
-                      </div>
-                    {/each}
-                  </div>
-                {/if}
-                {#if actionResults(action).length > 0}
-                  <div class="params">
-                    <div class="params-title">Result</div>
-                    {#each actionResults(action) as [resultName, result] (resultName)}
-                      <div class="param-row">
-                        <span class="mono param-name">{resultName}</span>
-                        <span>{result.label}</span>
-                        <span class="mono muted">{result.type}</span>
-                      </div>
-                    {/each}
-                  </div>
-                {/if}
+                {#each group.items as [path, setting] (path)}
+                  <SettingRow
+                    {path}
+                    {setting}
+                    value={valueAt(selectedState, path)}
+                    pendingValue={pendingFor(path)}
+                    unread={unreadFor(path)}
+                    gate={settingGates[path]}
+                    busy={busy !== null}
+                    onApply={applyLeaf}
+                    confirm={askConfirm}
+                  />
+                {/each}
               </div>
             {/each}
-          </div>
-        </div>
-      {:else}
-        <div class="panel placeholder">
-          <div class="empty-icon">◎</div>
-          <h2>Nothing to describe</h2>
-          <p>Select a device after the daemon reports one.</p>
-        </div>
-      {/if}
-    {/if}
+          {/if}
 
-    <footer class="footer">
-      <span>OBSBot4Windows desktop shell</span>
-      <span>{lastEventAt ? `Last event ${lastEventAt}` : "Read-only protocol 2 bridge"}</span>
-    </footer>
-  </section>
-</main>
+          {#if activePanel.actions.length > 0}
+            <div class="card actions-card">
+              <div class="card-head">
+                <h3>Actions</h3>
+                <span class="tag">
+                  {activePanel.actions.length} actions · parameters sent as described by the daemon
+                </span>
+              </div>
+              <div class="action-grid">
+                {#each activePanel.actions as name (name)}
+                  {@const action = selected.actions[name]}
+                  {#if action}
+                    <ActionCard
+                      {name}
+                      {action}
+                      cameraState={selectedState}
+                      gate={actionGates[name]}
+                      busy={busy !== null}
+                      onAct={runAction}
+                      confirm={askConfirm}
+                      onTrackingStep={askTrackingStep}
+                    />
+                  {/if}
+                {/each}
+              </div>
+            </div>
+          {/if}
+
+          {#if activeSettingGroups.length === 0 && activePanel.actions.length === 0}
+            <div class="empty-state">
+              <h2>Nothing described for {activePanel.label}</h2>
+              <p>This camera's description has no settings or actions in this panel.</p>
+            </div>
+          {/if}
+        {/if}
+      </section>
+    {:else}
+      <div class="empty-state">
+        <h2>Nothing to show</h2>
+        <p>Select a camera or a tool from the sidebar.</p>
+      </div>
+    {/if}
+  </main>
+
+  <PromptModal request={promptRequest} onchoose={choosePrompt} />
+</div>
+
+<style>
+  :global(:root) {
+    color-scheme: dark;
+  }
+</style>
