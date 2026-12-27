@@ -8,11 +8,22 @@
   import { actionLabel, sectionLabel, settingLabel, valueLabel } from "./labels";
   import {
     actionTitle,
+    cameraAppNames,
     conditionSummary,
     displayValue,
     gateAction,
     gateSetting,
+    idlePreviewStatus,
     panelsForDevice,
+    previewAgeText,
+    previewFirstFrameText,
+    previewFormatText,
+    previewFpsText,
+    previewSnapshotGate,
+    previewStartGate,
+    previewStateLabel,
+    previewStatusText,
+    previewStopGate,
     sleepSummary,
     valueAt,
     warningSummary,
@@ -29,6 +40,9 @@
     Device,
     DiagnosticsReply,
     HelloOk,
+    PreviewFrame,
+    PreviewSnapshot,
+    PreviewStatus,
     RevState,
     Setting,
     State,
@@ -71,16 +85,26 @@
   let updateChecking = $state(false);
   let updateInstalling = $state(false);
   let updateError = $state<BridgeError | null>(null);
+  let preview = $state<PreviewStatus>(idlePreviewStatus());
+  let previewFrame = $state<PreviewFrame | null>(null);
+  let previewSnapshotResult = $state<PreviewSnapshot | null>(null);
+  let previewBusy = $state(false);
+  let previewError = $state<BridgeError | null>(null);
 
   let selected = $derived(devices.find((device) => device.id === selectedId) ?? devices[0] ?? null);
   let selectedState = $derived<State | null>(selected && states[selected.id] ? states[selected.id].state : null);
   let selectedRev = $derived(selected && states[selected.id] ? states[selected.id].rev : null);
   let panels = $derived(selected ? panelsForDevice(selected) : []);
-  let isTools = $derived(view === "devices" || view === "describe" || view === "diagnostics");
+  let isTools = $derived(view === "devices" || view === "describe" || view === "preview" || view === "diagnostics");
   let activePanel = $derived(
     panels.find((panel) => panel.id === view) ?? panels.find((panel) => panel.id === "overview") ?? panels[0] ?? null,
   );
   let gateContext = $derived<GateContext>({ connected, busy: busy !== null });
+  let previewStartGateResult = $derived(previewStartGate(preview, connected));
+  let previewStopGateResult = $derived(previewStopGate(preview));
+  let previewSnapshotGateResult = $derived(previewSnapshotGate(preview));
+  let previewHasFrame = $derived(previewFrame !== null && preview.state === "running" && preview.frames > 0);
+  let previewLive = $derived(previewHasFrame && !preview.stalled);
   let settingGates = $derived.by(() => {
     const gates: Record<string, Gate> = {};
     if (selected) {
@@ -141,10 +165,35 @@
   let asleep = $derived(valueAt(selectedState, "asleep") === true);
   let onAir = $derived(valueAt(selectedState, "on_air.active") === true);
   let onAirApps = $derived(valueAt(selectedState, "on_air.apps"));
+  let previewOwnApps = $derived(cameraAppNames(onAirApps));
+  let previewConflictApps = $derived(
+    preview.conflict_apps.length > 0 ? preview.conflict_apps : previewOwnApps,
+  );
   let usbFacts = $derived(selected?.usb ?? null);
   let limitEntries = $derived(selected ? Object.entries(selected.limits) : []);
   let settingsCount = $derived(selected ? Object.keys(selected.settings).length : 0);
   let actionsCount = $derived(selected ? Object.keys(selected.actions).length : 0);
+
+  $effect(() => {
+    if (
+      asleep &&
+      (preview.state === "starting" || preview.state === "running" || preview.state === "stopping")
+    ) {
+      void stopPreviewSilently();
+    }
+  });
+
+  $effect(() => {
+    if (!asleep && preview.state === "asleep") {
+      void clearPreviewBlocked();
+    }
+  });
+
+  $effect(() => {
+    if (!onAir && previewOwnApps.length === 0 && preview.state === "conflict") {
+      void clearPreviewBlocked();
+    }
+  });
 
   function applyHello(next: HelloOk): void {
     snapshot = next;
@@ -174,6 +223,9 @@
     } else if (event.kind === "state") {
       if (devices.some((device) => device.id === event.device)) {
         applyState(event.device, event.rev, event.state);
+      }
+      if (valueAt(event.state, "asleep") === true) {
+        void stopPreviewSilently();
       }
     } else if (event.kind === "devices") {
       devices = event.devices;
@@ -321,6 +373,9 @@
   }
 
   function selectDevice(id: string): void {
+    if (preview.state === "starting" || preview.state === "running" || preview.state === "stopping") {
+      void stopPreviewSilently();
+    }
     selectedId = id;
     error = null;
     notice = null;
@@ -461,6 +516,137 @@
     } finally {
       busy = null;
     }
+  }
+
+  function applyPreviewStatus(status: PreviewStatus): void {
+    if (
+      status.state === "starting" ||
+      status.state === "idle" ||
+      status.state === "asleep" ||
+      status.state === "conflict" ||
+      status.state === "unavailable" ||
+      status.state === "error"
+    ) {
+      previewFrame = null;
+    }
+    if (status.state === "running" && status.frames === 0) {
+      previewFrame = null;
+    }
+    preview = status;
+  }
+
+  async function loadPreviewStatus(): Promise<void> {
+    try {
+      applyPreviewStatus(await api.previewStatus());
+    } catch (failure) {
+      previewError = api.toBridgeError(failure);
+    }
+  }
+
+  async function startPreview(confirmed = false): Promise<void> {
+    if (previewBusy) {
+      return;
+    }
+    previewError = null;
+    if (!confirmed && !asleep && previewOwnApps.length > 0) {
+      const choice = await askConfirm({
+        title: "Camera is already in use",
+        message: `Another application is using the camera: ${previewOwnApps.join(", ")}. Starting the preview may interrupt it.`,
+        details: ["Preview remains under your control and can be stopped at any time."],
+        confirmLabel: "Start preview anyway",
+        danger: true,
+      });
+      if (!choice) {
+        return;
+      }
+      confirmed = true;
+    }
+    previewBusy = true;
+    try {
+      applyPreviewStatus(await api.previewStart(selected?.id ?? null, confirmed));
+    } catch (failure) {
+      previewError = api.toBridgeError(failure);
+    } finally {
+      previewBusy = false;
+    }
+  }
+
+  async function startPreviewConfirmed(): Promise<void> {
+    const apps = previewConflictApps;
+    const choice = await askConfirm({
+      title: "Camera is in use",
+      message:
+        apps.length > 0
+          ? `Another application is using the camera: ${apps.join(", ")}.`
+          : "Another application is using the camera.",
+      details: ["Starting the preview may interrupt the other application."],
+      confirmLabel: "Start preview anyway",
+      danger: true,
+    });
+    if (choice) {
+      await startPreview(true);
+    }
+  }
+
+  async function stopPreview(): Promise<void> {
+    if (previewBusy) {
+      return;
+    }
+    previewBusy = true;
+    previewError = null;
+    try {
+      applyPreviewStatus(await api.previewStop());
+      previewFrame = null;
+    } catch (failure) {
+      previewError = api.toBridgeError(failure);
+    } finally {
+      previewBusy = false;
+    }
+  }
+
+  async function stopPreviewSilently(): Promise<void> {
+    if (!(preview.state === "starting" || preview.state === "running" || preview.state === "stopping")) {
+      return;
+    }
+    try {
+      applyPreviewStatus(await api.previewStop());
+    } catch {
+      return;
+    } finally {
+      previewFrame = null;
+    }
+  }
+
+  async function takeSnapshot(): Promise<void> {
+    if (previewBusy) {
+      return;
+    }
+    previewBusy = true;
+    previewError = null;
+    try {
+      const snapshot = await api.previewSnapshot();
+      previewSnapshotResult = snapshot;
+      notice = `Snapshot saved to ${snapshot.path}`;
+    } catch (failure) {
+      previewError = api.toBridgeError(failure);
+    } finally {
+      previewBusy = false;
+    }
+  }
+
+  async function clearPreviewBlocked(): Promise<void> {
+    try {
+      applyPreviewStatus(await api.previewClearBlocked());
+    } catch (failure) {
+      previewError = api.toBridgeError(failure);
+    }
+  }
+
+  async function wakeCamera(): Promise<void> {
+    if (!selected?.actions.wake) {
+      return;
+    }
+    await runAction("wake", {});
   }
 
   function boundText(bound: Bound | undefined): string {
@@ -605,7 +791,25 @@
           }
         }),
       );
+      await register(() =>
+        api.onPreviewStatus((status) => applyPreviewStatus(status)),
+      );
+      await register(() =>
+        api.onPreviewFrame((frame) => {
+          if (preview.state === "running" || preview.state === "starting") {
+            previewFrame = frame;
+          }
+        }),
+      );
+      const onVisibility = () => {
+        if (document.visibilityState === "hidden" || document.hidden) {
+          void stopPreviewSilently();
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      disposers.push(() => document.removeEventListener("visibilitychange", onVisibility));
       await loadInitial();
+      await loadPreviewStatus();
     })();
     return () => {
       stopped = true;
@@ -693,6 +897,21 @@
       </button>
       <button
         type="button"
+        class={view === "preview" ? "nav-item active" : "nav-item"}
+        data-panel="preview"
+        onclick={() => {
+          view = "preview";
+          error = null;
+          notice = null;
+        }}
+      >
+        <span>Preview</span>
+        {#if preview.frames > 0}
+          <span class="nav-count">{preview.frames}</span>
+        {/if}
+      </button>
+      <button
+        type="button"
         class="nav-item"
         class:active={view === "diagnostics"}
         data-panel="diagnostics"
@@ -728,7 +947,7 @@
   <main class="main">
     <header class="topbar">
       <div>
-        <h1>{#if view === "devices"}Devices{:else if view === "describe"}Device description{:else if view === "diagnostics"}Diagnostics{:else}{activePanel?.label ?? "Camera"}{/if}</h1>
+        <h1>{#if view === "devices"}Devices{:else if view === "describe"}Device description{:else if view === "preview"}Preview{:else if view === "diagnostics"}Diagnostics{:else}{activePanel?.label ?? "Camera"}{/if}</h1>
         <p class="subtitle">
           {#if selected}
             {selected.name} · {selected.model}
@@ -905,6 +1124,163 @@
             <p>Connect a camera to inspect its description.</p>
           </div>
         {/if}
+      </section>
+    {:else if view === "preview"}
+      <section class="view-section preview-view" data-view="preview">
+        <div class="card preview-card">
+          <div class="card-head">
+            <div>
+              <h2>Camera preview</h2>
+              <p class="panel-help">
+                Live frames come from Media Foundation, not the browser camera API. The camera opens only when you press Start.
+              </p>
+            </div>
+            <div class="preview-actions">
+              <button
+                type="button"
+                class="btn"
+                data-testid="preview-start"
+                disabled={!previewStartGateResult.allowed || previewBusy}
+                title={previewStartGateResult.reason ?? ""}
+                onclick={() => void startPreview()}
+              >{preview.state === "starting" ? "Starting…" : previewBusy ? "Working…" : "Start preview"}</button>
+              <button
+                type="button"
+                class="btn ghost"
+                data-testid="preview-stop"
+                disabled={!previewStopGateResult.allowed || previewBusy}
+                title={previewStopGateResult.reason ?? ""}
+                onclick={() => void stopPreview()}
+              >Stop preview</button>
+              <button
+                type="button"
+                class="btn ghost"
+                data-testid="preview-snapshot"
+                disabled={!previewSnapshotGateResult.allowed || previewBusy}
+                title={previewSnapshotGateResult.reason ?? ""}
+                onclick={() => void takeSnapshot()}
+              >Snapshot</button>
+            </div>
+          </div>
+          {#if previewError}
+            <div class="banner error-banner" role="alert" data-testid="preview-error">
+              <div>
+                <strong>{previewError.code}</strong>
+                <span>{previewError.message}</span>
+              </div>
+              <button type="button" class="btn ghost small" onclick={() => (previewError = null)}>Dismiss</button>
+            </div>
+          {/if}
+          <div class="preview-grid">
+            <div class="preview-stage" data-preview-state={preview.state} data-testid="preview-stage">
+              {#if previewHasFrame}
+                <img
+                  class="preview-image"
+                  src={previewFrame!.image}
+                  alt="Live camera preview"
+                  data-testid="preview-frame"
+                />
+                {#if preview.stalled}
+                  <div class="preview-stall-overlay" role="status">Stalled — no recent frame</div>
+                {/if}
+              {:else}
+                <div class="preview-placeholder" data-testid="preview-placeholder">
+                  <strong>{previewStatusText(preview)}</strong>
+                  <span>{preview.message ?? (preview.state === "idle" ? "Start preview to open the camera stream. Preview never starts automatically." : "Waiting for the first frame…")}</span>
+                </div>
+              {/if}
+              <div class="preview-badges">
+                <span class="tag" data-testid="preview-state">{previewStatusText(preview)}</span>
+                {#if previewLive}
+                  <span class="tag live-tag">Live</span>
+                {:else if preview.stalled}
+                  <span class="tag warn-tag">Stalled</span>
+                {/if}
+              </div>
+            </div>
+            <div class="preview-health">
+              <h3>Stream health</h3>
+              <dl class="preview-facts">
+                <div><dt>Status detail</dt><dd data-testid="preview-message">{preview.message ?? previewStateLabel(preview.state)}</dd></div>
+                <div><dt>Device present</dt><dd data-testid="preview-device">{preview.device_present ? "yes" : "no"}</dd></div>
+                <div><dt>Source opened</dt><dd data-testid="preview-source">{preview.source_opened ? "yes" : "no"}</dd></div>
+                <div><dt>Negotiated format</dt><dd data-testid="preview-format">{previewFormatText(preview.format)}</dd></div>
+                <div><dt>Measured FPS</dt><dd data-testid="preview-fps">{previewFpsText(preview)}</dd></div>
+                <div><dt>Frames</dt><dd data-testid="preview-frames">{preview.frames}</dd></div>
+                <div><dt>Last frame age</dt><dd data-testid="preview-age">{previewAgeText(preview.last_frame_age_ms)}</dd></div>
+                <div><dt>First frame</dt><dd data-testid="preview-first-frame">{previewFirstFrameText(preview)}</dd></div>
+                <div><dt>Dropped for UI rate</dt><dd data-testid="preview-dropped">{preview.dropped_frames}</dd></div>
+                <div><dt>Errors</dt><dd data-testid="preview-errors">{preview.errors}</dd></div>
+              </dl>
+            </div>
+          </div>
+          {#if preview.state === "asleep" || asleep}
+            <div class="preview-reason" role="status" data-testid="preview-asleep-reason">
+              <div>
+                <strong>Camera asleep</strong>
+                <p>{preview.state === "asleep" && preview.message ? preview.message : "The camera is asleep. Wake it before starting preview; preview will not wake it automatically."}</p>
+              </div>
+              {#if selected?.actions.wake}
+                <button
+                  type="button"
+                  class="btn"
+                  data-testid="preview-wake"
+                  disabled={busy !== null}
+                  onclick={() => void wakeCamera()}
+                >Wake camera</button>
+              {/if}
+            </div>
+          {/if}
+          {#if preview.state === "conflict"}
+            <div class="preview-reason" role="status" data-testid="preview-conflict-reason">
+              <div>
+                <strong>Camera already in use</strong>
+                <p>{preview.message ?? "Another application is streaming from the camera."}</p>
+                {#if previewConflictApps.length > 0}
+                  <ul class="preview-apps">
+                    {#each previewConflictApps as app (app)}
+                      <li>{app}</li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class="btn ghost"
+                data-testid="preview-start-confirmed"
+                disabled={previewBusy || !connected}
+                onclick={() => void startPreviewConfirmed()}
+              >Start after confirmation</button>
+            </div>
+          {/if}
+          <div class="preview-snapshot">
+            <div class="card-head">
+              <div>
+                <h3>Snapshot</h3>
+                <p class="panel-help">
+                  The Snapshot button writes the current decoded frame as a PNG in the app data snapshots folder.
+                </p>
+              </div>
+            </div>
+            {#if !previewSnapshotGateResult.allowed}
+              <p class="preview-disabled-reason" data-testid="preview-snapshot-reason">{previewSnapshotGateResult.reason}</p>
+            {/if}
+            {#if previewSnapshotResult}
+              <dl class="preview-facts">
+                <div><dt>File</dt><dd><code data-testid="preview-snapshot-path">{previewSnapshotResult.path}</code></dd></div>
+                <div><dt>Frame size</dt><dd data-testid="preview-snapshot-size">{previewSnapshotResult.width}×{previewSnapshotResult.height}</dd></div>
+              </dl>
+              <div class="preview-actions">
+                <button
+                  type="button"
+                  class="btn ghost small"
+                  data-testid="preview-snapshot-copy"
+                  onclick={() => void copyText(previewSnapshotResult!.path, "Snapshot path")}
+                >Copy path</button>
+              </div>
+            {/if}
+          </div>
+        </div>
       </section>
     {:else if view === "diagnostics"}
       <section class="view-section diagnostics-view" data-view="diagnostics">
@@ -1097,6 +1473,75 @@
                 <strong>{onAirApps ? appListText(onAirApps) || "reported" : "none"}</strong>
               </div>
             </div>
+          </div>
+
+          <div class="card preview-compact" data-testid="overview-preview">
+            <div class="card-head">
+              <div>
+                <h3>Live preview</h3>
+                <p class="panel-help">{previewStatusText(preview)} · {previewFormatText(preview.format)}</p>
+              </div>
+              <div class="preview-actions">
+                {#if previewStartGateResult.allowed}
+                  <button
+                    type="button"
+                    class="btn"
+                    data-testid="overview-preview-start"
+                    disabled={previewBusy || !connected}
+                    onclick={() => void startPreview()}
+                  >Start preview</button>
+                {:else if previewStopGateResult.allowed}
+                  <button
+                    type="button"
+                    class="btn ghost"
+                    data-testid="overview-preview-stop"
+                    disabled={previewBusy}
+                    onclick={() => void stopPreview()}
+                  >Stop preview</button>
+                {/if}
+                <button
+                  type="button"
+                  class="btn ghost"
+                  data-testid="overview-preview-open"
+                  onclick={() => {
+                    view = "preview";
+                    error = null;
+                    notice = null;
+                  }}
+                >Open preview</button>
+              </div>
+            </div>
+            <div class="preview-compact-body">
+              {#if previewHasFrame}
+                <img
+                  class="preview-compact-image"
+                  src={previewFrame!.image}
+                  alt="Live camera preview"
+                  data-testid="overview-preview-frame"
+                />
+              {:else}
+                <div class="preview-compact-placeholder" data-testid="overview-preview-status">
+                  <strong>{previewStatusText(preview)}</strong>
+                  {#if preview.message}
+                    <span>{preview.message}</span>
+                  {:else if preview.state === "idle"}
+                    <span>Preview never starts automatically. Use Start preview when you are ready.</span>
+                  {/if}
+                </div>
+              {/if}
+              <div class="preview-compact-stats">
+                <div><span>Negotiated format</span><strong>{previewFormatText(preview.format)}</strong></div>
+                <div><span>Measured FPS</span><strong>{previewFpsText(preview)}</strong></div>
+                <div><span>Frames</span><strong>{preview.frames}</strong></div>
+                <div><span>Last frame</span><strong>{previewAgeText(preview.last_frame_age_ms)}</strong></div>
+              </div>
+            </div>
+            {#if asleep || preview.state === "asleep"}
+              <p class="sleep-note">Camera is asleep. Open Preview to wake it before starting the preview.</p>
+            {/if}
+            {#if preview.state === "conflict"}
+              <p class="sleep-note">Camera is in use{previewConflictApps.length > 0 ? ` by ${previewConflictApps.join(", ")}` : ""}. Open Preview to review the conflict before starting.</p>
+            {/if}
           </div>
 
           <div class="card">

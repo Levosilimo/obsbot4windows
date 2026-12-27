@@ -3,6 +3,7 @@ use crate::bridge::{
     watch_endpoint,
 };
 use crate::diagnostics;
+use crate::preview::{PreviewController, PreviewSnapshotReply, PreviewStatusReply};
 use crate::tray_model::{TrayModel, TrayView};
 use crate::updater::{self, UpdateInfo};
 use crate::window_fit::fit_to_work_area;
@@ -190,6 +191,13 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+fn stop_preview(app: &AppHandle) {
+    if let Some(controller) = app.try_state::<PreviewController>() {
+        let status = controller.stop_if_active();
+        app_log(app, &format!("preview stop ({})", status.state));
+    }
+}
+
 fn tray_view(app: &AppHandle) -> Option<TrayView> {
     app.try_state::<TrayController>()
         .map(|controller| controller.view())
@@ -282,6 +290,9 @@ fn handle_tray_menu(app: &AppHandle, id: &str) {
                 && let Some(device) = view.device_id
             {
                 let action = view.wake_action;
+                if action == "sleep" {
+                    stop_preview(app);
+                }
                 spawn_bridge_action(
                     app,
                     format!("action {action}"),
@@ -319,6 +330,7 @@ fn handle_tray_menu(app: &AppHandle, id: &str) {
         "updates" => spawn_update_check(app),
         "quit" => {
             app_log(app, "quit from tray");
+            stop_preview(app);
             if let Some(runtime) = app.try_state::<Arc<DesktopRuntime>>() {
                 runtime.quitting.store(true, Ordering::SeqCst);
             }
@@ -379,6 +391,7 @@ fn spawn_update_check(app: &AppHandle) {
                 );
                 let state_handle = handle.clone();
                 match updater::install(&handle, move || {
+                    stop_preview(&state_handle);
                     if let Some(state) = state_handle.try_state::<DesktopState>()
                         && let Ok(bridge) = state.bridge()
                     {
@@ -472,6 +485,105 @@ fn bridge_do(
     result
 }
 
+fn preview_conflict_apps(state: &State) -> Vec<String> {
+    let own = std::env::current_exe().ok().and_then(|path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().to_ascii_lowercase())
+    });
+    let mut apps = Vec::new();
+    if let Some(items) = state.at("on_air.apps").and_then(Value::as_array) {
+        for item in items {
+            let name = match item {
+                Value::String(name) => Some(name.clone()),
+                Value::Object(map) => map.get("name").and_then(Value::as_str).map(str::to_string),
+                _ => None,
+            };
+            if let Some(name) = name {
+                let lower = name.to_ascii_lowercase();
+                if !name.is_empty()
+                    && own.as_deref() != Some(lower.as_str())
+                    && !apps.contains(&name)
+                {
+                    apps.push(name);
+                }
+            }
+        }
+    }
+    apps.sort();
+    apps
+}
+
+#[tauri::command]
+fn preview_status(preview: TauriState<'_, PreviewController>) -> PreviewStatusReply {
+    preview.status()
+}
+
+#[tauri::command]
+fn preview_start(
+    state: TauriState<'_, DesktopState>,
+    preview: TauriState<'_, PreviewController>,
+    device: Option<String>,
+    confirmed: Option<bool>,
+) -> Result<PreviewStatusReply, BridgeError> {
+    if preview.is_active() {
+        return Ok(preview.start());
+    }
+    let confirmed = confirmed.unwrap_or(false);
+    if let Some(device) = device {
+        let reply = state.bridge()?.get(
+            &device,
+            Some(vec![
+                "asleep".to_string(),
+                "on_air.apps".to_string(),
+                "on_air.active".to_string(),
+            ]),
+        )?;
+        if reply.state.asleep() {
+            let status =
+                preview.note_asleep("The camera is asleep. Wake it before starting the preview.");
+            log_to(&state.log, "preview start blocked: camera asleep");
+            return Ok(status);
+        }
+        let apps = preview_conflict_apps(&reply.state);
+        if !apps.is_empty() && !confirmed {
+            let status = preview.note_conflict(apps);
+            log_to(&state.log, "preview start blocked: camera is in use");
+            return Ok(status);
+        }
+    }
+    let status = preview.start();
+    log_to(&state.log, &format!("preview start ({})", status.state));
+    Ok(status)
+}
+
+#[tauri::command]
+fn preview_stop(
+    state: TauriState<'_, DesktopState>,
+    preview: TauriState<'_, PreviewController>,
+) -> PreviewStatusReply {
+    let status = preview.stop();
+    log_to(&state.log, &format!("preview stop ({})", status.state));
+    status
+}
+
+#[tauri::command]
+fn preview_snapshot(
+    state: TauriState<'_, DesktopState>,
+    preview: TauriState<'_, PreviewController>,
+) -> Result<PreviewSnapshotReply, BridgeError> {
+    let snapshot = preview.snapshot();
+    match &snapshot {
+        Ok(reply) => log_to(&state.log, &format!("preview snapshot {}", reply.path)),
+        Err(error) => log_to(&state.log, &format!("preview snapshot failed: {error}")),
+    }
+    snapshot
+}
+
+#[tauri::command]
+fn preview_clear_blocked(preview: TauriState<'_, PreviewController>) -> PreviewStatusReply {
+    preview.clear_blocked()
+}
+
 #[tauri::command]
 fn diagnostics_info(
     state: TauriState<'_, DesktopState>,
@@ -511,6 +623,7 @@ async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, BridgeError>
 async fn install_update(app: AppHandle) -> Result<(), BridgeError> {
     let state_handle = app.clone();
     let result = updater::install(&app, move || {
+        stop_preview(&state_handle);
         if let Some(state) = state_handle.try_state::<DesktopState>()
             && let Ok(bridge) = state.bridge()
         {
@@ -553,7 +666,9 @@ pub fn run() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let minimized = args.iter().any(|arg| arg == "--minimized");
     let endpoint = obsbot_proto::ipc::endpoint_path().unwrap_or_default();
-    let bridge = match parse_fake_args(&args) {
+    let parsed_fake = parse_fake_args(&args);
+    let fake_preview = matches!(&parsed_fake, Ok(Some(_)));
+    let bridge = match parsed_fake {
         Ok(fake) => DesktopBridge::new(endpoint.clone(), fake).map(Arc::new),
         Err(message) => Err(BridgeError::new("invalid", message)),
     };
@@ -581,6 +696,12 @@ pub fn run() {
             if window.label() != MAIN_WINDOW {
                 return;
             }
+            if let WindowEvent::Resized(_) = event {
+                if window.is_minimized().unwrap_or(false) {
+                    stop_preview(window.app_handle());
+                }
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle().clone();
                 let quitting = app
@@ -591,6 +712,7 @@ pub fn run() {
                     return;
                 }
                 api.prevent_close();
+                stop_preview(&app);
                 let _ = window.hide();
                 if let Some(runtime) = app.try_state::<Arc<DesktopRuntime>>()
                     && !runtime.close_hint_shown.swap(true, Ordering::SeqCst)
@@ -621,6 +743,12 @@ pub fn run() {
                 bridge,
                 log: log.clone(),
             });
+            let snapshots_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| log_dir.clone())
+                .join("snapshots");
+            app.manage(PreviewController::new(&handle, fake_preview, snapshots_dir));
             let initial_view = TrayModel::new().view();
             let menu = build_menu(&handle, &initial_view, autostart_enabled(&handle))?;
             let mut builder = TrayIconBuilder::with_id(TRAY_ID)
@@ -687,6 +815,12 @@ pub fn run() {
                                         }
                                         BridgeEvent::State { device, state, .. } => {
                                             model.state(device, state.clone());
+                                            if state.asleep()
+                                                && let Some(controller) =
+                                                    watch_handle.try_state::<PreviewController>()
+                                            {
+                                                controller.stop_if_active();
+                                            }
                                         }
                                         BridgeEvent::Disconnected { message } => {
                                             model.disconnected(message);
@@ -708,6 +842,11 @@ pub fn run() {
             bridge_set,
             bridge_do,
             diagnostics_info,
+            preview_status,
+            preview_start,
+            preview_stop,
+            preview_snapshot,
+            preview_clear_blocked,
             check_update,
             install_update,
             set_autostart,
@@ -717,6 +856,7 @@ pub fn run() {
         .expect("cannot build OBSBot4Windows");
     app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit) {
+            stop_preview(app_handle);
             if let Some(runtime) = app_handle.try_state::<Arc<DesktopRuntime>>() {
                 runtime.quitting.store(true, Ordering::SeqCst);
                 runtime.stop.store(true, Ordering::SeqCst);

@@ -13,24 +13,35 @@ import {
 import {
   actionTitle,
   buildActionParams,
+  cameraAppNames,
   conditionSummary,
   displayValue,
   draftFromSetting,
   formatLiteral,
   gateAction,
   gateSetting,
+  idlePreviewStatus,
   initialParamDrafts,
   listEntries,
   missingRequirements,
   panelsForDevice,
   parseDraft,
+  previewAgeText,
+  previewFirstFrameText,
+  previewFormatText,
+  previewFpsText,
+  previewSnapshotGate,
+  previewStartGate,
+  previewStateLabel,
+  previewStatusText,
+  previewStopGate,
   requirementText,
   sameValue,
   sleepSummary,
   valueAt,
   warningSummary,
 } from "./logic";
-import type { Action, Device, Setting, State } from "./types";
+import type { Action, Device, PreviewStatus, Setting, State } from "./types";
 
 const tinySettings = description.settings as unknown as Record<string, Setting>;
 const tinyActions = description.actions as unknown as Record<string, Action>;
@@ -575,5 +586,46 @@ describe("display values and lists", () => {
     };
     expect(listEntries(generic, [{ name: "One", count: 3 }])).toEqual([{ title: "One", detail: "Count: 3" }]);
     expect(listEntries(generic, [{ count: 3 }])).toEqual([{ title: "Item", detail: "Count: 3" }]);
+  });
+
+  it("gates preview start, stop and snapshot without claiming live too early", () => {
+    const idle = idlePreviewStatus();
+    expect(previewStateLabel(idle.state)).toBe("Stopped");
+    expect(previewStatusText(idle)).toBe("Stopped");
+    expect(previewStartGate(idle, true).allowed).toBe(true);
+    expect(previewStartGate(idle, false).allowed).toBe(false);
+    expect(previewStopGate(idle).allowed).toBe(false);
+    expect(previewSnapshotGate(idle).allowed).toBe(false);
+    expect(previewSnapshotGate(idle).reason).toBe("Preview is not running");
+    const starting: PreviewStatus = { ...idle, state: "starting", source_opened: true, format: { width: 640, height: 480, frame_rate_num: 30, frame_rate_den: 1, media_type: "YUY2", fps: 30 } };
+    expect(previewStatusText(starting)).toContain("waiting for the first frame");
+    expect(previewStartGate(starting, true).allowed).toBe(false);
+    expect(previewStopGate(starting).allowed).toBe(true);
+    const running: PreviewStatus = { ...starting, state: "running", frames: 12, measured_fps: 29.8, first_frame_ms: 84, can_snapshot: true, snapshot_reason: null, last_frame_age_ms: 12 };
+    expect(previewStatusText(running)).toBe("Live");
+    expect(previewSnapshotGate(running).allowed).toBe(true);
+    expect(previewFpsText(running)).toBe("29.8 fps");
+    expect(previewAgeText(12)).toBe("12 ms");
+    expect(previewAgeText(null)).toBe("—");
+    expect(previewFirstFrameText(running)).toBe("84 ms");
+    expect(previewFormatText(running.format)).toBe("640×480 · 30 fps · YUY2");
+    const stalled: PreviewStatus = { ...running, stalled: true, last_frame_age_ms: 1700 };
+    expect(previewStatusText(stalled)).toContain("Stalled");
+    expect(previewAgeText(1700)).toBe("1.7 s");
+    const conflict: PreviewStatus = { ...idle, state: "conflict", conflict_apps: ["obs64.exe", "chrome.exe"] };
+    expect(previewStateLabel(conflict.state)).toBe("Camera in use");
+    expect(previewStartGate(conflict, true).allowed).toBe(true);
+    expect(previewStatusText({ ...idle, state: "asleep" })).toBe("Camera asleep");
+    expect(previewStatusText({ ...idle, state: "error" })).toBe("Error");
+  });
+
+  it("extracts camera application names for conflict confirmation", () => {
+    expect(cameraAppNames([{ name: "obs64.exe" }, { name: "chrome.exe" }, { name: "obs64.exe" }, "Teams.exe", null, 5])).toEqual([
+      "obs64.exe",
+      "chrome.exe",
+      "Teams.exe",
+    ]);
+    expect(cameraAppNames("obs64.exe")).toEqual([]);
+    expect(cameraAppNames([])).toEqual([]);
   });
 });

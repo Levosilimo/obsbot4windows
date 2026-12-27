@@ -7,6 +7,7 @@ mod ks;
 pub mod lock;
 mod mf;
 pub mod on_air;
+pub mod preview;
 
 use crate::guid::XuGuid;
 use crate::xu::Xu;

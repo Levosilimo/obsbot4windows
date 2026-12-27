@@ -59,6 +59,14 @@ Port-owned crates:
 - `crates/obsbot-windows/src/windows/ks.rs` - `IKsControl::KsProperty` channel and COM keep-alive.
 - `crates/obsbot-windows/src/windows/controls.rs` - `IAMVideoProcAmp`/`IAMCameraControl` backend opened on topology nodes and COM error classification.
 - `crates/obsbot-windows/src/windows/mf.rs` - Media Foundation device activation, topology adapter and MF session.
+- `crates/obsbot-windows/src/preview/mod.rs` - preview module exports.
+- `crates/obsbot-windows/src/preview/types.rs` - preview state, error, format, frame, status, snapshot types, `WindowsPreviewSource` trait and factory/sink aliases.
+- `crates/obsbot-windows/src/preview/frame.rs` - YUY2/NV12 to RGBA color conversion, PNG encoding and collision-safe snapshot files.
+- `crates/obsbot-windows/src/preview/metrics.rs` - rolling-window FPS sampling and latest-frame replacement/drop tracking.
+- `crates/obsbot-windows/src/preview/mock.rs` - mock preview source for tests and `--fake` development.
+- `crates/obsbot-windows/src/preview/manager.rs` - explicit Start/Stop worker, first-frame timeout, stalled warning, bounded UI-rate frame emission and snapshot access.
+- `crates/obsbot-windows/src/preview/tests.rs` - preview state-machine, timeout, stall, drop, error, snapshot collision, FPS and YUY2/NV12 tests.
+- `crates/obsbot-windows/src/windows/preview.rs` - Media Foundation `IMFSourceReader` preview transport selecting YUY2 640x480@30 or NV12 1280x720@30 and reporting the negotiated media type.
 - `crates/obsbot-windows/src/windows/ds.rs` - DirectShow fallback enumeration, filter binding and topology adapter.
 - `crates/obsbot-windows/tests/xu.rs` - mock KS channel/topology, selector frame, 60-byte, error, stale-answer and path tests.
 - `crates/obsbot-windows/tests/controls.rs` - mock standard-control backend tests for ranges, every V4L2 mapping, flag preservation, automatic-mode refusals, exposure conversion and error classification.
@@ -91,15 +99,16 @@ Desktop app (#13):
 - `app/src-tauri/src/lib.rs` - crate root exposing the bridge and Windows `run` entry.
 - `app/src-tauri/src/main.rs` - binary entry point calling the Windows app entry and rejecting other platforms.
 - `app/src-tauri/src/bridge.rs` - protocol-2 daemon bridge: endpoint attachment or embedded fake/real daemon, typed hello/get replies, event watch loop, fake CLI argument parser and bridge tests.
-- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `diagnostics_info`, `check_update`, `install_update`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state/updater plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
+- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `preview_status`, `preview_start`, `preview_stop`, `preview_snapshot`, `diagnostics_info`, `check_update`, `install_update`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state/updater plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
 - `app/src-tauri/src/updater.rs` - updater check/install bridge over `tauri-plugin-updater`, typed update info and shutdown-before-install handling.
 - `app/src-tauri/src/diagnostics.rs` - app version, bounded application log, sanitized devices report, project link allow-list and Windows shell open.
+- `app/src-tauri/src/preview.rs` - Tauri preview controller over the shared manager, mock/real source selection, preview status/frame events and typed start/stop/snapshot replies.
 - `app/src-tauri/src/tray_model.rs` - tray status, tooltip, wake/sleep, tracking-mode and preset view model built from bridge events, with unit tests.
 - `app/src-tauri/src/window_fit.rs` - work-area window clamping helper for high DPI and small desktops, with unit tests.
 - `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts (`check`, `test`, `build`).
 - `app/vite.config.ts`, `app/svelte.config.js`, `app/tsconfig.json`, `app/index.html` - frontend build, Vitest, type-check and JSON fixture configuration.
 - `app/src/main.ts` - Svelte mount point.
-- `app/src/App.svelte`, `app/src/styles.css` - generated Overview, grouped control panels, Devices, Describe and Diagnostics views with live state, gating, confirmations, autostart toggle, report/log copy and disconnect handling over the protocol bridge.
+- `app/src/App.svelte`, `app/src/styles.css` - generated Overview, grouped control panels, Devices, Describe, Preview and Diagnostics views with live state, gating, confirmations, autostart toggle, report/log copy and disconnect handling over the protocol bridge.
 - `app/src/SettingRow.svelte`, `app/src/FieldControl.svelte`, `app/src/ActionCard.svelte`, `app/src/PromptModal.svelte` - setting/action editors, typed controls, validation and confirmation prompts.
 - `app/src/labels.ts`, `app/src/logic.ts` - Tiny 2 Lite labels, help text, enum value labels, panel generation, validation, gating and display logic.
 - `app/src/logic.test.ts` - Vitest tests over the real Tiny 2 Lite description, labels, gating, validation, drafts, action parameters and display formatting.

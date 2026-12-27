@@ -22,6 +22,8 @@ tauri-build = { version = "2", features = [] }
 obsbot-device.workspace = true
 obsbot-proto.workspace = true
 obsbot4linuxd.workspace = true
+obsbot-windows.workspace = true
+base64.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

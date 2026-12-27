@@ -9,7 +9,18 @@ import {
   valueLabel,
   type PanelDef,
 } from "./labels";
-import type { Action, Bound, Device, Requirement, Setting, State, UnitSpec } from "./types";
+import type {
+  Action,
+  Bound,
+  Device,
+  PreviewFormat,
+  PreviewState,
+  PreviewStatus,
+  Requirement,
+  Setting,
+  State,
+  UnitSpec,
+} from "./types";
 
 export type DraftValue = string | boolean | Record<string, string>;
 export type ParseResult =
@@ -858,4 +869,133 @@ export function settingTitle(path: string, setting: Setting): string {
 
 export function actionTitle(name: string, action: Action): string {
   return actionLabel(name, action.label);
+}
+
+export function idlePreviewStatus(): PreviewStatus {
+  return {
+    state: "idle",
+    message: null,
+    format: null,
+    source_opened: false,
+    device_present: false,
+    frames: 0,
+    emitted_frames: 0,
+    dropped_frames: 0,
+    errors: 0,
+    measured_fps: 0,
+    last_frame_age_ms: null,
+    stalled: false,
+    first_frame_ms: null,
+    first_frame_timeout_ms: 5000,
+    conflict_apps: [],
+    can_snapshot: false,
+    snapshot_reason: "Preview is not running",
+  };
+}
+
+export function previewStateLabel(state: PreviewState): string {
+  const labels: Record<PreviewState, string> = {
+    idle: "Stopped",
+    starting: "Starting",
+    running: "Running",
+    stopping: "Stopping",
+    asleep: "Camera asleep",
+    conflict: "Camera in use",
+    unavailable: "Camera unavailable",
+    error: "Error",
+  };
+  return labels[state] ?? state;
+}
+
+export function previewStatusText(status: PreviewStatus): string {
+  if (status.state === "starting") {
+    return "Starting — waiting for the first frame";
+  }
+  if (status.state === "running") {
+    if (status.stalled) {
+      return "Stalled — no recent frame";
+    }
+    return "Live";
+  }
+  return previewStateLabel(status.state);
+}
+
+export function previewStartGate(status: PreviewStatus, connected: boolean): Gate {
+  if (!connected) {
+    return { allowed: false, reason: "Connect to the camera daemon before starting preview.", requires: [] };
+  }
+  if (status.state === "starting" || status.state === "running" || status.state === "stopping") {
+    return { allowed: false, reason: "Preview is already active.", requires: [] };
+  }
+  return { allowed: true, requires: [] };
+}
+
+export function previewStopGate(status: PreviewStatus): Gate {
+  const allowed = status.state === "starting" || status.state === "running";
+  return {
+    allowed,
+    reason: allowed ? undefined : "Preview is not running.",
+    requires: [],
+  };
+}
+
+export function previewSnapshotGate(status: PreviewStatus): Gate {
+  if (status.can_snapshot) {
+    return { allowed: true, requires: [] };
+  }
+  return {
+    allowed: false,
+    reason: status.snapshot_reason ?? "No decoded frame is available.",
+    requires: [],
+  };
+}
+
+export function previewFormatText(format: PreviewFormat | null): string {
+  if (!format) {
+    return "Not negotiated";
+  }
+  const fps = format.frame_rate_den > 0 ? format.frame_rate_num / format.frame_rate_den : format.fps;
+  return `${format.width}×${format.height} · ${Number.isFinite(fps) ? fps.toFixed(fps % 1 === 0 ? 0 : 1) : "—"} fps · ${format.media_type}`;
+}
+
+export function previewFpsText(status: PreviewStatus): string {
+  return status.measured_fps > 0.05 ? `${status.measured_fps.toFixed(1)} fps` : "—";
+}
+
+export function previewAgeText(ageMs: number | null): string {
+  if (ageMs === null) {
+    return "—";
+  }
+  if (ageMs < 1000) {
+    return `${Math.round(ageMs)} ms`;
+  }
+  return `${(ageMs / 1000).toFixed(1)} s`;
+}
+
+export function previewFirstFrameText(status: PreviewStatus): string {
+  if (status.first_frame_ms !== null) {
+    return `${status.first_frame_ms} ms`;
+  }
+  return `timeout ${(status.first_frame_timeout_ms / 1000).toFixed(1)} s`;
+}
+
+export function cameraAppNames(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const names: string[] = [];
+  for (const item of value) {
+    let name: string | null = null;
+    if (typeof item === "string") {
+      name = item;
+    } else if (item && typeof item === "object" && "name" in item) {
+      const candidate = (item as { name: unknown }).name;
+      name = typeof candidate === "string" ? candidate : null;
+    }
+    const trimmed = name?.trim();
+    if (trimmed && !names.includes(trimmed)) {
+      names.push(trimmed);
+    }
+  }
+  return names;
 }

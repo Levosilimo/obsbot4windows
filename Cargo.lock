@@ -2507,6 +2507,7 @@ dependencies = [
  "hex",
  "obsbot-device",
  "obsbot-proto",
+ "png",
  "serde_json",
  "windows",
  "windows-core",
@@ -2555,8 +2556,10 @@ dependencies = [
 name = "obsbot4windows-gui"
 version = "1.5.0"
 dependencies = [
+ "base64 0.23.1",
  "obsbot-device",
  "obsbot-proto",
+ "obsbot-windows",
  "obsbot4linuxd",
  "serde",
  "serde_json",

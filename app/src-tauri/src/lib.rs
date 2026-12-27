@@ -3,6 +3,8 @@ mod bridge;
 mod desktop;
 #[cfg(any(windows, test))]
 mod diagnostics;
+#[cfg(windows)]
+mod preview;
 #[cfg(any(windows, test))]
 mod tray_model;
 #[cfg(windows)]

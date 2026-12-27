@@ -139,3 +139,55 @@ export interface DiagnosticsReply {
   limitations_url: string;
   releases_url: string;
 }
+
+export type PreviewState =
+  | "idle"
+  | "starting"
+  | "running"
+  | "stopping"
+  | "asleep"
+  | "conflict"
+  | "unavailable"
+  | "error";
+
+export interface PreviewFormat {
+  width: number;
+  height: number;
+  frame_rate_num: number;
+  frame_rate_den: number;
+  media_type: string;
+  fps: number;
+}
+
+export interface PreviewStatus {
+  state: PreviewState;
+  message: string | null;
+  format: PreviewFormat | null;
+  source_opened: boolean;
+  device_present: boolean;
+  frames: number;
+  emitted_frames: number;
+  dropped_frames: number;
+  errors: number;
+  measured_fps: number;
+  last_frame_age_ms: number | null;
+  stalled: boolean;
+  first_frame_ms: number | null;
+  first_frame_timeout_ms: number;
+  conflict_apps: string[];
+  can_snapshot: boolean;
+  snapshot_reason: string | null;
+}
+
+export interface PreviewFrame {
+  image: string;
+  width: number;
+  height: number;
+  sequence: number;
+}
+
+export interface PreviewSnapshot {
+  path: string;
+  width: number;
+  height: number;
+}

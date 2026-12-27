@@ -21,6 +21,7 @@ obsbot4linux = { path = "crates/obsbot4linux" }
 obsbot4linuxd = { path = "crates/obsbot4linuxd" }
 obsbot4windows = { path = "crates/obsbot4windows" }
 schemars = "1.2"
+base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
 nix = { version = "0.32", features = ["fs", "ioctl"] }
 serde = { version = "1", features = ["derive"] }

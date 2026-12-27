@@ -177,6 +177,20 @@ protocol tests without a camera. Without `--fake` it enumerates connected Window
 The shared `obsbot4linuxd.exe` and `obsbot4linux.exe` binaries also build and serve the same
 protocol on Windows when invoked from a source build.
 
+### Desktop preview
+
+The desktop app's **Preview** view (Tools → Preview, also on the Overview card) starts a
+live Media Foundation stream only when **Start preview** is pressed and stops it with **Stop
+preview**. The panel shows device/source presence, the negotiated format and frame rate,
+measured FPS, frame count, last-frame age, first-frame time, dropped-for-UI-rate frames and
+errors; a stalled stream keeps the last frame visible with a warning. **Snapshot** saves the
+current decoded frame as a `snapshot-<epoch-ms>.png` in
+`%APPDATA%\dev.levosilimo.obsbot4windows\snapshots` and shows its path, copy button and
+640x480 frame size. Preview does not open at launch, does not wake a sleeping camera, lists
+`on_air.apps` and requires confirmation when another application is using the camera, and
+stops when the window is minimized or hidden, the camera sleeps, or the app quits. It reports
+host delivery health only, not click-to-photon latency.
+
 ### Known limitations
 
 - **Hardware support is Tiny 2 Lite only.** The transport, standard controls, bus facts,
@@ -192,11 +206,18 @@ protocol on Windows when invoked from a source build.
   `WINDOWS_CERTIFICATE_PFX_BASE64` and `WINDOWS_CERTIFICATE_PASSWORD` are configured;
   SmartScreen may warn and Smart App Control may block an unsigned installer. Update
   signatures are minisign signatures over the installer and manifest, not Authenticode.
-- **Installer and GUI hardware matrix pending.** The installed package, tray, updater and
-  uninstall flows were verified locally against a fake daemon and a per-user
-  install/reinstall/uninstall cycle; a clean Windows VM matrix and control of the real
-  Tiny 2 Lite through the installed app are tracked in issue #17. The owned unit's UVC
-  extension unit is currently wedged pending a physical USB replug.
+- **Installer and GUI hardware matrix.** The desktop settings, actions, gating, live pose,
+  on-air, sleep/wake, tray, accessibility and live preview rows were measured on the owned
+  Tiny 2 Lite after a USB replug and are recorded in `docs/decisions.md` and
+  `docs/field-ledger.md`; a clean Windows VM install/upgrade/autostart pass, a new release
+  tag (the existing `v1.5.0` belongs to upstream `obsbot4linux`) and an actual
+  150%/200% Windows display-scaling session remain unverified.
+- **Live preview opens the camera only on Start.** Preview uses Media Foundation rather
+  than WebView camera capture, defaults to YUY2 640x480@30 (NV12 1280x720@30 fallback),
+  reports host delivery FPS and stalls rather than click-to-photon latency, asks for
+  confirmation when the daemon reports another app using the camera, refuses while the
+  camera is asleep (use Wake first), and stops on minimize, close-to-tray, quit, sleep or
+  window hide. Snapshots are PNG files under `%APPDATA%\dev.levosilimo.obsbot4windows\snapshots`.
 - **CLI is not added to PATH.** The installer places `obsbot4windows.exe` next to the GUI in
   `%LOCALAPPDATA%\OBSBot4Windows` without changing PATH; add that directory to PATH manually
   or use the portable zip. The standalone foreground daemon `obsbot4windowsd.exe` is in the

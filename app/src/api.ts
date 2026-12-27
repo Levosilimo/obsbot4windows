@@ -6,6 +6,9 @@ import type {
   CommandReply,
   DiagnosticsReply,
   HelloOk,
+  PreviewFrame,
+  PreviewSnapshot,
+  PreviewStatus,
   StateReply,
   UpdateInfo,
 } from "./types";
@@ -86,4 +89,32 @@ export function toBridgeError(error: unknown): BridgeError {
     }
   }
   return { code: "internal", message: typeof error === "string" ? error : JSON.stringify(error) };
+}
+
+export function previewStatus(): Promise<PreviewStatus> {
+  return invoke<PreviewStatus>("preview_status");
+}
+
+export function previewStart(device: string | null, confirmed = false): Promise<PreviewStatus> {
+  return invoke<PreviewStatus>("preview_start", { device, confirmed });
+}
+
+export function previewStop(): Promise<PreviewStatus> {
+  return invoke<PreviewStatus>("preview_stop");
+}
+
+export function previewSnapshot(): Promise<PreviewSnapshot> {
+  return invoke<PreviewSnapshot>("preview_snapshot");
+}
+
+export function previewClearBlocked(): Promise<PreviewStatus> {
+  return invoke<PreviewStatus>("preview_clear_blocked");
+}
+
+export function onPreviewStatus(handler: (status: PreviewStatus) => void): Promise<UnlistenFn> {
+  return listen<PreviewStatus>("preview-status", (event) => handler(event.payload));
+}
+
+export function onPreviewFrame(handler: (frame: PreviewFrame) => void): Promise<UnlistenFn> {
+  return listen<PreviewFrame>("preview-frame", (event) => handler(event.payload));
 }

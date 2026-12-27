@@ -4,6 +4,7 @@ pub mod device_path;
 pub mod error;
 pub mod guid;
 pub mod hresult;
+pub mod preview;
 pub mod topology;
 pub mod transport;
 pub mod usb;
