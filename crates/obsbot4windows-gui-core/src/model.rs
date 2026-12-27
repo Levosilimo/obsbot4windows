@@ -2,6 +2,7 @@ use crate::binding::{ActionView, AsleepKind, FieldView, GimbalRange, format_json
 use crate::editor::ModalState;
 use crate::panels::PanelData;
 use crate::preview::{PreviewData, PreviewSnapshotData, PreviewState};
+use crate::shell::DiagnosticsData;
 use obsbot_proto::values::{number, rounded};
 use obsbot_proto::{Description, Device, State as ProtoState};
 use serde_json::{Value, json};
@@ -44,6 +45,10 @@ pub enum Hit {
     ModalConfirm,
     ModalCancel,
     ModalField(usize),
+    DiagnosticsAutostart,
+    DiagnosticsCopyReport,
+    DiagnosticsCopyLog,
+    DiagnosticsOpenLink(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +93,9 @@ pub enum Effect {
     PreviewStart { confirmed: bool },
     PreviewStop,
     PreviewSnapshot,
+    SetAutostart(bool),
+    CopyText(String),
+    OpenUrl(String),
     Redraw,
     Command(UiCommand),
 }
@@ -159,8 +167,10 @@ pub struct State {
     pub jog_mode: bool,
     pub connection: ConnectionState,
     pub error: Option<String>,
+    pub tray_error: Option<String>,
     pub last_event: String,
     pub events: Vec<String>,
+    pub diagnostics: DiagnosticsData,
     pub devices: Vec<Device>,
     pub daemon_version: Option<String>,
     pub device_id: Option<String>,
@@ -213,8 +223,10 @@ impl State {
             jog_mode: false,
             connection: ConnectionState::Connecting,
             error: None,
+            tray_error: None,
             last_event: "connecting to daemon".into(),
             events: Vec::new(),
+            diagnostics: DiagnosticsData::default(),
             devices: Vec::new(),
             daemon_version: None,
             device_id: None,
@@ -388,7 +400,14 @@ impl State {
                         .or(Some("no changes to apply".into()))
                 }
             }),
-            Hit::Nav(_) | Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_) => None,
+            Hit::Nav(_)
+            | Hit::ModalConfirm
+            | Hit::ModalCancel
+            | Hit::ModalField(_)
+            | Hit::DiagnosticsAutostart
+            | Hit::DiagnosticsCopyReport
+            | Hit::DiagnosticsCopyLog
+            | Hit::DiagnosticsOpenLink(_) => None,
             other => self.panel_hit_disable_reason(other),
         }
     }
@@ -890,6 +909,33 @@ impl State {
                 self.last_event = "saving preview snapshot".into();
                 return vec![Effect::PreviewSnapshot, Effect::Redraw];
             }
+            Hit::DiagnosticsAutostart => {
+                let next = !self.diagnostics.autostart;
+                self.last_event = format!("setting Start with Windows to {next}");
+                return vec![Effect::SetAutostart(next), Effect::Redraw];
+            }
+            Hit::DiagnosticsCopyReport => {
+                self.last_event = "copied sanitized device report".into();
+                return vec![
+                    Effect::CopyText(self.diagnostics.report.clone()),
+                    Effect::Redraw,
+                ];
+            }
+            Hit::DiagnosticsCopyLog => {
+                self.last_event = "copied log tail".into();
+                return vec![
+                    Effect::CopyText(self.diagnostics.log_tail.clone()),
+                    Effect::Redraw,
+                ];
+            }
+            Hit::DiagnosticsOpenLink(index) => {
+                let Some(url) = self.diagnostics.link(index) else {
+                    return self.fail_local("project link unavailable".into());
+                };
+                let url = url.to_string();
+                self.last_event = format!("opening {url}");
+                return vec![Effect::OpenUrl(url), Effect::Redraw];
+            }
             Hit::Nav(_)
             | Hit::OverviewReset
             | Hit::FieldToggle(_)
@@ -927,6 +973,16 @@ impl State {
         self.error = None;
         self.last_event = format!("sending {}", command.label());
         vec![Effect::Command(command), Effect::Redraw]
+    }
+
+    pub fn apply_diagnostics(&mut self, data: DiagnosticsData) {
+        self.diagnostics = data;
+    }
+
+    pub fn record_shell_event(&mut self, event: impl Into<String>) {
+        let event = event.into();
+        self.last_event = event.clone();
+        self.record_event(event);
     }
 
     pub(crate) fn record_event(&mut self, event: impl Into<String>) {

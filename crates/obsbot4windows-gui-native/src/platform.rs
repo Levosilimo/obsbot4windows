@@ -1,6 +1,9 @@
-use crate::app::NativeApp;
+use crate::app::{AppConfig, AppGraphics, NativeApp};
+use crate::app_log::{AppLog, AppPaths};
 use crate::backend::BACKEND_MESSAGE;
 use crate::preview::PREVIEW_MESSAGE;
+use crate::tray::SHELL_MESSAGE;
+use crate::window_state::{minimum_track_size, window_startup_bounds};
 use obsbot4windows_gui_core::host::Host;
 use std::ffi::c_void;
 use std::path::PathBuf;
@@ -27,20 +30,41 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA,
-    GetClientRect, GetMessageW, GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MSG, PostQuitMessage,
-    RegisterClassExW, SIZE_MINIMIZED, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW,
-    SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_DESTROY,
-    WM_DPICHANGED, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect, GetMessageW,
+    GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MINMAXINFO, MSG, PostQuitMessage, RegisterClassExW,
+    SIZE_MINIMIZED, SW_SHOW, SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR,
+    WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT,
+    WM_SIZE, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::w;
 
-pub fn run(light: bool, preview_enabled: bool, endpoint: PathBuf, fake: Option<Vec<String>>) {
+pub fn run(
+    light: bool,
+    preview_enabled: bool,
+    endpoint: PathBuf,
+    fake: Option<Vec<String>>,
+    minimized: bool,
+) {
+    let paths = AppPaths::discover();
+    let log = AppLog::new(paths.log_file());
+    let Some(_single_instance) = crate::instance::claim_single_instance() else {
+        log.write("second instance focused the existing window");
+        return;
+    };
+    log.write(&format!(
+        "started version {} endpoint {} minimized {} fake {}",
+        env!("CARGO_PKG_VERSION"),
+        endpoint.display(),
+        minimized,
+        fake.is_some()
+    ));
+    let bounds = window_startup_bounds(&paths);
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let instance = GetModuleHandleW(None).expect("module handle");
-        let class_name = w!("ObsbotNativeDialogGui");
+        let class_name = crate::instance::MAIN_CLASS;
         let window_class = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(wndproc),
@@ -51,22 +75,15 @@ pub fn run(light: bool, preview_enabled: bool, endpoint: PathBuf, fake: Option<V
         };
         RegisterClassExW(&window_class);
         let style = WS_OVERLAPPEDWINDOW;
-        let mut rect = RECT {
-            left: 0,
-            top: 0,
-            right: 1180,
-            bottom: 820,
-        };
-        let _ = AdjustWindowRectEx(&mut rect, style, false, WINDOW_EX_STYLE(0));
         let window = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class_name,
             w!("OBSBOT4Windows"),
-            style | WS_VISIBLE,
-            80,
-            60,
-            rect.right - rect.left,
-            rect.bottom - rect.top,
+            style,
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
             None,
             None,
             Some(instance.into()),
@@ -80,13 +97,19 @@ pub fn run(light: bool, preview_enabled: bool, endpoint: PathBuf, fake: Option<V
         let dwrite: IDWriteFactory =
             DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("dwrite");
         let mut app = Box::new(NativeApp::new(
-            window,
-            target,
-            dwrite,
-            light,
-            preview_enabled,
-            endpoint,
-            fake,
+            AppGraphics {
+                hwnd: window,
+                target,
+                dwrite,
+            },
+            AppConfig {
+                light,
+                preview_enabled,
+                endpoint,
+                fake,
+                paths,
+                log,
+            },
         ));
         let mut client = RECT::default();
         let _ = GetClientRect(window, &mut client);
@@ -95,9 +118,16 @@ pub fn run(light: bool, preview_enabled: bool, endpoint: PathBuf, fake: Option<V
         app.on_size(width, height, GetDpiForWindow(window));
         SetWindowLongPtrW(window, GWLP_USERDATA, &mut *app as *mut NativeApp as isize);
         app.start_backend();
-        let _ = ShowWindow(window, SW_SHOW);
-        let _ = UpdateWindow(window);
-        let _ = windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow(window);
+        app.start_shell();
+        if bounds.maximized {
+            let _ = ShowWindow(window, SW_SHOWMAXIMIZED);
+        } else if !minimized {
+            let _ = ShowWindow(window, SW_SHOW);
+            let _ = SetForegroundWindow(window);
+        }
+        if !minimized {
+            let _ = UpdateWindow(window);
+        }
         let mut message = MSG::default();
         while GetMessageW(&mut message, None, 0, 0).as_bool() {
             let _ = TranslateMessage(&message);
@@ -260,6 +290,27 @@ unsafe extern "system" fn wndproc(
             WM_MOUSEWHEEL => {
                 let delta = ((wparam.0 >> 16) & 0xffff) as i16 as f32;
                 app.scroll(-delta / 120.0 * 64.0);
+                LRESULT(0)
+            }
+            WM_GETMINMAXINFO => {
+                let info = lparam.0 as *mut MINMAXINFO;
+                if !info.is_null() {
+                    let (width, height) = minimum_track_size(window);
+                    (*info).ptMinTrackSize.x = width;
+                    (*info).ptMinTrackSize.y = height;
+                }
+                LRESULT(0)
+            }
+            WM_EXITSIZEMOVE => {
+                app.save_window_placement_now();
+                LRESULT(0)
+            }
+            WM_CLOSE => {
+                app.handle_close();
+                LRESULT(0)
+            }
+            value if value == SHELL_MESSAGE => {
+                app.sync_shell();
                 LRESULT(0)
             }
             value if value == PREVIEW_MESSAGE => {

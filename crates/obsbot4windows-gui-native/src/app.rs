@@ -1,15 +1,22 @@
+use crate::app_log::{AppLog, AppPaths};
 use crate::backend::{BackendEvent, BackendHandle};
+use crate::desktop_info::{current_diagnostics, launch_project_link};
 use crate::painter::Direct2DPainter;
 use crate::platform;
 use crate::preview::NativePreview;
+use crate::tray::{ShellEvent, ShellQueue, TrayController};
+use crate::window_state::persist_window_placement;
 use obsbot4windows_gui_bridge::BridgeEvent;
 use obsbot4windows_gui_core::host::Host;
 use obsbot4windows_gui_core::layout::Layout;
 use obsbot4windows_gui_core::model::{Effect, State, UiCommand};
+use obsbot4windows_gui_core::panels::PanelKind;
 use obsbot4windows_gui_core::preview::PreviewState;
+use obsbot4windows_gui_core::shell::{CloseLifecycle, CloseStep, RELEASES_LINK, tray_state};
 use obsbot4windows_gui_core::theme::Palette;
 use obsbot4windows_gui_core::view::View;
 use obsbot4windows_gui_core::views::draw_views;
+use serde_json::json;
 use std::path::PathBuf;
 use std::ptr;
 use std::sync::{Arc, Mutex};
@@ -27,7 +34,26 @@ use windows::Win32::UI::Controls::Dialogs::{
     GetOpenFileNameW, GetSaveFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT,
     OFN_PATHMUSTEXIST, OPENFILENAMEW,
 };
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyWindow, MB_ICONINFORMATION, MB_OK, MessageBoxW, SW_HIDE, SW_RESTORE, SW_SHOW,
+    SetForegroundWindow, ShowWindow,
+};
 use windows::core::w;
+
+pub struct AppGraphics {
+    pub hwnd: HWND,
+    pub target: ID2D1HwndRenderTarget,
+    pub dwrite: IDWriteFactory,
+}
+
+pub struct AppConfig {
+    pub light: bool,
+    pub preview_enabled: bool,
+    pub endpoint: PathBuf,
+    pub fake: Option<Vec<String>>,
+    pub paths: AppPaths,
+    pub log: AppLog,
+}
 
 pub struct NativeApp {
     hwnd: HWND,
@@ -40,18 +66,29 @@ pub struct NativeApp {
     fake: Option<Vec<String>>,
     backend_shared: Arc<Mutex<Vec<BackendEvent>>>,
     backend: Option<BackendHandle>,
+    paths: AppPaths,
+    log: AppLog,
+    lifecycle: CloseLifecycle,
+    tray: Option<TrayController>,
+    tray_events: Option<ShellQueue>,
+    tray_commands: Vec<UiCommand>,
 }
 
 impl NativeApp {
-    pub fn new(
-        hwnd: HWND,
-        target: ID2D1HwndRenderTarget,
-        dwrite: IDWriteFactory,
-        light: bool,
-        preview_enabled: bool,
-        endpoint: PathBuf,
-        fake: Option<Vec<String>>,
-    ) -> Self {
+    pub fn new(graphics: AppGraphics, config: AppConfig) -> Self {
+        let AppGraphics {
+            hwnd,
+            target,
+            dwrite,
+        } = graphics;
+        let AppConfig {
+            light,
+            preview_enabled,
+            endpoint,
+            fake,
+            paths,
+            log,
+        } = config;
         let mut state = State::new(light);
         state.preview.available = preview_enabled;
         let mock_preview = fake.is_some();
@@ -60,12 +97,18 @@ impl NativeApp {
             target,
             dwrite,
             state,
-            preview: NativePreview::new(hwnd, mock_preview, snapshots_dir()),
+            preview: NativePreview::new(hwnd, mock_preview, paths.snapshots_dir()),
             preview_device_block: None,
             endpoint,
             fake,
             backend_shared: Arc::new(Mutex::new(Vec::new())),
             backend: None,
+            paths,
+            log,
+            lifecycle: CloseLifecycle::default(),
+            tray: None,
+            tray_events: None,
+            tray_commands: Vec::new(),
         }
     }
 
@@ -76,6 +119,26 @@ impl NativeApp {
         self.backend = Some(handle);
     }
 
+    pub fn start_shell(&mut self) {
+        let queue = crate::tray::install_event_bridge(self.hwnd);
+        self.tray_events = Some(queue);
+        let view = tray_state(&self.state);
+        let autostart = crate::autostart::autostart_enabled();
+        match TrayController::new(&view, autostart) {
+            Ok(tray) => {
+                self.tray = Some(tray);
+                self.log.write("tray ready");
+            }
+            Err(message) => {
+                self.log.write(&format!("tray creation failed: {message}"));
+                self.state
+                    .record_shell_event(format!("tray creation failed: {message}"));
+                self.state.error = Some(message);
+            }
+        }
+        self.refresh_diagnostics();
+    }
+
     pub fn sync_backend(&mut self) {
         let events = {
             let mut queue = self.backend_shared.lock().unwrap();
@@ -84,23 +147,91 @@ impl NativeApp {
         if events.is_empty() {
             return;
         }
+        let mut command_finished = false;
         for event in events {
             match event {
                 BackendEvent::Bridge(event) => match event {
-                    BridgeEvent::Connected { hello } => self.state.apply_hello(&hello),
-                    BridgeEvent::Devices { devices } => self.state.apply_devices(&devices),
-                    BridgeEvent::State { device, rev, state } => {
-                        self.state.apply_state(&device, rev, &state)
+                    BridgeEvent::Connected { hello } => {
+                        self.log.write(&format!(
+                            "connected: {} device(s), daemon {}",
+                            hello.devices.len(),
+                            hello.daemon
+                        ));
+                        self.state.apply_hello(&hello);
                     }
-                    BridgeEvent::Disconnected { message } => self.state.disconnected(&message),
+                    BridgeEvent::Devices { devices } => {
+                        self.log
+                            .write(&format!("devices changed: {}", devices.len()));
+                        self.state.apply_devices(&devices);
+                    }
+                    BridgeEvent::State { device, rev, state } => {
+                        self.state.apply_state(&device, rev, &state);
+                    }
+                    BridgeEvent::Disconnected { message } => {
+                        self.log.write(&format!("disconnected: {message}"));
+                        self.state.disconnected(&message);
+                    }
                 },
                 BackendEvent::CommandFinished { command, result } => {
-                    self.state.apply_command_finished(&command, result)
+                    command_finished = true;
+                    self.log.write(&format!(
+                        "command {} {}",
+                        command.label(),
+                        match &result {
+                            Ok(()) => "ok".to_string(),
+                            Err(message) => format!("failed: {message}"),
+                        }
+                    ));
+                    if let Some(position) = self
+                        .tray_commands
+                        .iter()
+                        .position(|queued| queued == &command)
+                    {
+                        self.tray_commands.remove(position);
+                        self.state.tray_error = result
+                            .as_ref()
+                            .err()
+                            .map(|message| format!("{}: {message}", command.label()));
+                    }
+                    self.state.apply_command_finished(&command, result);
                 }
             }
         }
         self.reconcile_preview();
+        if command_finished {
+            self.refresh_diagnostics();
+        }
+        self.sync_tray();
         self.request_redraw();
+    }
+
+    fn sync_tray(&mut self) {
+        let autostart = crate::autostart::autostart_enabled();
+        let view = tray_state(&self.state);
+        if let Some(tray) = &mut self.tray
+            && let Err(message) = tray.sync(&view, autostart)
+        {
+            self.log.write(&format!("tray update failed: {message}"));
+        }
+    }
+
+    fn refresh_diagnostics(&mut self) {
+        let data = current_diagnostics(&self.state, &self.log);
+        self.state.apply_diagnostics(data);
+    }
+
+    fn diagnostics_visible(&self) -> bool {
+        self.state
+            .panel()
+            .is_some_and(|panel| panel.kind == PanelKind::Diagnostics)
+    }
+
+    fn send_tray_command(&mut self, command: UiCommand) {
+        let label = command.label();
+        self.log.write(&format!("tray command {label}"));
+        self.tray_commands.push(command.clone());
+        self.send_command(command);
+        self.sync_tray();
     }
 
     fn send_command(&mut self, command: UiCommand) {
@@ -111,6 +242,14 @@ impl NativeApp {
             .map(|backend| backend.send(command.clone()))
             .unwrap_or_else(|| Err("backend is not running".into()));
         if let Err(message) = result {
+            if let Some(position) = self
+                .tray_commands
+                .iter()
+                .position(|queued| queued == &command)
+            {
+                self.tray_commands.remove(position);
+                self.state.tray_error = Some(format!("{}: {message}", command.label()));
+            }
             self.state.apply_command_finished(&command, Err(message));
         }
         self.request_redraw();
@@ -235,6 +374,10 @@ impl NativeApp {
     pub fn pointer_down(&mut self, x: f32, y: f32) {
         let effects = self.state.pointer_down(x, y);
         self.dispatch_effects(&effects);
+        if self.diagnostics_visible() {
+            self.refresh_diagnostics();
+            self.request_redraw();
+        }
     }
 
     pub fn pointer_up(&mut self) {
@@ -268,9 +411,209 @@ impl NativeApp {
         self.state.scale
     }
 
+    pub fn sync_shell(&mut self) {
+        let events = self
+            .tray_events
+            .as_ref()
+            .map(|queue| std::mem::take(&mut *queue.lock().unwrap()))
+            .unwrap_or_default();
+        for event in events {
+            match event {
+                ShellEvent::Show => self.show_window("tray show"),
+                ShellEvent::Menu(id) => self.handle_tray_menu(&id),
+            }
+        }
+        self.sync_tray();
+        if self.diagnostics_visible() {
+            self.refresh_diagnostics();
+        }
+        self.request_redraw();
+    }
+
+    pub fn handle_close(&mut self) {
+        match self.lifecycle.request_close() {
+            CloseStep::Exit => self.quit(),
+            CloseStep::Hide { first_notice } => {
+                self.stop_preview();
+                let saved = persist_window_placement(self.hwnd, &self.paths);
+                self.log
+                    .write(&format!("window closed to tray (placement saved {saved})"));
+                self.state.record_shell_event("window hidden to tray");
+                unsafe {
+                    let _ = ShowWindow(self.hwnd, SW_HIDE);
+                    if first_notice {
+                        let _ = MessageBoxW(
+                            Some(self.hwnd),
+                            w!(
+                                "OBSBot4Windows is still running in the system tray. Use Quit in the tray menu to exit."
+                            ),
+                            w!("OBSBot4Windows"),
+                            MB_OK | MB_ICONINFORMATION,
+                        );
+                    }
+                }
+                self.sync_tray();
+            }
+        }
+    }
+
+    pub fn show_window(&mut self, reason: &str) {
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_RESTORE);
+            let _ = ShowWindow(self.hwnd, SW_SHOW);
+            let _ = SetForegroundWindow(self.hwnd);
+        }
+        self.log.write(&format!("window shown ({reason})"));
+        self.state.record_shell_event("window shown");
+        self.request_redraw();
+    }
+
+    fn handle_tray_menu(&mut self, id: &str) {
+        let view = tray_state(&self.state);
+        match id {
+            "show" => self.show_window("tray show"),
+            "wake-sleep" => {
+                if let Some(device) = view.device_id
+                    && view.action_enabled
+                {
+                    let action = view.wake_action;
+                    if action == "sleep" {
+                        self.stop_preview();
+                    }
+                    self.log.write(&format!("tray {action} for {device}"));
+                    self.send_tray_command(UiCommand::Act {
+                        action: action.into(),
+                        params: json!({}),
+                    });
+                }
+            }
+            "stop-tracking" => {
+                if let Some(device) = view.device_id
+                    && view.stop_tracking_enabled
+                {
+                    self.log.write(&format!("tray stop tracking for {device}"));
+                    self.send_tray_command(UiCommand::Set {
+                        path: "tracking.mode".into(),
+                        value: json!("static"),
+                    });
+                }
+            }
+            "autostart" => {
+                let next = !crate::autostart::autostart_enabled();
+                self.set_autostart(next);
+            }
+            "updates" => {
+                self.log
+                    .write("tray check for updates: opening releases page");
+                self.open_url(RELEASES_LINK);
+            }
+            "quit" => self.quit(),
+            other if other.starts_with("tracking:") => {
+                let mode = other["tracking:".len()..].to_string();
+                if let Some(device) = view.device_id
+                    && view.tracking_modes.iter().any(|item| item.key == mode)
+                {
+                    self.log
+                        .write(&format!("tray tracking.mode {mode} for {device}"));
+                    self.send_tray_command(UiCommand::Set {
+                        path: "tracking.mode".into(),
+                        value: json!(mode),
+                    });
+                }
+            }
+            other if other.starts_with("preset:") => {
+                let slot = other["preset:".len()..].parse::<u64>();
+                if let (Ok(slot), Some(device)) = (slot, view.device_id)
+                    && view.presets.iter().any(|item| item.key == slot.to_string())
+                {
+                    self.log
+                        .write(&format!("tray preset.recall slot {slot} for {device}"));
+                    self.send_tray_command(UiCommand::Act {
+                        action: "preset.recall".into(),
+                        params: json!({ "slot": slot }),
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn set_autostart(&mut self, enabled: bool) {
+        match crate::autostart::set_autostart(enabled) {
+            Ok(actual) => {
+                self.state.diagnostics.autostart = actual;
+                self.state.error = None;
+                self.log.write(&format!(
+                    "Start with Windows {}",
+                    if actual { "enabled" } else { "disabled" }
+                ));
+                self.state.record_shell_event(format!(
+                    "Start with Windows {}",
+                    if actual { "enabled" } else { "disabled" }
+                ));
+            }
+            Err(message) => {
+                self.log
+                    .write(&format!("Start with Windows change failed: {message}"));
+                self.state
+                    .record_shell_event(format!("Start with Windows change failed: {message}"));
+                self.state.error = Some(message);
+            }
+        }
+        self.refresh_diagnostics();
+        self.sync_tray();
+        self.request_redraw();
+    }
+
+    fn open_url(&mut self, url: &str) {
+        match launch_project_link(url) {
+            Ok(()) => {
+                self.log.write(&format!("opened link {url}"));
+                self.state.record_shell_event(format!("opened {url}"));
+                self.state.error = None;
+            }
+            Err(message) => {
+                self.log.write(&format!("open link failed: {message}"));
+                self.state
+                    .record_shell_event(format!("open link failed: {message}"));
+                self.state.error = Some(message);
+            }
+        }
+        self.request_redraw();
+    }
+
+    pub fn quit(&mut self) {
+        self.lifecycle.begin_quit();
+        self.log.write("quit");
+        self.stop_preview();
+        let saved = persist_window_placement(self.hwnd, &self.paths);
+        self.log.write(&format!("placement saved on quit: {saved}"));
+        if let Some(tray) = self.tray.take() {
+            drop(tray);
+        }
+        crate::tray::release_event_handlers();
+        unsafe {
+            let _ = DestroyWindow(self.hwnd);
+        }
+    }
+
+    pub fn save_window_placement_now(&mut self) {
+        let saved = persist_window_placement(self.hwnd, &self.paths);
+        if !saved {
+            self.log.write("window placement could not be saved");
+        }
+    }
+
     pub fn shutdown(&mut self) {
+        let saved = persist_window_placement(self.hwnd, &self.paths);
+        self.log
+            .write(&format!("shutdown (placement saved {saved})"));
         self.preview.stop_if_active();
         self.sync_preview();
+        if let Some(tray) = self.tray.take() {
+            drop(tray);
+        }
+        crate::tray::release_event_handlers();
         if let Some(mut backend) = self.backend.take() {
             backend.stop();
         }
@@ -283,6 +626,12 @@ impl NativeApp {
                 Effect::PreviewStart { confirmed } => self.start_preview(*confirmed),
                 Effect::PreviewStop => self.stop_preview(),
                 Effect::PreviewSnapshot => self.snapshot_preview(),
+                Effect::SetAutostart(enabled) => self.set_autostart(*enabled),
+                Effect::CopyText(text) => {
+                    self.set_clipboard_text(text);
+                    self.log.write("copied diagnostics text");
+                }
+                Effect::OpenUrl(url) => self.open_url(url),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.send_command(command.clone()),
             }
@@ -420,11 +769,4 @@ fn external_on_air_apps(state: &State) -> Vec<String> {
     }
     apps.sort();
     apps
-}
-
-fn snapshots_dir() -> PathBuf {
-    let root = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    root.join("dev.levosilimo.obsbot4windows").join("snapshots")
 }

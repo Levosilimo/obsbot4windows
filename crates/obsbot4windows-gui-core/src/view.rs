@@ -128,6 +128,21 @@ impl<'a> View<'a> {
         }
     }
 
+    pub fn scrolled_button(
+        &mut self,
+        hit: Hit,
+        rect: RectF,
+        clip: RectF,
+        label: &str,
+        primary: bool,
+    ) {
+        let before = self.state.hits.len();
+        self.button(hit, rect, label, primary);
+        if rect.y < clip.y || rect.y + rect.h > clip.y + clip.h {
+            self.state.hits.truncate(before);
+        }
+    }
+
     pub fn pill(&mut self, rect: RectF, label: &str, color: Color, dot: Option<Color>) {
         self.fill_round(rect, rect.h * 0.5, self.pal.chip);
         let mut tx = rect.x + 10.0;

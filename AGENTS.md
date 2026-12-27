@@ -126,6 +126,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/panels.rs` - description-driven panel definitions grouping every described setting and action.
 - `crates/obsbot4windows-gui-core/src/panel_state.rs` - per-panel field/action lists, drafts, submit/confirm paths, settings edits and action parameter handling.
 - `crates/obsbot4windows-gui-core/src/editor.rs` - modal editor and confirm state, component/typed input validation, keyboard editing and parameter building.
+- `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.
 - `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview state, format, statistics, snapshot result and frame data shared by the core and platform layers.
 - `crates/obsbot4windows-gui-core/src/painter.rs` - minimal `Painter` trait, `TextStyle` and text alignment contract implemented by backends.
 - `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, confirmed preview start, preview stop/snapshot, redraw, clipboard and file dialogs.
@@ -142,6 +143,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card and Center/Stop controls.
 - `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI.
 - `crates/obsbot4windows-gui-core/tests/controls.rs` - native control-panel inventory, typed field/action editing, meshes, validation, warnings, confirms, gating and error tests over the real Tiny 2 Lite description.
+- `crates/obsbot4windows-gui-core/tests/shell.rs` - pure shell helper tests: tray states/actions from live state, sanitized report, window placement round-trip/clamping, autostart command, close-to-tray lifecycle and allowed project links.
 - `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
 - `crates/obsbot4windows-gui-native/src/lib.rs` - Windows entry export and non-Windows stub.
 - `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light`, `--no-preview` and `--fake` (through the shared bridge parser), plus the daemon endpoint.
@@ -151,6 +153,12 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-bridge/src/lib.rs` - daemon endpoint attachment or embedded fake/real daemon, hello/get/set/do replies, event watch loop with interruptible receiver, fake CLI argument parser and bridge tests.
 - `crates/obsbot4windows-gui-bridge/tests/native_state.rs` - real fake-daemon integration tests driving the native core `State` through hello/state/live-pose, write/action readback, pending/error and disconnect cleanup.
 - `crates/obsbot4windows-gui-native/src/platform.rs` - Win32 window, DWM dark/light theme, DPI handling, message loop and input dispatch.
+- `crates/obsbot4windows-gui-native/src/app_log.rs` - app data/log paths under `%APPDATA%\dev.levosilimo.obsbot4windows`, bounded log append with rotation and tail reading.
+- `crates/obsbot4windows-gui-native/src/autostart.rs` - current-user Run registry entry read/write/remove for Start with Windows.
+- `crates/obsbot4windows-gui-native/src/instance.rs` - named-mutex single-instance claim and existing-window focus.
+- `crates/obsbot4windows-gui-native/src/tray.rs` - `tray-icon`/`muda` native tray icon states, tooltip, menu construction, event bridge and state-driven sync.
+- `crates/obsbot4windows-gui-native/src/window_state.rs` - saved window placement restore/save with high-DPI work-area clamping and minimum track size.
+- `crates/obsbot4windows-gui-native/src/desktop_info.rs` - native Diagnostics snapshot assembly and allow-listed project link launching.
 - `crates/obsbot4windows-gui-native/src/painter.rs` - Direct2D/DirectWrite `Painter` implementation, preview bitmap upload and BGRA conversion.
 - `crates/obsbot4windows-gui-native/src/preview.rs` - `NativePreview` wrapping the shared `PreviewManager` with mock/real source selection, raw RGBA/status sink handoff to `PreviewData`, blocking/conflict notes, explicit snapshot directory and unit tests.
 

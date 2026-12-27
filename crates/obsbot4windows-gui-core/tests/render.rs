@@ -101,6 +101,11 @@ impl MockHost {
                 Effect::PreviewStart { confirmed } => self.start_preview(*confirmed),
                 Effect::PreviewStop => self.stop_preview(),
                 Effect::PreviewSnapshot => self.snapshot_preview(),
+                Effect::SetAutostart(enabled) => {
+                    self.events.push(format!("autostart:{enabled}"));
+                }
+                Effect::CopyText(text) => self.set_clipboard_text(text),
+                Effect::OpenUrl(url) => self.events.push(format!("url:{url}")),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.commands.push(command.clone()),
             }

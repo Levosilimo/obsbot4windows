@@ -1,4 +1,4 @@
-use crate::model::{RectF, abbreviate};
+use crate::model::{Hit, RectF, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
 use crate::view::View;
 
@@ -250,6 +250,7 @@ pub fn description(view: &mut View<'_>, inner: RectF) {
 }
 
 pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
+    let data = view.state.diagnostics.clone();
     let mut lines: Vec<(String, String)> = Vec::new();
     lines.push((
         "Connection".into(),
@@ -290,6 +291,33 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
     ));
     lines.push(("Pending writes".into(), view.state.pending_text()));
     lines.push(("Unread leaves".into(), view.state.unread_text()));
+    lines.push((
+        "Application".into(),
+        format!(
+            "version {} · Start with Windows {}",
+            if data.version.is_empty() {
+                "—"
+            } else {
+                data.version.as_str()
+            },
+            if data.autostart {
+                "enabled"
+            } else {
+                "disabled"
+            }
+        ),
+    ));
+    lines.push((
+        "Log path".into(),
+        if data.log_path.is_empty() {
+            "—".into()
+        } else {
+            abbreviate(&data.log_path, 140)
+        },
+    ));
+    if let Some(error) = &data.report_error {
+        lines.push(("Device report error".into(), abbreviate(error, 140)));
+    }
     lines.push(("Last event".into(), abbreviate(&view.state.last_event, 140)));
     lines.push((
         "Last error".into(),
@@ -337,29 +365,160 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
     if let Some(error) = &view.state.preview.message {
         lines.push(("Preview message".into(), error.clone()));
     }
-    let rows = lines.len();
+    let actions: Vec<(Hit, String, f32)> = vec![
+        (
+            Hit::DiagnosticsAutostart,
+            if data.autostart {
+                "Disable Start with Windows".into()
+            } else {
+                "Enable Start with Windows".into()
+            },
+            190.0,
+        ),
+        (
+            Hit::DiagnosticsCopyReport,
+            "Copy device report".into(),
+            160.0,
+        ),
+        (Hit::DiagnosticsCopyLog, "Copy log tail".into(), 130.0),
+        (Hit::DiagnosticsOpenLink(0), "Open README".into(), 130.0),
+        (
+            Hit::DiagnosticsOpenLink(1),
+            "Open limitations".into(),
+            150.0,
+        ),
+        (Hit::DiagnosticsOpenLink(2), "Open releases".into(), 140.0),
+    ];
+    let mut action_rows: Vec<Vec<(Hit, String, RectF)>> = Vec::new();
+    let mut current_row: Vec<(Hit, String, RectF)> = Vec::new();
+    let mut action_x = inner.x + 8.0;
+    for (index, (hit, label, width)) in actions.into_iter().enumerate() {
+        let width = width.max((label.chars().count() as f32 * 6.3 + 24.0).min(inner.w - 16.0));
+        if action_x + width > inner.x + inner.w - 8.0 && !current_row.is_empty() {
+            action_rows.push(current_row);
+            current_row = Vec::new();
+            action_x = inner.x + 8.0;
+        }
+        current_row.push((
+            hit,
+            label,
+            RectF::new(action_x, index as f32 * 0.0, width, 28.0),
+        ));
+        action_x += width + 8.0;
+    }
+    if !current_row.is_empty() {
+        action_rows.push(current_row);
+    }
+    let action_height = action_rows.len() as f32 * 36.0 + 14.0;
+    let log_lines: Vec<String> = data
+        .log_tail
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .rev()
+        .take(12)
+        .map(str::to_string)
+        .collect();
+    let report_lines: Vec<String> = if data.report.trim().is_empty() {
+        Vec::new()
+    } else {
+        data.report
+            .lines()
+            .map(|line| abbreviate(line, 170))
+            .collect()
+    };
     let events: Vec<String> = view.state.events.iter().rev().take(12).cloned().collect();
-    let total = (rows + 2 + events.len()) as f32 * 54.0 + 24.0;
+    let log_height = 34.0 + (log_lines.len().max(1) as f32) * 24.0 + 20.0;
+    let report_height = 34.0 + (report_lines.len().max(1) as f32) * 22.0 + 20.0;
+    let events_height = 34.0 + (events.len().max(1) as f32) * 24.0 + 12.0;
+    let base_height = (lines.len() as f32) * 54.0 + 16.0;
+    let total = base_height + action_height + log_height + report_height + events_height;
     view.state.scroll_max = (total - inner.h).max(0.0);
     let mut y = inner.y + 10.0 - view.state.scroll;
-    for (title, value) in lines {
+    for (title, value) in &lines {
         view.text(
             RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
-            &title,
+            title,
             TextStyle::new(12.0, 650),
             view.pal.text,
             TextAlign::Left,
         );
         view.text(
             RectF::new(inner.x + 8.0, y + 20.0, inner.w - 16.0, 24.0),
-            &value,
+            value,
             TextStyle::new(10.5, 450),
             view.pal.muted,
             TextAlign::Left,
         );
         y += 54.0;
     }
-    y += 18.0;
+    for row in action_rows {
+        let mut x = inner.x + 8.0;
+        for (hit, label, rect) in row {
+            let placed = RectF::new(x, y, rect.w, rect.h);
+            view.scrolled_button(hit, placed, inner, &label, false);
+            x += rect.w + 8.0;
+        }
+        y += 36.0;
+    }
+    y += 8.0;
+    view.text(
+        RectF::new(inner.x + 8.0, y, inner.w - 16.0, 22.0),
+        "Log tail (latest lines)",
+        TextStyle::new(12.0, 650),
+        view.pal.text,
+        TextAlign::Left,
+    );
+    y += 26.0;
+    if log_lines.is_empty() {
+        view.text(
+            RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+            "No log entries yet",
+            TextStyle::new(10.5, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+    } else {
+        for line in log_lines {
+            view.text(
+                RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+                &line,
+                TextStyle::new(9.8, 450),
+                view.pal.muted,
+                TextAlign::Left,
+            );
+            y += 24.0;
+        }
+    }
+    y += 24.0;
+    view.text(
+        RectF::new(inner.x + 8.0, y, inner.w - 16.0, 22.0),
+        "Sanitized device report",
+        TextStyle::new(12.0, 650),
+        view.pal.text,
+        TextAlign::Left,
+    );
+    y += 26.0;
+    if report_lines.is_empty() {
+        view.text(
+            RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+            "No devices reported yet",
+            TextStyle::new(10.5, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+    } else {
+        for line in report_lines {
+            view.text(
+                RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
+                &line,
+                TextStyle::new(9.8, 450),
+                view.pal.muted,
+                TextAlign::Left,
+            );
+            y += 22.0;
+        }
+    }
+    y += 24.0;
     view.text(
         RectF::new(inner.x + 8.0, y, inner.w - 16.0, 22.0),
         &format!("Recent events ({})", view.state.events.len()),
@@ -367,7 +526,7 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
         view.pal.text,
         TextAlign::Left,
     );
-    y += 30.0;
+    y += 26.0;
     if events.is_empty() {
         view.text(
             RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),
