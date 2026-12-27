@@ -167,10 +167,9 @@ fn a_non_pipe_windows_path_is_refused() {
 #[test]
 fn default_and_env_pipe_paths_match_the_contract() {
     unsafe { std::env::remove_var(obsbot_proto::ipc::PIPE_ENV) };
-    assert_eq!(
-        obsbot_proto::ipc::endpoint_path(),
-        Some(PathBuf::from(obsbot_proto::ipc::PIPE_NAME))
-    );
+    let default = PathBuf::from(obsbot_proto::ipc::PIPE_NAME);
+    assert_eq!(obsbot_proto::ipc::endpoint_path(), Some(default.clone()));
+    assert_eq!(obsbot_proto::socket_path(), Some(default));
     unsafe {
         std::env::set_var(
             obsbot_proto::ipc::PIPE_ENV,
@@ -181,5 +180,44 @@ fn default_and_env_pipe_paths_match_the_contract() {
         obsbot_proto::ipc::endpoint_path(),
         Some(PathBuf::from(r"\\.\pipe\obsbot4windows-custom"))
     );
+    assert_eq!(
+        obsbot_proto::socket_path(),
+        Some(PathBuf::from(r"\\.\pipe\obsbot4windows-custom"))
+    );
     unsafe { std::env::remove_var(obsbot_proto::ipc::PIPE_ENV) };
+}
+
+#[cfg(unix)]
+#[test]
+fn socket_path_resolves_the_env_override_then_xdg_runtime_dir() {
+    let old_socket = std::env::var_os(obsbot_proto::SOCKET_ENV);
+    let old_runtime = std::env::var_os("XDG_RUNTIME_DIR");
+    unsafe {
+        std::env::remove_var(obsbot_proto::SOCKET_ENV);
+        std::env::set_var("XDG_RUNTIME_DIR", "/tmp/run-user");
+    }
+    assert_eq!(
+        obsbot_proto::socket_path(),
+        Some(PathBuf::from("/tmp/run-user/obsbot4linux.sock"))
+    );
+    unsafe { std::env::set_var(obsbot_proto::SOCKET_ENV, "/tmp/custom.sock") };
+    assert_eq!(
+        obsbot_proto::socket_path(),
+        Some(PathBuf::from("/tmp/custom.sock"))
+    );
+    unsafe { std::env::set_var(obsbot_proto::SOCKET_ENV, "") };
+    assert_eq!(
+        obsbot_proto::socket_path(),
+        Some(PathBuf::from("/tmp/run-user/obsbot4linux.sock"))
+    );
+    unsafe { std::env::remove_var("XDG_RUNTIME_DIR") };
+    unsafe {
+        std::env::remove_var(obsbot_proto::SOCKET_ENV);
+        if let Some(value) = old_socket {
+            std::env::set_var(obsbot_proto::SOCKET_ENV, value);
+        }
+        if let Some(value) = old_runtime {
+            std::env::set_var("XDG_RUNTIME_DIR", value);
+        }
+    }
 }

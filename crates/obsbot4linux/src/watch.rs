@@ -13,15 +13,20 @@ use crate::session::{client_error, client_name};
 use obsbot_proto::client::{ClientError, Connection};
 use obsbot_proto::{ErrorCode, Hello};
 use std::io::{self, Write};
+use std::sync::{Mutex, PoisonError};
+
+static OUT: Mutex<()> = Mutex::new(());
 
 /// Writes one line in one call, so that the signal thread never cuts a line.
 fn line_out(out: &mut dyn Write, line: &str) -> io::Result<()> {
+    let _whole_line = OUT.lock().unwrap_or_else(PoisonError::into_inner);
     out.write_all(format!("{line}\n").as_bytes())?;
     out.flush()
 }
 
 /// Blocks SIGINT and SIGTERM in this thread (the only one) and exits 0 when one arrives,
 /// after the line being written is complete.
+#[cfg(unix)]
 fn exit_on_signal() -> Result<(), CliError> {
     use nix::sys::signal::{SigSet, Signal};
     let mut set = SigSet::empty();
@@ -35,10 +40,35 @@ fn exit_on_signal() -> Result<(), CliError> {
     })?;
     std::thread::spawn(move || {
         if set.wait().is_ok() {
-            let _whole_lines = io::stdout().lock();
+            let _whole_line = OUT.lock().unwrap_or_else(PoisonError::into_inner);
             std::process::exit(0);
         }
     });
+    Ok(())
+}
+
+#[cfg(windows)]
+fn exit_on_signal() -> Result<(), CliError> {
+    use windows::Win32::System::Console::{
+        CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_C_EVENT, CTRL_SHUTDOWN_EVENT,
+        SetConsoleCtrlHandler,
+    };
+    unsafe extern "system" fn handler(ctrl: u32) -> windows::core::BOOL {
+        if matches!(
+            ctrl,
+            CTRL_C_EVENT | CTRL_BREAK_EVENT | CTRL_CLOSE_EVENT | CTRL_SHUTDOWN_EVENT
+        ) {
+            let _whole_line = OUT.lock().unwrap_or_else(PoisonError::into_inner);
+            std::process::exit(0);
+        }
+        windows::core::BOOL(0)
+    }
+    unsafe { SetConsoleCtrlHandler(Some(handler), true) }.map_err(|e| {
+        CliError::new(
+            CliCode::Proto(ErrorCode::Internal),
+            format!("cannot install the console handler: {e}"),
+        )
+    })?;
     Ok(())
 }
 

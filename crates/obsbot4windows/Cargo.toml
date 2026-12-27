@@ -11,10 +11,18 @@ publish = false
 name = "obsbot4windowsd"
 path = "src/bin/obsbot4windowsd.rs"
 
+[[bin]]
+name = "obsbot4windows"
+path = "src/bin/obsbot4windows.rs"
+
 [dependencies]
 obsbot-device.workspace = true
 obsbot-proto.workspace = true
+obsbot4linux.workspace = true
 obsbot4linuxd.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Console"] }
+
+[dev-dependencies]
+serde_json.workspace = true

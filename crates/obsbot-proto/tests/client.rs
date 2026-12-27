@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#![cfg(unix)]
 
 //! The blocking client (spec 6.1) against a scripted daemon: the exact lines it sends, the
 //! replies it returns, and how it reports an older daemon, a protocol mismatch, a refusal,
@@ -16,12 +15,18 @@ use std::time::Duration;
 /// holds at most 107 bytes, and a package build runs these tests in a deep directory. A
 /// `$TMPDIR` that is itself too long (a user's makepkg environment) falls back to `/tmp`.
 fn socket(name: &str) -> PathBuf {
-    let file = format!("o4l-c1-{}-{name}.sock", std::process::id());
-    let path = std::env::temp_dir().join(&file);
-    if path.as_os_str().len() <= 100 {
-        path
-    } else {
+    #[cfg(unix)]
+    {
+        let file = format!("o4l-c1-{}-{name}.sock", std::process::id());
+        let path = std::env::temp_dir().join(&file);
+        if path.as_os_str().len() <= 100 {
+            return path;
+        }
         PathBuf::from("/tmp").join(file)
+    }
+    #[cfg(windows)]
+    {
+        PathBuf::from(format!(r"\\.\pipe\o4l-c1-{}-{name}", std::process::id()))
     }
 }
 

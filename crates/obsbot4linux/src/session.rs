@@ -11,7 +11,12 @@ use obsbot_proto::{Device, ErrorCode, Hello};
 use std::path::Path;
 
 /// The line a user runs to start the daemon (spec 5.10).
+#[cfg(unix)]
 pub const ENABLE: &str = "systemctl --user enable --now obsbot4linux.socket";
+
+/// The command that starts the Windows daemon.
+#[cfg(windows)]
+pub const ENABLE: &str = "obsbot4windowsd";
 
 /// Where issue reports go (spec 6.2, 8.4).
 pub const ISSUES: &str = "https://github.com/hellwand/obsbot4linux/issues";

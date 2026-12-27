@@ -7,7 +7,6 @@
 //! State, patches and action parameters are generic: leaf path → JSON value, checked at run
 //! time against the device description. There are no per-setting types or methods.
 
-#[cfg(unix)]
 pub mod client;
 pub mod description;
 pub mod ids;
@@ -46,7 +45,9 @@ pub const REQUEST_DEADLINE: Duration = Duration::from_secs(15);
 pub const CLIENT_REPLY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The socket path: `$OBSBOT4LINUX_SOCKET` if set and not empty, else
-/// `$XDG_RUNTIME_DIR/obsbot4linux.sock`; `None` when neither variable is set.
+/// `$XDG_RUNTIME_DIR/obsbot4linux.sock`; `None` when neither variable is set. On Windows it is
+/// the named pipe from [`ipc::endpoint_path`]: `$OBSBOT4WINDOWS_PIPE` or the default pipe.
+#[cfg(unix)]
 pub fn socket_path() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os(SOCKET_ENV).filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(path));
@@ -54,4 +55,9 @@ pub fn socket_path() -> Option<PathBuf> {
     std::env::var_os("XDG_RUNTIME_DIR")
         .filter(|d| !d.is_empty())
         .map(|dir| PathBuf::from(dir).join(SOCKET_NAME))
+}
+
+#[cfg(windows)]
+pub fn socket_path() -> Option<PathBuf> {
+    ipc::endpoint_path()
 }

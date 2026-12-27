@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! One connection to the daemon: JSON lines over the Unix socket (spec 4.1). Lines from the
+//! One connection to the daemon: JSON lines over the local IPC socket or named pipe (spec 4.1). Lines from the
 //! daemon have no length limit and are not capped here. Every wait for a reply is bounded by
 //! the reply timeout (`CLIENT_REPLY_TIMEOUT`, 30 s, spec 5.8).
 
 use crate::client::ClientError;
 use crate::ids::RequestId;
+use crate::ipc::Stream;
 use crate::message::{ErrorCode, Hello, HelloOk, OkBody, Reply, ReplyBody, Request, Verb};
 use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,7 @@ pub struct HelloReply {
 
 /// The sending side: request ids count up from 1 per connection.
 pub(crate) struct WriteHalf {
-    stream: UnixStream,
+    stream: Stream,
     next_id: i64,
 }
 
@@ -51,7 +51,7 @@ impl WriteHalf {
 
 /// The receiving side. Keeps a partial line across timeouts.
 pub(crate) struct ReadHalf {
-    reader: BufReader<UnixStream>,
+    reader: BufReader<Stream>,
     buf: Vec<u8>,
 }
 
@@ -115,7 +115,7 @@ impl ReadHalf {
     }
 
     /// A second handle on the socket, to shut it down from another thread.
-    pub(crate) fn stream(&self) -> Result<UnixStream, ClientError> {
+    pub(crate) fn stream(&self) -> Result<Stream, ClientError> {
         self.reader
             .get_ref()
             .try_clone()
@@ -134,7 +134,7 @@ pub struct Connection {
 impl Connection {
     /// Connects to the socket at `path`.
     pub fn open(path: &Path) -> Result<Connection, ClientError> {
-        let stream = UnixStream::connect(path).map_err(|source| ClientError::Connect {
+        let stream = Stream::connect(path).map_err(|source| ClientError::Connect {
             path: path.to_path_buf(),
             source,
         })?;

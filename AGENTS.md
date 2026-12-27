@@ -71,6 +71,8 @@ Port-owned crates:
 
 - `crates/obsbot4windows/Cargo.toml` - Windows binary package for `obsbot4windowsd`.
 - `crates/obsbot4windows/src/bin/obsbot4windowsd.rs` - Windows daemon entry point: arguments, fake mode, console Ctrl handler and clean shutdown.
+- `crates/obsbot4windows/src/bin/obsbot4windows.rs` - Windows CLI entry point dispatching to the shared command-line library.
+- `crates/obsbot4windows/tests/cli.rs` - CLI integration tests over the local IPC endpoint: commands, JSON output, watch events and error paths.
 
 ## Hardware
 

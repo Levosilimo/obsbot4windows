@@ -8,12 +8,12 @@ use crate::client::blocking::params_of;
 use crate::client::connection::{ReadHalf, WriteHalf};
 use crate::client::{Client, ClientError, Connection};
 use crate::ids::RequestId;
+use crate::ipc::Stream;
 use crate::message::{Event, Hello, HelloOk, ReplyBody, ServerMessage, Verb};
 use crate::state::Patch;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::net::Shutdown;
-use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -101,7 +101,7 @@ impl Sender {
 pub struct Receiver {
     rx: mpsc::Receiver<Result<Incoming, ClientError>>,
     pending: Pending,
-    stream: UnixStream,
+    stream: Stream,
     done: bool,
 }
 

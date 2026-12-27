@@ -74,6 +74,20 @@ cargo build --release --locked      # target/release/obsbot4linux and obsbot4lin
 cd packaging/arch && makepkg -si    # Arch package of the committed HEAD
 ```
 
+## Windows
+
+The Windows build provides `obsbot4windowsd.exe` and `obsbot4windows.exe` with the same
+protocol-2 commands and JSON formats. The daemon serves the named pipe
+`\\.\pipe\obsbot4windows`; set `OBSBOT4WINDOWS_PIPE` to use another pipe for both the daemon
+and the command line. Unix uses `OBSBOT4LINUX_SOCKET`, otherwise
+`$XDG_RUNTIME_DIR/obsbot4linux.sock`.
+
+```powershell
+cargo build --release --locked
+.\target\release\obsbot4windowsd.exe
+.\target\release\obsbot4windows.exe status --json
+```
+
 ## Use
 
 The command line is generic: it maps one to one onto protocol 2, so a camera's settings and

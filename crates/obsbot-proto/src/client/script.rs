@@ -16,13 +16,13 @@
 //! line from the client is a mismatch. So a test sees every request a command sends, and
 //! a command that sends one request too many fails.
 
+use crate::ipc::{Listener, Stream};
 use crate::values::same;
 use serde_json::Value;
-use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How long the server waits for the client at each step.
 const STEP: Duration = Duration::from_secs(10);
@@ -37,8 +37,9 @@ impl ScriptServer {
     /// Binds `path` (a stale file there is removed) and serves `transcript` to the first
     /// connection, in a thread.
     pub fn start(path: &Path, transcript: &str) -> ScriptServer {
+        #[cfg(unix)]
         let _ = std::fs::remove_file(path);
-        let listener = UnixListener::bind(path).expect("bind the script socket");
+        let listener = Listener::bind(path).expect("bind the script socket");
         let script = transcript.to_string();
         let handle = thread::spawn(move || serve(listener, &script));
         ScriptServer {
@@ -62,29 +63,21 @@ impl ScriptServer {
 
 impl Drop for ScriptServer {
     fn drop(&mut self) {
+        #[cfg(unix)]
         let _ = std::fs::remove_file(&self.path);
+        #[cfg(windows)]
+        let _ = &self.path;
     }
 }
 
-fn accept(listener: &UnixListener) -> Result<UnixStream, String> {
-    listener.set_nonblocking(true).map_err(|e| e.to_string())?;
-    let until = Instant::now() + STEP;
-    loop {
-        match listener.accept() {
-            Ok((stream, _)) => {
-                stream.set_nonblocking(false).map_err(|e| e.to_string())?;
-                return Ok(stream);
-            }
-            Err(e) if e.kind() == ErrorKind::WouldBlock && Instant::now() < until => {
-                thread::sleep(Duration::from_millis(5));
-            }
-            Err(e) => return Err(format!("no client connected: {e}")),
-        }
-    }
+fn accept(listener: &Listener) -> Result<Stream, String> {
+    listener
+        .accept()
+        .map_err(|e| format!("no client connected: {e}"))
 }
 
 /// The next line from the client; `None` at the end of the connection.
-fn next_line(reader: &mut BufReader<UnixStream>) -> Result<Option<String>, String> {
+fn next_line(reader: &mut BufReader<Stream>) -> Result<Option<String>, String> {
     let mut line = String::new();
     match reader.read_line(&mut line) {
         Ok(0) => Ok(None),
@@ -93,7 +86,7 @@ fn next_line(reader: &mut BufReader<UnixStream>) -> Result<Option<String>, Strin
     }
 }
 
-fn serve(listener: UnixListener, script: &str) -> Result<Vec<String>, String> {
+fn serve(listener: Listener, script: &str) -> Result<Vec<String>, String> {
     let stream = accept(&listener)?;
     stream
         .set_read_timeout(Some(STEP))
