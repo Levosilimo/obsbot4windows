@@ -116,3 +116,160 @@ fn a11y_nodes_carry_toggle_and_selection_state() {
     assert_eq!(slider.max_numeric_value(), Some(100.0));
     assert_eq!(slider.value(), Some("42"));
 }
+
+#[test]
+fn tooltip_waits_for_dwell_and_hides_on_click() {
+    let mut state = State::new(false);
+    state.hits = vec![(Hit::Theme, RectF::new(10.0, 10.0, 80.0, 30.0))];
+    state.hover = None;
+    state.pointer_move_at(30.0, 20.0, 1_000);
+    assert_eq!(state.hover, Some(Hit::Theme));
+    assert!(state.tooltip.is_none());
+    state.pointer_move_at(35.0, 22.0, 1_200);
+    assert!(state.tooltip_tick(1_649).is_empty());
+    assert!(state.tooltip.is_none());
+    let effects = state.tooltip_tick(1_650);
+    assert!(!effects.is_empty());
+    let tooltip = state.tooltip.as_ref().unwrap();
+    assert_eq!(tooltip.text, "Toggle theme");
+    state.pointer_down(500.0, 500.0);
+    assert!(state.tooltip.is_none());
+    assert!(state.tooltip_tick(1_700).is_empty());
+}
+
+#[test]
+fn context_menu_opens_navigates_and_activates_by_keyboard() {
+    let mut state = State::new(false);
+    state.hits = vec![(Hit::Theme, RectF::new(10.0, 10.0, 80.0, 30.0))];
+    let effects = state.pointer_right_down(20.0, 20.0);
+    assert!(!effects.is_empty());
+    let menu = state.context_menu.as_ref().unwrap();
+    assert_eq!(menu.target, Hit::Theme);
+    assert_eq!(menu.entries.len(), 1);
+    assert_eq!(menu.entries[0].label, "Toggle theme");
+    assert_eq!(state.focus, Some(Hit::ContextMenuItem(0)));
+    let before = state.dark;
+    let effects = state.key_input_mod(0x0D, false);
+    assert!(!effects.is_empty());
+    assert_eq!(state.dark, !before);
+    assert!(state.context_menu.is_none());
+    assert_eq!(state.focus, Some(Hit::Theme));
+}
+
+#[test]
+fn context_menu_escape_and_outside_click_dismiss() {
+    let mut state = State::new(false);
+    state.hits = vec![(Hit::Theme, RectF::new(10.0, 10.0, 80.0, 30.0))];
+    state.pointer_right_down(20.0, 20.0);
+    assert!(state.context_menu.is_some());
+    let effects = state.key_input_mod(0x1B, false);
+    assert!(!effects.is_empty());
+    assert!(state.context_menu.is_none());
+    state.pointer_right_down(20.0, 20.0);
+    assert!(state.context_menu.is_some());
+    let effects = state.pointer_down(500.0, 500.0);
+    assert!(!effects.is_empty());
+    assert!(state.context_menu.is_none());
+    state.pointer_right_down(500.0, 500.0);
+    assert!(state.context_menu.is_none());
+}
+
+#[test]
+fn context_menu_hover_items_and_a11y_roles() {
+    let mut state = State::new(false);
+    state.hits = vec![(Hit::Theme, RectF::new(10.0, 10.0, 80.0, 30.0))];
+    state.pointer_right_down(20.0, 20.0);
+    state.a11y_hits = vec![(
+        Hit::ContextMenuItem(0),
+        RectF::new(20.0, 20.0, 160.0, 30.0),
+        false,
+    )];
+    let update = build_tree(&state);
+    let item = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == node_id_for_hit(Hit::ContextMenuItem(0)))
+        .map(|(_, node)| node)
+        .unwrap();
+    assert_eq!(item.role(), Role::MenuItem);
+    assert_eq!(item.label(), Some("Toggle theme"));
+    assert_eq!(
+        resolve_node_hit(&state, node_id_for_hit(Hit::ContextMenuItem(0))),
+        Some(Hit::ContextMenuItem(0))
+    );
+}
+
+#[test]
+fn keyboard_tab_order_skips_disabled_and_restores_backwards() {
+    let mut state = State::new(false);
+    state.a11y_hits = vec![
+        (Hit::Theme, RectF::new(0.0, 0.0, 40.0, 20.0), false),
+        (Hit::Sleep, RectF::new(0.0, 30.0, 40.0, 20.0), true),
+        (Hit::Nav(0), RectF::new(0.0, 60.0, 40.0, 20.0), false),
+        (Hit::Nav(1), RectF::new(0.0, 90.0, 40.0, 20.0), false),
+    ];
+    assert_eq!(
+        state.focus_order(),
+        vec![Hit::Theme, Hit::Nav(0), Hit::Nav(1)]
+    );
+    state.key_input_mod(0x09, false);
+    assert_eq!(state.focus, Some(Hit::Theme));
+    state.key_input_mod(0x09, false);
+    assert_eq!(state.focus, Some(Hit::Nav(0)));
+    state.key_input_mod(0x09, true);
+    assert_eq!(state.focus, Some(Hit::Theme));
+    state.key_input_mod(0x09, true);
+    assert_eq!(state.focus, Some(Hit::Nav(1)));
+    state.key_input_mod(0x0D, false);
+    assert_eq!(state.focus, Some(Hit::Nav(1)));
+    state.focus_visible = true;
+    state.key_input_mod(0x1B, false);
+    assert!(state.focus.is_none());
+}
+
+#[test]
+fn arrow_keys_adjust_focused_brightness_slider() {
+    let mut state = State::new(false);
+    state.fields.insert(
+        "image.brightness".into(),
+        obsbot4windows_gui_core::binding::FieldView {
+            path: "image.brightness".into(),
+            label: "Brightness".into(),
+            kind: obsbot4windows_gui_core::binding::FieldKind::Range,
+            readonly: false,
+            writable: true,
+            nullable: false,
+            writable_null: false,
+            readback: true,
+            value: obsbot4windows_gui_core::binding::FieldValue::Number(40.0),
+            unit: None,
+            min: Some(0.0),
+            max: Some(100.0),
+            step: Some(5.0),
+            precision: None,
+            max_len: None,
+            ascii: false,
+            values: vec![],
+            writable_values: vec![],
+            components: vec![],
+            pending: None,
+            unread: false,
+            asleep_behavior: obsbot4windows_gui_core::binding::AsleepKind::Unknown,
+            requires: vec![],
+            settle_ms: None,
+            live: None,
+            no_readback: false,
+        },
+    );
+    state.focus = Some(Hit::BrightnessSlider);
+    state.a11y_hits = vec![(
+        Hit::BrightnessSlider,
+        RectF::new(10.0, 10.0, 140.0, 28.0),
+        false,
+    )];
+    state.key_input_mod(0x27, false);
+    assert_eq!(state.brightness_draft, Some(45.0));
+    state.key_input_mod(0x25, false);
+    state.key_input_mod(0x25, false);
+    assert_eq!(state.brightness_draft, Some(35.0));
+}

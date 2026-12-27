@@ -522,8 +522,23 @@ impl NativeApp {
         self.request_redraw();
     }
 
-    pub fn pointer_move(&mut self, x: f32, y: f32) {
-        let effects = self.state.pointer_move(x, y);
+    pub fn pointer_move_at(&mut self, x: f32, y: f32, now_ms: u64) {
+        let effects = self.state.pointer_move_at(x, y, now_ms);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn pointer_right_down(&mut self, x: f32, y: f32) {
+        let effects = self.state.pointer_right_down(x, y);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn pointer_left(&mut self) {
+        let effects = self.state.pointer_move(-1.0, -1.0);
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn tooltip_timer(&mut self) {
+        let effects = self.state.tooltip_tick(platform::now_ms());
         self.dispatch_effects(&effects);
     }
 

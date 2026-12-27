@@ -587,6 +587,19 @@ impl State {
     }
 
     pub fn key_input_mod(&mut self, key: u32, shift: bool) -> Vec<Effect> {
+        if self.context_menu.is_some() {
+            return match key {
+                0x1B => self.close_context_menu(),
+                0x09 => self.move_focus(shift),
+                0x26 | 0x28 => self.move_focus(key == 0x26),
+                0x0D | 0x20 => match self.focus {
+                    Some(hit @ Hit::ContextMenuItem(_)) => self.activate_hit(hit),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            };
+        }
+        self.hide_tooltip();
         match self.modal.clone() {
             Some(ModalState::Editor(mut editor)) => match key {
                 0x1B => {

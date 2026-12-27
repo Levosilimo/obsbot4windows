@@ -1,3 +1,4 @@
+pub mod context_menu;
 pub mod gimbal;
 pub mod modal;
 pub mod overview;
@@ -7,6 +8,7 @@ pub mod panel_special;
 pub mod preview_card;
 pub mod settings;
 pub mod sidebar;
+pub mod tooltip;
 
 use crate::layout::Layout;
 use crate::panels::PanelKind;
@@ -42,4 +44,6 @@ pub fn draw_views(view: &mut View<'_>, layout: &Layout) {
         _ => panel::PanelView::draw(view, layout),
     }
     modal::ModalView::draw(view, layout);
+    context_menu::ContextMenuView::draw(view);
+    tooltip::TooltipView::draw(view);
 }

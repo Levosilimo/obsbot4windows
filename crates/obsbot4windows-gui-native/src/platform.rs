@@ -7,6 +7,7 @@ use crate::window_state::{minimum_track_size, window_startup_bounds};
 use obsbot4windows_gui_core::host::Host;
 use std::ffi::c_void;
 use std::path::PathBuf;
+use windows::Win32::Foundation::POINT;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_ALPHA_MODE_IGNORE};
 use windows::Win32::Graphics::Direct2D::{
@@ -23,28 +24,36 @@ use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Gdi::UpdateWindow;
+use windows::Win32::Graphics::Gdi::{ScreenToClient, UpdateWindow};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect, GetMessageW,
-    GetWindowLongPtrW, IDC_ARROW, LoadCursorW, MINMAXINFO, MSG, PostQuitMessage, RegisterClassExW,
-    SIZE_MINIMIZED, SPI_GETHIGHCONTRAST, SW_SHOW, SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOZORDER,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, SystemParametersInfoW, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_CLOSE,
-    WM_COMMAND, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO,
-    WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_THEMECHANGED,
-    WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect, GetCursorPos,
+    GetMessageW, GetWindowLongPtrW, IDC_ARROW, KillTimer, LoadCursorW, MINMAXINFO, MSG,
+    PostQuitMessage, RegisterClassExW, SIZE_MINIMIZED, SPI_GETHIGHCONTRAST, SW_SHOW,
+    SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    SystemParametersInfoW, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_CLOSE, WM_COMMAND,
+    WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_GETOBJECT,
+    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+    WM_NCCREATE, WM_PAINT, WM_RBUTTONDOWN, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_THEMECHANGED,
+    WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::w;
 
 pub const A11Y_MESSAGE: u32 = 0x8000 + 32;
+const TOOLTIP_TIMER: usize = 1;
+const TOOLTIP_DELAY_MS: u32 = 650;
+
+pub fn now_ms() -> u64 {
+    unsafe { GetTickCount64() }
+}
 
 pub fn system_preferences() -> (bool, bool) {
     unsafe {
@@ -338,7 +347,32 @@ unsafe extern "system" fn wndproc(
             }
             WM_MOUSEMOVE => {
                 let (x, y) = pointer_position(lparam, app.scale());
-                app.pointer_move(x, y);
+                app.pointer_move_at(x, y, now_ms());
+                let _ = SetTimer(Some(window), TOOLTIP_TIMER, TOOLTIP_DELAY_MS, None);
+                LRESULT(0)
+            }
+            WM_RBUTTONDOWN => {
+                let (x, y) = pointer_position(lparam, app.scale());
+                app.pointer_right_down(x, y);
+                LRESULT(0)
+            }
+            WM_TIMER if wparam.0 == TOOLTIP_TIMER => {
+                let _ = KillTimer(Some(window), TOOLTIP_TIMER);
+                let mut point = POINT::default();
+                if GetCursorPos(&mut point).is_ok() {
+                    let _ = ScreenToClient(window, &mut point as *mut POINT);
+                    let mut rect = RECT::default();
+                    let _ = GetClientRect(window, &mut rect);
+                    let inside = point.x >= rect.left
+                        && point.x < rect.right
+                        && point.y >= rect.top
+                        && point.y < rect.bottom;
+                    if inside {
+                        app.tooltip_timer();
+                    } else {
+                        app.pointer_left();
+                    }
+                }
                 LRESULT(0)
             }
             WM_LBUTTONDOWN => {

@@ -97,7 +97,7 @@ fn modal_node(state: &State) -> Option<Node> {
     }
 }
 
-fn hit_name(state: &State, hit: Hit) -> String {
+pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
     match hit {
         Hit::Theme => "Toggle theme".into(),
         Hit::Sleep => {
@@ -217,7 +217,85 @@ fn hit_name(state: &State, hit: Hit) -> String {
             .unwrap_or_else(|| "Open project link".into()),
         Hit::BrightnessSlider => "Brightness".into(),
         Hit::GimbalPad => "Gimbal position".into(),
+        Hit::ContextMenuItem(index) => state
+            .context_menu
+            .as_ref()
+            .and_then(|menu| menu.entries.get(index))
+            .map(|entry| entry.label.clone())
+            .unwrap_or_else(|| format!("Menu item {index}")),
     }
+}
+
+pub fn hit_tooltip(state: &State, hit: Hit) -> String {
+    if let Some(reason) = state.hit_disabled_reason(hit) {
+        let name = hit_name(state, hit);
+        if name.is_empty() {
+            return reason;
+        }
+        return format!("{name}\n{reason}");
+    }
+    let mut lines = Vec::new();
+    match hit {
+        Hit::BrightnessSlider => {
+            if let Some(field) = state.field("image.brightness") {
+                lines.push(format!("{} \u{00b7} {}", field.label, field.field_detail()));
+            } else {
+                lines.push(hit_name(state, hit));
+            }
+        }
+        Hit::GimbalPad => {
+            lines.push("Gimbal position".into());
+            lines.push(
+                "Drag to move, hold for jog, arrows move target, Enter sends gimbal.move".into(),
+            );
+            lines.push(state.pose_text());
+        }
+        Hit::FieldToggle(index)
+        | Hit::FieldChoice(index, _)
+        | Hit::FieldStep(index, _)
+        | Hit::FieldEdit(index)
+        | Hit::FieldApply(index)
+        | Hit::FieldClear(index) => {
+            let name = field_label(state, index);
+            lines.push(name);
+            if let Some(path) = state.current_setting_path(index)
+                && let Some(field) = state.field(path)
+            {
+                lines.push(field.field_detail());
+            }
+        }
+        Hit::ActionRun(index)
+        | Hit::ActionChoice(index, _, _)
+        | Hit::ActionParamEdit(index, _)
+        | Hit::ActionParamStep(index, _, _)
+        | Hit::ActionParamClear(index, _) => {
+            lines.push(action_label(state, index));
+            if let Some(name) = state.current_action_name(index)
+                && let Some(action) = state.action(name)
+            {
+                if action.warning.is_empty() {
+                    lines.push(name.to_string());
+                } else {
+                    lines.push(format!("{} \u{00b7} {}", name, action.warning.join("; ")));
+                }
+            }
+        }
+        Hit::DiagnosticsOpenLink(index) => {
+            lines.push(hit_name(state, hit));
+            if let Some(url) = state.diagnostics.link(index) {
+                lines.push(url.to_string());
+            }
+        }
+        Hit::ModalField(_) => {
+            lines.push(hit_name(state, hit));
+            if let Some(description) = hit_description(state, hit) {
+                lines.push(description);
+            }
+        }
+        _ => lines.push(hit_name(state, hit)),
+    }
+    lines.retain(|line| !line.is_empty());
+    lines.join("\n")
 }
 
 fn hit_description(state: &State, hit: Hit) -> Option<String> {
@@ -268,6 +346,7 @@ fn hit_role(state: &State, hit: Hit) -> Role {
         Hit::ActionChoice(_, _, _) => Role::RadioButton,
         Hit::BrightnessSlider | Hit::GimbalPad => Role::Slider,
         Hit::DiagnosticsOpenLink(_) => Role::Link,
+        Hit::ContextMenuItem(_) => Role::MenuItem,
         Hit::ModalField(index) => match &state.modal {
             Some(ModalState::Editor(editor)) => editor
                 .fields
