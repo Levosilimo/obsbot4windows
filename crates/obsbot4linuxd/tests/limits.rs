@@ -31,10 +31,12 @@ fn the_65th_connection_is_closed_at_once() {
     let mut open: Vec<Client> = (0..obsbot4linuxd::MAX_CONNECTIONS)
         .map(|_| d.connect())
         .collect();
-    let (mut first, _) = (open.remove(0), ());
-    first.hello(false, &[]);
+    for c in &mut open {
+        assert!(c.hello(false, &[])["devices"].is_array());
+    }
     let mut extra = d.connect();
-    assert!(extra.closed_within(Duration::from_secs(2)), "the 65th");
+    assert!(extra.closed_within(T), "the 65th");
+    let first = open.remove(0);
     first.close();
     assert!(eventually(T, || {
         // While the daemon still refuses the slot, a connect, a write or a read may fail:
