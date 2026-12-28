@@ -3,6 +3,16 @@
 All notable changes to OBSBot4Linux. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Fake `tiny2lite` model for `--fake` (`obsbot-device`, `obsbot4linuxd`, desktop bridge): reports the real `tiny2lite` model key with the real Tiny 2 Lite description and a distinct fake USB product `3564:fa0c`, so model-gated client flows such as settings profile export/import can be exercised end to end without a camera. `descriptions/fake/tiny2lite.json` is regenerated; the default `--fake` list remains `fake-a,fake-b,unknown`, and the profile model gate is unchanged.
+
+### Fixed
+
+- Native Direct2D GUI clears cached gimbal-pad and brightness-slider hit rectangles on every repaint, so a stale Overview hit area cannot react to clicks while another panel (for example Diagnostics) is open. Added regression test `switching_views_clears_stale_gimbal_pad_and_brightness_slider_hit_areas`.
+
 ## [1.6.2] - 2026-12-28
 
 ### Fixed
