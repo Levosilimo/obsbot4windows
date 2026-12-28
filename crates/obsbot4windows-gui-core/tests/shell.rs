@@ -17,7 +17,7 @@ fn camera_device(serial: &str) -> Device {
         support: Support::Tested,
         serial: Some(serial.into()),
         firmware: Some("6.2.5.3".into()),
-        video_node: Some("video0".into()),
+        video_node: Some("SECRET-VIDEO-NODE".into()),
         available: true,
         replaced_by: None,
         leased_by: None,
@@ -143,6 +143,9 @@ fn sanitized_report_drops_identities_and_keeps_usb_facts() {
     assert!(!text.contains("OBSBOT Tiny 2 Lite"));
     assert!(!text.contains("product_name"));
     assert!(!text.contains("SECRET-PORT"));
+    assert!(!text.contains("SECRET-VIDEO-NODE"));
+    assert!(!text.contains("\"video_node\":"));
+    assert!(text.contains("\"video_node_present\": true"));
 }
 
 #[test]

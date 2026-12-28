@@ -151,8 +151,20 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::Refresh => "Refresh state".into(),
         Hit::OpenPreview => "Open preview".into(),
         Hit::OpenGimbal => "Open gimbal pad".into(),
-        Hit::PreviewStart => "Start preview".into(),
-        Hit::PreviewStop => "Stop preview".into(),
+        Hit::PreviewStart => match state.preview.state {
+            crate::preview::PreviewState::Conflict => "Start anyway".into(),
+            crate::preview::PreviewState::Error | crate::preview::PreviewState::Unavailable => {
+                "Retry preview".into()
+            }
+            _ => "Start preview".into(),
+        },
+        Hit::PreviewStop => match state.preview.state {
+            crate::preview::PreviewState::Conflict
+            | crate::preview::PreviewState::Asleep
+            | crate::preview::PreviewState::Unavailable
+            | crate::preview::PreviewState::Error => "Cancel preview".into(),
+            _ => "Stop preview".into(),
+        },
         Hit::PreviewSnapshot => "Save preview snapshot".into(),
         Hit::OverlayToggle => {
             if state.overlay.visible {

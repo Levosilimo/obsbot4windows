@@ -19,7 +19,7 @@ fn camera_device() -> Device {
         support: Support::Tested,
         serial: Some("SECRET-123".into()),
         firmware: Some("6.2.5.3".into()),
-        video_node: Some("video0".into()),
+        video_node: Some("SECRET-VIDEO-NODE".into()),
         available: true,
         replaced_by: None,
         leased_by: None,
@@ -143,6 +143,8 @@ fn support_bundle_files_have_manifest_and_redacted_content() {
     assert!(!files[2].content.contains("SECRET PRESET"));
     let report: Value = serde_json::from_str(&files[1].content).expect("report json");
     assert!(report["devices"][0].get("serial").is_none());
+    assert!(report["devices"][0].get("video_node").is_none());
+    assert_eq!(report["devices"][0]["video_node_present"], json!(true));
     assert!(!files[1].content.contains("SECRET PRODUCT NAME"));
     assert!(!files[1].content.contains("SECRET-PORT"));
     for file in &files {
@@ -153,6 +155,7 @@ fn support_bundle_files_have_manifest_and_redacted_content() {
             file.name
         );
         assert!(!file.content.contains("SECRET-PORT"), "{}", file.name);
+        assert!(!file.content.contains("SECRET-VIDEO-NODE"), "{}", file.name);
         assert!(!file.content.contains("SECRET PRESET"), "{}", file.name);
         assert!(!file.content.contains("SECRET VIEW"), "{}", file.name);
         assert!(!file.content.contains("Alice"), "{}", file.name);
@@ -189,6 +192,7 @@ fn support_bundle_is_a_valid_bounded_zip_archive() {
         assert!(!text.contains("SECRET PRESET"));
         assert!(!text.contains("SECRET VIEW"));
         assert!(!text.contains("SECRET PRODUCT NAME"));
+        assert!(!text.contains("SECRET-VIDEO-NODE"));
         assert!(!text.contains("Alice"));
         contents.push_str(&text);
     }
@@ -205,6 +209,46 @@ fn support_bundle_is_a_valid_bounded_zip_archive() {
     );
     assert!(contents.contains("tiny2lite"));
     assert!(contents.contains("1.5.0"));
+}
+
+#[test]
+fn diagnostics_copy_actions_redact_report_and_log_tail() {
+    let mut state = support_state();
+    let report = state
+        .activate_hit(Hit::DiagnosticsCopyReport)
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::CopyText(text) => Some(text),
+            _ => None,
+        })
+        .expect("report copy");
+    assert!(report.contains("tiny2lite"));
+    assert!(!report.contains("SECRET-123"));
+    assert!(!report.contains("SECRET-VIDEO-NODE"));
+    assert!(!report.contains("SECRET-PORT"));
+    assert!(!report.contains("SECRET PRODUCT NAME"));
+    let log = state
+        .activate_hit(Hit::DiagnosticsCopyLog)
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::CopyText(text) => Some(text),
+            _ => None,
+        })
+        .expect("log copy");
+    assert_eq!(log.lines().count(), 200);
+    assert!(log.contains("log line 247"));
+    assert!(log.contains("<redacted>"));
+    for secret in [
+        "SECRET-123",
+        "SECRET PRESET",
+        "SECRET VIEW",
+        "SECRET PRODUCT NAME",
+        "SECRET-VIDEO-NODE",
+        "Alice",
+        "OLD PRESET",
+    ] {
+        assert!(!log.contains(secret), "{secret}");
+    }
 }
 
 #[test]

@@ -92,6 +92,16 @@ pub fn support_bundle_files(state: &State, created_at_ms: u64) -> Vec<SupportBun
     ]
 }
 
+pub fn redacted_device_report(state: &State) -> String {
+    let tokens = sensitive_tokens(state);
+    redact_text(&sanitized_report(&state.devices), &tokens)
+}
+
+pub fn redacted_log_tail(state: &State) -> String {
+    let tokens = sensitive_tokens(state);
+    redact_text(&bounded_log_tail(&state.diagnostics.log_tail), &tokens)
+}
+
 pub fn build_support_bundle(state: &State, created_at_ms: u64) -> Result<Vec<u8>, String> {
     let files = support_bundle_files(state, created_at_ms);
     let cursor = Cursor::new(Vec::new());

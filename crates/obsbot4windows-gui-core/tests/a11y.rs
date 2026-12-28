@@ -3,6 +3,7 @@ use obsbot4windows_gui_core::a11y::{
     build_tree, build_tree_update, node_id_for_hit, resolve_node_hit,
 };
 use obsbot4windows_gui_core::model::{Hit, RectF, State};
+use obsbot4windows_gui_core::preview::PreviewState;
 
 #[test]
 fn a11y_tree_exposes_controls_focus_and_slider_values() {
@@ -50,6 +51,33 @@ fn a11y_tree_exposes_controls_focus_and_slider_values() {
     assert!(resolve_node_hit(&state, node_id_for_hit(Hit::Theme)) == Some(Hit::Theme));
     let incremental = build_tree_update(&state, false);
     assert!(incremental.tree.is_none());
+}
+
+#[test]
+fn preview_action_labels_follow_conflict_and_error_states() {
+    let mut state = State::new(false);
+    state.a11y_hits = vec![
+        (Hit::PreviewStart, RectF::new(10.0, 10.0, 90.0, 26.0), false),
+        (Hit::PreviewStop, RectF::new(110.0, 10.0, 90.0, 26.0), false),
+    ];
+    for (preview_state, start, stop) in [
+        (PreviewState::Idle, "Start preview", "Stop preview"),
+        (PreviewState::Conflict, "Start anyway", "Cancel preview"),
+        (PreviewState::Error, "Retry preview", "Cancel preview"),
+        (PreviewState::Asleep, "Start preview", "Cancel preview"),
+    ] {
+        state.preview.state = preview_state;
+        let update = build_tree(&state);
+        let label = |hit| {
+            update
+                .nodes
+                .iter()
+                .find(|(id, _)| *id == node_id_for_hit(hit))
+                .and_then(|(_, node)| node.label().map(str::to_string))
+        };
+        assert_eq!(label(Hit::PreviewStart).as_deref(), Some(start));
+        assert_eq!(label(Hit::PreviewStop).as_deref(), Some(stop));
+    }
 }
 
 #[test]

@@ -260,7 +260,7 @@ pub fn sanitized_report(devices: &[Device]) -> String {
                 "model": device.model,
                 "support": device.support,
                 "firmware": device.firmware,
-                "video_node": device.video_node,
+                "video_node_present": device.video_node.is_some(),
                 "usb": {
                     "vendor": device.usb.vendor,
                     "product": device.usb.product,

@@ -229,17 +229,13 @@ impl State {
             }
             Hit::DiagnosticsCopyReport => {
                 self.last_event = "copied sanitized device report".into();
-                return vec![
-                    Effect::CopyText(self.diagnostics.report.clone()),
-                    Effect::Redraw,
-                ];
+                let report = crate::support::redacted_device_report(self);
+                return vec![Effect::CopyText(report), Effect::Redraw];
             }
             Hit::DiagnosticsCopyLog => {
-                self.last_event = "copied log tail".into();
-                return vec![
-                    Effect::CopyText(self.diagnostics.log_tail.clone()),
-                    Effect::Redraw,
-                ];
+                self.last_event = "copied redacted log tail".into();
+                let log_tail = crate::support::redacted_log_tail(self);
+                return vec![Effect::CopyText(log_tail), Effect::Redraw];
             }
             Hit::ExportSupportBundle => {
                 self.last_event = "building support bundle".into();
