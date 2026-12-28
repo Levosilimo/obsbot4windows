@@ -97,7 +97,12 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/lib.rs` - core UI module exports.
 - `crates/obsbot4windows-gui-core/src/theme.rs` - dark/light color palettes, WCAG contrast helper and layout constants.
 - `crates/obsbot4windows-gui-core/src/layout.rs` - responsive card layout for the status-first shell.
-- `crates/obsbot4windows-gui-core/src/model.rs` - UI state, hit regions, pointer/drag handling, effects, gimbal mapping, commands and keyboard shortcuts.
+- `crates/obsbot4windows-gui-core/src/model/mod.rs` - UI state container, basic field/screen accessors, preview gates, number/formatting helpers and unit tests.
+- `crates/obsbot4windows-gui-core/src/model/types.rs` - shared view/model types: hits, drag/command/effects, tooltip/context/activity structures, undo/restart/support records, `RectF` and `GimbalMapping`.
+- `crates/obsbot4windows-gui-core/src/model/interaction.rs` - pointer movement/down/up, hover tooltip ticking, context menus and drag-to-command handling.
+- `crates/obsbot4windows-gui-core/src/model/focus.rs` - focus restore/traversal, keyboard activation, brightness/gimbal nudges and jog/stop gimbal commands.
+- `crates/obsbot4windows-gui-core/src/model/actions.rs` - hit dispatch, action command construction, command effects and undo availability.
+- `crates/obsbot4windows-gui-core/src/model/updates.rs` - diagnostics/support bundle/update/restart progress, shell events, command started/finished results and gimbal range extraction.
 - `crates/obsbot4windows-gui-core/src/overlay.rs` - preview overlay geometry and visual area editor: linear approximate pan/tilt-to-frame mapping with degree rounding/clamping, handle drag/resize/nudge rules, letterbox-aware frame containment, target-box/return-pose parsing, draft/sent/readback state and Apply/Reset/Cancel command construction.
 - `crates/obsbot4windows-gui-core/src/a11y.rs` - AccessKit accessibility tree update builder: stable hit node ids, roles, names, values, toggled/selected/numeric state, focus, modal dialog nodes and node-to-hit resolution.
 - `crates/obsbot4windows-gui-core/src/binding.rs` - protocol description/state mapping into labels, values, units, constraints, requirements, pending/unread flags, actions and gating-ready field views.

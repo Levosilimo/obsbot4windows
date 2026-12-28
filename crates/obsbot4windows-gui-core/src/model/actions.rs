@@ -1,0 +1,358 @@
+use super::*;
+
+impl State {
+    pub(super) fn apply_hit(&mut self, hit: Hit) -> Vec<Effect> {
+        if hit != Hit::Theme
+            && hit != Hit::OpenPreview
+            && hit != Hit::OpenGimbal
+            && let Some(reason) = self.hit_disabled_reason(hit)
+        {
+            return self.fail_local(reason);
+        }
+        if matches!(
+            hit,
+            Hit::Nav(_)
+                | Hit::OverviewReset
+                | Hit::FieldToggle(_)
+                | Hit::FieldChoice(_, _)
+                | Hit::FieldStep(_, _)
+                | Hit::FieldEdit(_)
+                | Hit::FieldApply(_)
+                | Hit::FieldClear(_)
+                | Hit::ActionRun(_)
+                | Hit::ActionChoice(_, _, _)
+                | Hit::ActionParamEdit(_, _)
+                | Hit::ActionParamStep(_, _, _)
+                | Hit::ActionParamClear(_, _)
+                | Hit::ModalConfirm
+                | Hit::ModalCancel
+                | Hit::ModalField(_)
+                | Hit::SettingsSearch
+                | Hit::SettingsScopeCommon
+                | Hit::SettingsScopeAll
+                | Hit::SettingsModifiedOnly
+                | Hit::SettingsClear
+                | Hit::SectionToggle(_)
+                | Hit::DirtyFocus(_)
+                | Hit::DirtyReset(_)
+                | Hit::UndoLastChange
+                | Hit::DiagnosticsExportProfile
+                | Hit::DiagnosticsImportProfile
+                | Hit::DiagnosticsRunCheck
+                | Hit::DiagnosticsCancelCheck
+                | Hit::DiagnosticsCopyCheckReport
+                | Hit::ProfileApply
+                | Hit::ProfileExportCurrent
+                | Hit::ProfileRestartApply
+                | Hit::ProfileRestartSkip
+                | Hit::ProfileCancel
+                | Hit::CardSaveCurrent(_)
+                | Hit::CardRecall(_, _)
+                | Hit::CardRename(_, _)
+                | Hit::CardDelete(_, _)
+                | Hit::CardSetMode(_, _)
+                | Hit::CardThumbnail(_, _)
+                | Hit::CardClearThumbnails
+                | Hit::CardAdvancedToggle
+        ) {
+            return self.apply_panel_hit(hit);
+        }
+        match hit {
+            Hit::ContextMenuItem(_) => return vec![Effect::Redraw],
+            Hit::BrightnessSlider | Hit::GimbalPad => {
+                self.focus = Some(hit);
+                self.focus_visible = true;
+                return vec![Effect::Redraw];
+            }
+            Hit::Theme => {
+                self.dark = !self.dark;
+                return vec![Effect::ThemeChanged(self.dark), Effect::Redraw];
+            }
+            Hit::Sleep => {
+                let action = if self.asleep { "wake" } else { "sleep" };
+                return self.action_command(action, json!({}));
+            }
+            Hit::StopTracking => {
+                return self.command_effect(UiCommand::Set {
+                    path: "tracking.mode".into(),
+                    value: json!("static"),
+                });
+            }
+            Hit::TrackingMode(index) => {
+                let Some(mode) = self.tracking_modes.get(index).cloned() else {
+                    return vec![Effect::Redraw];
+                };
+                if self.tracking.as_deref() == Some(mode.as_str()) {
+                    self.last_event = format!("tracking.mode already {mode}");
+                    return vec![Effect::Redraw];
+                }
+                return self.command_effect(UiCommand::Set {
+                    path: "tracking.mode".into(),
+                    value: json!(mode),
+                });
+            }
+            Hit::Center => {
+                return self.action_command("gimbal.move", json!({"pan": 0, "tilt": 0}));
+            }
+            Hit::GimbalStop => {
+                return self.action_command("gimbal.stop", json!({}));
+            }
+            Hit::JogToggle => {
+                self.jog_mode = !self.jog_mode;
+                self.last_event = if self.jog_mode {
+                    "jog mode on: drag to turn".into()
+                } else {
+                    "jog mode off: drag to move".into()
+                };
+            }
+            Hit::ApplyBrightness => {
+                let Some(value) = self.brightness_value() else {
+                    return self.fail_local("brightness value unavailable".into());
+                };
+                if !self.brightness_dirty() {
+                    return vec![Effect::Redraw];
+                }
+                return self.command_effect(UiCommand::Set {
+                    path: "image.brightness".into(),
+                    value: number(value),
+                });
+            }
+            Hit::FrameRate(fps) => {
+                if self
+                    .field("image.frame_rate")
+                    .and_then(FieldView::number)
+                    .is_some_and(|current| (current - f64::from(fps)).abs() < 1e-9)
+                {
+                    self.last_event = format!("image.frame_rate already {fps}");
+                    return vec![Effect::Redraw];
+                }
+                return self.command_effect(UiCommand::Set {
+                    path: "image.frame_rate".into(),
+                    value: number(f64::from(fps)),
+                });
+            }
+            Hit::AutoZoom => {
+                let Some(current) = self.field("framing.auto_zoom").and_then(FieldView::boolean)
+                else {
+                    return self.fail_local("auto zoom value unavailable".into());
+                };
+                return self.command_effect(UiCommand::Set {
+                    path: "framing.auto_zoom".into(),
+                    value: json!(!current),
+                });
+            }
+            Hit::ExposureMinus | Hit::ExposurePlus => {
+                let Some(field) = self.field("exposure.time") else {
+                    return self.fail_local("exposure field unavailable".into());
+                };
+                let (min, max, step) = number_range(field);
+                let Some(current) = self.exposure_value() else {
+                    return self.fail_local("exposure value unavailable".into());
+                };
+                let delta = if hit == Hit::ExposureMinus {
+                    -step
+                } else {
+                    step
+                };
+                let next = snap(current + delta, min, max, step);
+                self.exposure_draft = Some(next);
+                self.last_event = format!("exposure draft {next} µs");
+            }
+            Hit::ApplyExposure => {
+                let Some(value) = self.exposure_value() else {
+                    return self.fail_local("exposure value unavailable".into());
+                };
+                if !self.exposure_dirty() {
+                    return vec![Effect::Redraw];
+                }
+                return self.command_effect(UiCommand::Set {
+                    path: "exposure.time".into(),
+                    value: number(value),
+                });
+            }
+            Hit::Refresh => {
+                return self.command_effect(UiCommand::GetState);
+            }
+            Hit::OpenPreview => self.last_event = "open preview".into(),
+            Hit::OpenGimbal => self.last_event = "open gimbal pad".into(),
+            Hit::PreviewStart => {
+                let confirmed = self.preview.state == PreviewState::Conflict;
+                self.last_event = if confirmed {
+                    "starting preview anyway".into()
+                } else {
+                    "starting preview".into()
+                };
+                return vec![Effect::PreviewStart { confirmed }, Effect::Redraw];
+            }
+            Hit::PreviewStop => {
+                self.last_event = if self.preview.state.is_blocked() {
+                    "clearing preview block".into()
+                } else {
+                    "stopping preview".into()
+                };
+                return vec![Effect::PreviewStop, Effect::Redraw];
+            }
+            Hit::PreviewSnapshot => {
+                self.last_event = "saving preview snapshot".into();
+                return vec![Effect::PreviewSnapshot, Effect::Redraw];
+            }
+            Hit::OverlayToggle => return self.overlay_toggle(),
+            Hit::OverlaySelect(target) => return self.overlay_select_target(target),
+            Hit::OverlayGrip(handle) => {
+                self.focus = Some(Hit::OverlayGrip(handle));
+                self.focus_visible = true;
+                return vec![Effect::Redraw];
+            }
+            Hit::OverlayApply => return self.overlay_apply(),
+            Hit::OverlayReset | Hit::OverlayCancel => return self.overlay_reset(),
+            Hit::UpdateCheck => {
+                if let Some(reason) = self.update_check_disable_reason() {
+                    return self.fail_local(reason);
+                }
+                self.update_check_started();
+                return vec![Effect::CheckForUpdates, Effect::Redraw];
+            }
+            Hit::UpdateInstall => {
+                if let Some(reason) = self.update_install_disable_reason() {
+                    return self.fail_local(reason);
+                }
+                let Some(version) = self.update.available_version().map(str::to_string) else {
+                    return self.fail_local("no update available; check for updates first".into());
+                };
+                self.update_download_started(version);
+                return vec![Effect::InstallUpdate, Effect::Redraw];
+            }
+            Hit::DiagnosticsAutostart => {
+                let next = !self.diagnostics.autostart;
+                self.last_event = format!("setting Start with Windows to {next}");
+                return vec![Effect::SetAutostart(next), Effect::Redraw];
+            }
+            Hit::DiagnosticsCopyReport => {
+                self.last_event = "copied sanitized device report".into();
+                return vec![
+                    Effect::CopyText(self.diagnostics.report.clone()),
+                    Effect::Redraw,
+                ];
+            }
+            Hit::DiagnosticsCopyLog => {
+                self.last_event = "copied log tail".into();
+                return vec![
+                    Effect::CopyText(self.diagnostics.log_tail.clone()),
+                    Effect::Redraw,
+                ];
+            }
+            Hit::ExportSupportBundle => {
+                self.last_event = "building support bundle".into();
+                return vec![Effect::ExportSupportBundle, Effect::Redraw];
+            }
+            Hit::CopySupportBundlePath => {
+                let Some(path) = self.support_bundle_path().map(str::to_string) else {
+                    return self.fail_local("no support bundle exported yet".into());
+                };
+                self.last_event = "copied support bundle path".into();
+                return vec![Effect::CopyText(path), Effect::Redraw];
+            }
+            Hit::DiagnosticsOpenLink(index) => {
+                let Some(url) = self.diagnostics.link(index) else {
+                    return self.fail_local("project link unavailable".into());
+                };
+                let url = url.to_string();
+                self.last_event = format!("opening {url}");
+                return vec![Effect::OpenUrl(url), Effect::Redraw];
+            }
+            Hit::Nav(_)
+            | Hit::OverviewReset
+            | Hit::FieldToggle(_)
+            | Hit::FieldChoice(_, _)
+            | Hit::FieldStep(_, _)
+            | Hit::FieldEdit(_)
+            | Hit::FieldApply(_)
+            | Hit::FieldClear(_)
+            | Hit::ActionRun(_)
+            | Hit::ActionChoice(_, _, _)
+            | Hit::ActionParamEdit(_, _)
+            | Hit::ActionParamStep(_, _, _)
+            | Hit::ActionParamClear(_, _)
+            | Hit::ModalConfirm
+            | Hit::ModalCancel
+            | Hit::ModalField(_)
+            | Hit::SettingsSearch
+            | Hit::SettingsScopeCommon
+            | Hit::SettingsScopeAll
+            | Hit::SettingsModifiedOnly
+            | Hit::SettingsClear
+            | Hit::SectionToggle(_)
+            | Hit::DirtyFocus(_)
+            | Hit::DirtyReset(_)
+            | Hit::UndoLastChange
+            | Hit::DiagnosticsExportProfile
+            | Hit::DiagnosticsImportProfile
+            | Hit::DiagnosticsRunCheck
+            | Hit::DiagnosticsCancelCheck
+            | Hit::DiagnosticsCopyCheckReport
+            | Hit::ProfileApply
+            | Hit::ProfileExportCurrent
+            | Hit::ProfileRestartApply
+            | Hit::ProfileRestartSkip
+            | Hit::ProfileCancel
+            | Hit::CardSaveCurrent(_)
+            | Hit::CardRecall(_, _)
+            | Hit::CardRename(_, _)
+            | Hit::CardDelete(_, _)
+            | Hit::CardSetMode(_, _)
+            | Hit::CardThumbnail(_, _)
+            | Hit::CardClearThumbnails
+            | Hit::CardAdvancedToggle => return self.apply_panel_hit(hit),
+        }
+        vec![Effect::Redraw]
+    }
+
+    pub(super) fn action_command(&mut self, action: &str, params: Value) -> Vec<Effect> {
+        if let Some(reason) = self.action_disabled(action) {
+            return self.fail_local(reason);
+        }
+        if self.action(action).is_none() {
+            return self.fail_local(format!("{action} is not supported by this camera"));
+        }
+        self.command_effect(UiCommand::Act {
+            action: action.into(),
+            params,
+        })
+    }
+
+    pub fn command_effect(&mut self, command: UiCommand) -> Vec<Effect> {
+        self.error = None;
+        self.last_event = format!("sending {}", command.label());
+        if let Some((target, label)) = self.restart_target(&command) {
+            let second = self.restart_remaining_ms().unwrap_or(RESTART_EXPECTED_MS) / 1000;
+            self.restart_wait = Some(RestartWait {
+                started_ms: self.clock_ms,
+                target,
+                label,
+                saw_unavailable: false,
+                display_second: second,
+            });
+        }
+        if !self.undo_in_flight {
+            self.pending_undo = None;
+            if let UiCommand::Set { path, .. } = &command
+                && let Some(previous) = self
+                    .raw_state
+                    .as_ref()
+                    .and_then(|state| state.at(path))
+                    .cloned()
+            {
+                let label = self
+                    .field(path)
+                    .map(|field| field.label.clone())
+                    .unwrap_or_else(|| path.clone());
+                self.pending_undo = Some(PendingUndo {
+                    path: path.clone(),
+                    label,
+                    previous,
+                });
+            }
+        }
+        vec![Effect::Command(command), Effect::Redraw]
+    }
+}
