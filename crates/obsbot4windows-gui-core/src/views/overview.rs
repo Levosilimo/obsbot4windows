@@ -84,13 +84,16 @@ impl Overview {
         let right = format!("{live} · {event}");
         let (measured, _) = view.measure_text(&right, TextStyle::new(10.0, 500));
         let rw = measured.max(140.0).min(strip.w * 0.38);
-        view.text(
-            RectF::new(strip.x + strip.w - rw - 14.0, strip.y + 11.0, rw, 20.0),
-            &right,
-            TextStyle::new(10.0, 500),
-            view.pal.muted,
-            TextAlign::Right,
-        );
+        let right_x = strip.x + strip.w - rw - 14.0;
+        if cursor + 12.0 <= right_x {
+            view.text(
+                RectF::new(right_x, strip.y + 11.0, rw, 20.0),
+                &right,
+                TextStyle::new(10.0, 500),
+                view.pal.muted,
+                TextAlign::Right,
+            );
+        }
     }
 
     fn pill(
