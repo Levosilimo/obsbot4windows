@@ -122,7 +122,7 @@ fn socket_activation_serves_the_inherited_socket() {
 fn the_binary_refuses_bad_arguments_and_a_missing_socket_path() {
     let bin = env!("CARGO_BIN_EXE_obsbot4linuxd");
     let out = Command::new(bin)
-        .args(["--fake", "tiny2lite"])
+        .args(["--fake", "not-a-model"])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
