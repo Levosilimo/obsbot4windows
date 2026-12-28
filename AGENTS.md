@@ -152,6 +152,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/views/context_menu.rs` - keyboard-navigable right-click context menu overlay with focus and hover state.
 - `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI, plus live preview overlay/visual area editor drag/apply/readback/reset/stopped/hidden coverage.
 - `crates/obsbot4windows-gui-core/tests/controls.rs` - native control-panel inventory, typed field/action editing, meshes, validation, warnings, confirms, gating and error tests over the real Tiny 2 Lite description.
+- `crates/obsbot4windows-gui-core/tests/controls/settings_and_a11y.rs` - settings search/filter/scope, draft and undo behavior, editor focus, keyboard/AccessKit sweep, modal traps and stale-hit controls tests.
 - `crates/obsbot4windows-gui-core/tests/shell.rs` - pure shell helper tests: tray states/actions from live state, sanitized report, window placement round-trip/clamping, autostart command, close-to-tray lifecycle and allowed project links.
 - `crates/obsbot4windows-gui-core/tests/status.rs` - prioritized Overview status, disconnect stale reset, on-air/preview, command/in-flight, restart countdown, self-check severity, event timestamps/device-switch clear and unsupported/re-identifying tests.
 - `crates/obsbot4windows-gui-core/tests/support.rs` - support bundle manifest/redaction, valid bounded ZIP content, no-check-report and export/copy-path hit tests.
