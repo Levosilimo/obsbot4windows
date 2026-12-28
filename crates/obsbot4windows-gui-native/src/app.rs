@@ -561,6 +561,9 @@ impl NativeApp {
             let mut queue = self.a11y_queue.lock().unwrap();
             std::mem::take(&mut *queue)
         };
+        if !actions.is_empty() {
+            self.state.set_clock_ms(platform::now_ms());
+        }
         let mut effects = Vec::new();
         for (node, action) in actions {
             let Some(hit) = resolve_node_hit(&self.state, node) else {
