@@ -181,14 +181,25 @@ fn backend_thread(
     }
     let watch_shared = Arc::clone(&shared);
     let watch_stop = Arc::clone(&stop);
-    let watch = thread::Builder::new()
+    let watch = match thread::Builder::new()
         .name("obsbot-native-watch".into())
         .spawn(move || {
             obsbot4windows_gui_bridge::watch_endpoint(endpoint, watch_stop, move |event| {
                 push(&watch_shared, hwnd, BackendEvent::Bridge(event));
             });
-        })
-        .ok();
+        }) {
+        Ok(watch) => Some(watch),
+        Err(error) => {
+            push(
+                &shared,
+                hwnd,
+                BackendEvent::Bridge(BridgeEvent::Disconnected {
+                    message: format!("live watch thread failed to start: {error}"),
+                }),
+            );
+            None
+        }
+    };
     loop {
         match receiver.recv_timeout(Duration::from_millis(100)) {
             Ok(command) => {
