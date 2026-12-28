@@ -124,7 +124,12 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/preset_cards/recall.rs` - recall command, bounded settle/timeout tick, pose/mode readback comparison and reached/mismatch/failure outcomes.
 - `crates/obsbot4windows-gui-core/src/preset_cards/view.rs` - visual Presets/Views card panel, action buttons, thumbnail slot/outcome banner and collapsed advanced raw-action section.
 - `crates/obsbot4windows-gui-core/tests/cards.rs` - pose tolerance, cache-key, save/rename/delete/set-mode, recall reached/mismatch/mode/timeout, explicit thumbnail gating/cache/clear and card rendering tests.
-- `crates/obsbot4windows-gui-core/src/panel_state.rs` - per-panel field/action lists, drafts, submit/confirm paths, settings edits and action parameter handling.
+- `crates/obsbot4windows-gui-core/src/panel_state/mod.rs` - panel/field/action accessors, panel list refresh, stale draft pruning, draft summaries and numeric stepping helpers.
+- `crates/obsbot4windows-gui-core/src/panel_state/disable.rs` - disabled reasons for field, action, diagnostics, profile, undo and card panel hits.
+- `crates/obsbot4windows-gui-core/src/panel_state/hit.rs` - panel hit dispatch for navigation, settings/filter controls, modal confirm/cancel, diagnostics/profile/undo/card actions and field/action routing.
+- `crates/obsbot4windows-gui-core/src/panel_state/fields.rs` - field toggle/choice/step/apply/clear draft edits and command generation.
+- `crates/obsbot4windows-gui-core/src/panel_state/actions.rs` - action form drafts, action submission/confirmation, parameter choice/step/clear and modal confirm/cancel.
+- `crates/obsbot4windows-gui-core/src/panel_state/input.rs` - scrolling, text/character/paste input and keyboard routing for search, modals, overlays, gimbal, brightness and theme shortcuts.
 - `crates/obsbot4windows-gui-core/src/editor.rs` - modal editor and confirm state, component/typed input validation, keyboard editing and parameter building.
 - `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.
 - `crates/obsbot4windows-gui-core/src/status.rs` - prioritized Overview status model derived from connection/device/asleep/on-air/preview/pending/unread/restart/command/self-check state, with severity, explanation and actions.
