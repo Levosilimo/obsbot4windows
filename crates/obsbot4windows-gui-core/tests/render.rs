@@ -728,6 +728,24 @@ fn preview_overlays_and_visual_zone_editor_drag_apply_readback() {
     let _ = state.key_input(0x1B);
     assert!(state.overlay.drafts.is_empty());
 
+    assert_eq!(state.overlay.target, OverlayTarget::Hand);
+    let zone = obsbot4windows_gui_core::overlay::norm_to_px(
+        mapping.norm_from_deg(state.overlay_readback(OverlayTarget::Zone).unwrap()),
+        state.overlay.layer,
+    );
+    let (cx, cy) = (zone.x + zone.w * 0.5, zone.y + zone.h * 0.5);
+    let _ = state.overlay_handle_down(OverlayHandle::Move, cx, cy);
+    let effects = state.pointer_up();
+    assert!(effects.contains(&Effect::Redraw));
+    assert_eq!(state.overlay.target, OverlayTarget::Zone);
+    assert!(state.overlay.drafts.is_empty());
+    let _ = state.overlay_handle_down(OverlayHandle::Move, cx, cy);
+    let _ = state.pointer_move(cx + 12.0, cy);
+    let _ = state.pointer_up();
+    assert_eq!(state.overlay.target, OverlayTarget::Zone);
+    assert!(state.overlay_draft_dirty(OverlayTarget::Zone));
+    let _ = state.overlay_reset();
+
     let effects = state.activate_hit(Hit::OverlayToggle);
     assert!(effects.contains(&Effect::Redraw));
     assert!(!state.overlay.visible);

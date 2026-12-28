@@ -567,6 +567,9 @@ pub struct OverlayState {
     pub dragging: Option<(OverlayTarget, OverlayHandle)>,
     pub drag_start: Option<DegRect>,
     pub drag_origin_deg: (f32, f32),
+    pub drag_origin_px: (f32, f32),
+    pub drag_moved: bool,
+    pub pending_select: Option<OverlayTarget>,
     pub layer: RectF,
     pub preview_size: (u32, u32),
 }
@@ -581,6 +584,9 @@ impl Default for OverlayState {
             dragging: None,
             drag_start: None,
             drag_origin_deg: (0.0, 0.0),
+            drag_origin_px: (0.0, 0.0),
+            drag_moved: false,
+            pending_select: None,
             layer: RectF::default(),
             preview_size: (0, 0),
         }
@@ -593,6 +599,9 @@ impl OverlayState {
         self.sent.clear();
         self.dragging = None;
         self.drag_start = None;
+        self.drag_origin_px = (0.0, 0.0);
+        self.drag_moved = false;
+        self.pending_select = None;
         self.target = OverlayTarget::Zone;
         self.layer = RectF::default();
         self.preview_size = (0, 0);
@@ -714,6 +723,8 @@ impl State {
         if !self.overlay.visible {
             self.overlay.dragging = None;
             self.overlay.drag_start = None;
+            self.overlay.pending_select = None;
+            self.overlay.drag_moved = false;
             self.drag = None;
         }
         self.last_event = if self.overlay.visible {
@@ -729,6 +740,8 @@ impl State {
             self.overlay.target = target;
             self.overlay.dragging = None;
             self.overlay.drag_start = None;
+            self.overlay.pending_select = None;
+            self.overlay.drag_moved = false;
             self.drag = None;
             if self.overlay.visible {
                 self.focus = Some(Hit::OverlayGrip(OverlayHandle::Move));
@@ -751,6 +764,19 @@ impl State {
         self.overlay.dragging = Some((target, handle));
         self.overlay.drag_start = Some(display);
         self.overlay.drag_origin_deg = point_deg_from_px(self.overlay.layer, mapping, x, y);
+        self.overlay.drag_origin_px = (x, y);
+        self.overlay.drag_moved = false;
+        self.overlay.pending_select = if handle == OverlayHandle::Move {
+            OverlayTarget::all().into_iter().find(|other| {
+                *other != target
+                    && self.overlay_display(*other).is_some_and(|(other_rect, _)| {
+                        let px = norm_to_px(mapping.norm_from_deg(other_rect), self.overlay.layer);
+                        px.contains(x, y)
+                    })
+            })
+        } else {
+            None
+        };
         self.drag = Some(Drag::Overlay);
         self.focus = Some(Hit::OverlayGrip(handle));
         self.focus_visible = false;
@@ -771,6 +797,11 @@ impl State {
         let Some(start) = self.overlay.drag_start else {
             return;
         };
+        if (x - self.overlay.drag_origin_px.0).abs() > 0.5
+            || (y - self.overlay.drag_origin_px.1).abs() > 0.5
+        {
+            self.overlay.drag_moved = true;
+        }
         let mapping = self.overlay_mapping();
         let current = point_deg_from_px(self.overlay.layer, mapping, x, y);
         let next = drag_deg_rect(
@@ -785,11 +816,26 @@ impl State {
     }
 
     pub fn overlay_pointer_up(&mut self) -> Vec<Effect> {
-        if self.overlay.dragging.take().is_some() {
-            self.overlay.drag_start = None;
-            return vec![Effect::Redraw];
+        let (target, _) = match self.overlay.dragging.take() {
+            Some(dragging) => dragging,
+            None => return Vec::new(),
+        };
+        let moved = self.overlay.drag_moved;
+        let pending = self.overlay.pending_select.take();
+        self.overlay.drag_start = None;
+        self.overlay.drag_moved = false;
+        if !moved && let Some(next_target) = pending {
+            let readback = self.overlay_readback(target);
+            if self.overlay.drafts.get(&target).copied() == readback {
+                self.overlay.drafts.remove(&target);
+            }
+            let mut effects = self.overlay_select_target(next_target);
+            if effects.is_empty() {
+                effects.push(Effect::Redraw);
+            }
+            return effects;
         }
-        Vec::new()
+        vec![Effect::Redraw]
     }
 
     pub fn overlay_nudge(&mut self, dx: f32, dy: f32) -> Vec<Effect> {
