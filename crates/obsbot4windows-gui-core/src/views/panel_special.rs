@@ -370,6 +370,13 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
             abbreviate(&data.log_path, 140)
         },
     ));
+    lines.push((
+        "Support bundle".into(),
+        match &view.state.support_bundle {
+            Some(bundle) => format!("{} · {} bytes", abbreviate(&bundle.path, 110), bundle.bytes),
+            None => "none exported yet".into(),
+        },
+    ));
     if let Some(error) = &data.report_error {
         lines.push(("Device report error".into(), abbreviate(error, 140)));
     }
@@ -451,6 +458,12 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
         ),
         (Hit::DiagnosticsOpenLink(2), "Open releases".into(), 140.0),
         (
+            Hit::ExportSupportBundle,
+            "Export support bundle".into(),
+            175.0,
+        ),
+        (Hit::CopySupportBundlePath, "Copy bundle path".into(), 150.0),
+        (
             Hit::DiagnosticsExportProfile,
             "Export profile".into(),
             135.0,
@@ -498,7 +511,14 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
             .map(|line| abbreviate(line, 170))
             .collect()
     };
-    let events: Vec<String> = view.state.events.iter().rev().take(12).cloned().collect();
+    let events: Vec<String> = view
+        .state
+        .events
+        .iter()
+        .rev()
+        .take(12)
+        .map(crate::model::ActivityEvent::line)
+        .collect();
     let log_height = 34.0 + (log_lines.len().max(1) as f32) * 24.0 + 20.0;
     let report_height = 34.0 + (report_lines.len().max(1) as f32) * 22.0 + 20.0;
     let events_height = 34.0 + (events.len().max(1) as f32) * 24.0 + 12.0;

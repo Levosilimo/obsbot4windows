@@ -2628,6 +2628,7 @@ dependencies = [
  "obsbot-proto",
  "serde",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

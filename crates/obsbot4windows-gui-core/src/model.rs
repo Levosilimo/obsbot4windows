@@ -58,6 +58,8 @@ pub enum Hit {
     DiagnosticsRunCheck,
     DiagnosticsCancelCheck,
     DiagnosticsCopyCheckReport,
+    ExportSupportBundle,
+    CopySupportBundlePath,
     BrightnessSlider,
     GimbalPad,
     ContextMenuItem(usize),
@@ -142,6 +144,45 @@ pub struct ContextMenuState {
     pub entries: Vec<ContextEntry>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActivityEvent {
+    pub timestamp_ms: u64,
+    pub kind: String,
+    pub message: String,
+}
+
+impl ActivityEvent {
+    pub fn line(&self) -> String {
+        format!("{} {} {}", self.timestamp_ms, self.kind, self.message)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandSummary {
+    pub target: String,
+    pub ok: bool,
+    pub message: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RestartWait {
+    pub started_ms: u64,
+    pub target: String,
+    pub label: String,
+    pub saw_unavailable: bool,
+    pub display_second: u64,
+}
+
+pub const RESTART_EXPECTED_MS: u64 = 30_000;
+pub const RESTART_MAX_WAIT_MS: u64 = 60_000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SupportBundleOutcome {
+    pub path: String,
+    pub bytes: usize,
+    pub created_at_ms: u64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct UndoChange {
     pub path: String,
@@ -170,6 +211,7 @@ pub enum Effect {
     ExportProfile,
     ImportProfile,
     SaveCameraCheckReport(String),
+    ExportSupportBundle,
     CaptureCardThumbnail {
         kind: CardKind,
         key: u32,
@@ -260,7 +302,11 @@ pub struct State {
     pub error: Option<String>,
     pub tray_error: Option<String>,
     pub last_event: String,
-    pub events: Vec<String>,
+    pub events: Vec<ActivityEvent>,
+    pub last_command: Option<CommandSummary>,
+    pub command_in_flight: Option<String>,
+    pub restart_wait: Option<RestartWait>,
+    pub support_bundle: Option<SupportBundleOutcome>,
     pub diagnostics: DiagnosticsData,
     pub camera_check: Option<CameraCheckRun>,
     pub camera_check_report: Option<CameraCheckReport>,
@@ -352,6 +398,10 @@ impl State {
             tray_error: None,
             last_event: "connecting to daemon".into(),
             events: Vec::new(),
+            last_command: None,
+            command_in_flight: None,
+            restart_wait: None,
+            support_bundle: None,
             diagnostics: DiagnosticsData::default(),
             camera_check: None,
             camera_check_report: None,
@@ -567,6 +617,11 @@ impl State {
             | Hit::CardThumbnail(_, _)
             | Hit::CardClearThumbnails
             | Hit::CardAdvancedToggle => self.card_hit_disable_reason(hit),
+            Hit::ExportSupportBundle => None,
+            Hit::CopySupportBundlePath => self
+                .support_bundle
+                .is_none()
+                .then(|| "no support bundle exported yet".into()),
             Hit::Nav(_)
             | Hit::ModalConfirm
             | Hit::ModalCancel
@@ -1609,6 +1664,17 @@ impl State {
                     Effect::Redraw,
                 ];
             }
+            Hit::ExportSupportBundle => {
+                self.last_event = "building support bundle".into();
+                return vec![Effect::ExportSupportBundle, Effect::Redraw];
+            }
+            Hit::CopySupportBundlePath => {
+                let Some(path) = self.support_bundle_path().map(str::to_string) else {
+                    return self.fail_local("no support bundle exported yet".into());
+                };
+                self.last_event = "copied support bundle path".into();
+                return vec![Effect::CopyText(path), Effect::Redraw];
+            }
             Hit::DiagnosticsOpenLink(index) => {
                 let Some(url) = self.diagnostics.link(index) else {
                     return self.fail_local("project link unavailable".into());
@@ -1680,6 +1746,16 @@ impl State {
     pub fn command_effect(&mut self, command: UiCommand) -> Vec<Effect> {
         self.error = None;
         self.last_event = format!("sending {}", command.label());
+        if let Some((target, label)) = self.restart_target(&command) {
+            let second = self.restart_remaining_ms().unwrap_or(RESTART_EXPECTED_MS) / 1000;
+            self.restart_wait = Some(RestartWait {
+                started_ms: self.clock_ms,
+                target,
+                label,
+                saw_unavailable: false,
+                display_second: second,
+            });
+        }
         if !self.undo_in_flight {
             self.pending_undo = None;
             if let UiCommand::Set { path, .. } = &command
@@ -1736,6 +1812,28 @@ impl State {
         self.diagnostics = data;
     }
 
+    pub fn apply_support_bundle_saved(&mut self, path: String, bytes: usize, created_at_ms: u64) {
+        self.support_bundle = Some(SupportBundleOutcome {
+            path: path.clone(),
+            bytes,
+            created_at_ms,
+        });
+        self.last_event = format!("support bundle saved {path}");
+        self.error = None;
+        self.record_event("support bundle exported");
+    }
+
+    pub fn apply_support_bundle_failed(&mut self, message: String) {
+        self.error = Some(format!("support bundle export failed: {message}"));
+        self.record_event(format!("support bundle failed: {message}"));
+    }
+
+    pub fn support_bundle_path(&self) -> Option<&str> {
+        self.support_bundle
+            .as_ref()
+            .map(|bundle| bundle.path.as_str())
+    }
+
     pub fn record_shell_event(&mut self, event: impl Into<String>) {
         let event = event.into();
         self.last_event = event.clone();
@@ -1743,10 +1841,95 @@ impl State {
     }
 
     pub(crate) fn record_event(&mut self, event: impl Into<String>) {
-        self.events.push(event.into());
+        let message = event.into();
+        let kind = activity_kind(&message);
+        self.events.push(ActivityEvent {
+            timestamp_ms: self.clock_ms,
+            kind: kind.to_string(),
+            message,
+        });
         if self.events.len() > 40 {
             let overflow = self.events.len() - 40;
             self.events.drain(..overflow);
+        }
+    }
+
+    pub fn restart_wait_active(&self) -> bool {
+        self.restart_wait.is_some()
+    }
+
+    pub fn restart_remaining_ms(&self) -> Option<u64> {
+        let wait = self.restart_wait.as_ref()?;
+        let elapsed = self.clock_ms.saturating_sub(wait.started_ms);
+        Some(RESTART_EXPECTED_MS.saturating_sub(elapsed))
+    }
+
+    pub fn restart_wait_label(&self) -> Option<&str> {
+        self.restart_wait.as_ref().map(|wait| wait.label.as_str())
+    }
+
+    pub fn restart_tick(&mut self, now: u64) -> bool {
+        self.clock_ms = now;
+        let Some(mut wait) = self.restart_wait.take() else {
+            return false;
+        };
+        let elapsed = now.saturating_sub(wait.started_ms);
+        if elapsed >= RESTART_MAX_WAIT_MS {
+            self.record_event("camera restart wait ended");
+            return true;
+        }
+        let second = RESTART_EXPECTED_MS.saturating_sub(elapsed) / 1000;
+        let changed = second != wait.display_second;
+        wait.display_second = second;
+        self.restart_wait = Some(wait);
+        changed
+    }
+
+    pub(crate) fn observe_restart_state(&mut self) {
+        let Some(wait) = self.restart_wait.as_mut() else {
+            return;
+        };
+        if !self.available {
+            wait.saw_unavailable = true;
+        } else if wait.saw_unavailable {
+            self.restart_wait = None;
+            self.record_event("camera reconnected after restart");
+        }
+    }
+
+    fn restart_target(&self, command: &UiCommand) -> Option<(String, String)> {
+        match command {
+            UiCommand::Set { path, .. } => {
+                let field = self.field(path)?;
+                field
+                    .warnings
+                    .iter()
+                    .any(|warning| warning == "restart")
+                    .then(|| (path.clone(), field.label.clone().to_lowercase()))
+            }
+            UiCommand::Act { action, .. } => {
+                let action_view = self.action(action)?;
+                action_view
+                    .warning
+                    .iter()
+                    .any(|warning| warning == "restart")
+                    .then(|| (action.clone(), action_view.label.clone().to_lowercase()))
+            }
+            UiCommand::GetState => None,
+        }
+    }
+
+    fn command_target(&self, command: &UiCommand) -> String {
+        match command {
+            UiCommand::Set { path, .. } => self
+                .field(path)
+                .map(|field| field.label.clone())
+                .unwrap_or_else(|| path.clone()),
+            UiCommand::Act { action, .. } => self
+                .action(action)
+                .map(|action| action.label.clone())
+                .unwrap_or_else(|| action.clone()),
+            UiCommand::GetState => "refresh state".into(),
         }
     }
 
@@ -1768,11 +1951,25 @@ impl State {
     pub fn apply_command_started(&mut self, command: &UiCommand) {
         self.error = None;
         self.last_event = format!("sending {}", command.label());
+        self.command_in_flight = Some(self.command_target(command));
         let label = command.label();
         self.record_event(format!("send {label}"));
     }
 
     pub fn apply_command_finished(&mut self, command: &UiCommand, result: Result<(), String>) {
+        self.command_in_flight = None;
+        let target = self.command_target(command);
+        let failed_target = self.restart_wait.as_ref().map(|wait| wait.target.clone());
+        let ok = result.is_ok();
+        let message = result.as_ref().err().cloned();
+        if !ok && failed_target.as_deref() == Some(target.as_str()) {
+            self.restart_wait = None;
+        }
+        self.last_command = Some(CommandSummary {
+            target: target.clone(),
+            ok,
+            message,
+        });
         let profile_handled = self.profile_command_finished(command, &result);
         if profile_handled {
             return;
@@ -1940,6 +2137,25 @@ impl FieldView {
         }
     }
 }
+fn activity_kind(message: &str) -> &'static str {
+    if message.starts_with("error:") || message.starts_with("failed ") || message.contains("failed")
+    {
+        "error"
+    } else if message.starts_with("send ") || message.starts_with("ok ") {
+        "command"
+    } else if message.starts_with("connected")
+        || message.starts_with("disconnected")
+        || message.starts_with("state rev")
+        || message.starts_with("device")
+    {
+        "connection"
+    } else if message.starts_with("camera check") {
+        "check"
+    } else {
+        "event"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Drag, Effect, GimbalMapping, Hit, RectF, State, UiCommand};

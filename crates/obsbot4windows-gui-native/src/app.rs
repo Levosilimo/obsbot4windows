@@ -1,4 +1,4 @@
-use crate::app_log::{AppLog, AppPaths};
+use crate::app_log::{AppLog, AppPaths, wall_clock_ms};
 use crate::backend::{BackendEvent, BackendHandle};
 use crate::desktop_info::{current_diagnostics, launch_project_link};
 use crate::painter::Direct2DPainter;
@@ -608,6 +608,9 @@ impl NativeApp {
         self.state.set_clock_ms(now);
         let mut effects = self.state.camera_check_tick(now);
         effects.extend(self.state.card_recall_tick(now));
+        if self.state.restart_tick(now) {
+            self.request_redraw();
+        }
         if !effects.is_empty() {
             self.dispatch_effects(&effects);
         } else {
@@ -618,7 +621,9 @@ impl NativeApp {
     fn sync_check_timer(&self) {
         platform::set_check_timer(
             self.hwnd,
-            self.state.camera_check_active() || self.state.card_recall_active(),
+            self.state.camera_check_active()
+                || self.state.card_recall_active()
+                || self.state.restart_wait_active(),
         );
     }
 
@@ -914,6 +919,7 @@ impl NativeApp {
                 Effect::ExportProfile => self.export_profile(),
                 Effect::ImportProfile => self.import_profile(),
                 Effect::SaveCameraCheckReport(json) => self.save_camera_check_report(json),
+                Effect::ExportSupportBundle => self.export_support_bundle(),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.send_command(command.clone()),
             }
@@ -921,6 +927,27 @@ impl NativeApp {
         self.sync_check_timer();
         self.sync_edit_overlay();
         self.sync_a11y();
+    }
+
+    fn export_support_bundle(&mut self) {
+        let created_at_ms = wall_clock_ms();
+        match crate::support::export_support_bundle(&self.state, &self.paths, created_at_ms) {
+            Ok((path, bytes)) => {
+                let message = format!("support bundle saved to {} ({bytes} bytes)", path.display());
+                self.log.write(&message);
+                self.state.apply_support_bundle_saved(
+                    path.display().to_string(),
+                    bytes,
+                    created_at_ms,
+                );
+            }
+            Err(message) => {
+                self.log
+                    .write(&format!("support bundle export failed: {message}"));
+                self.state.apply_support_bundle_failed(message);
+            }
+        }
+        self.request_redraw();
     }
 
     fn save_camera_check_report(&mut self, json: &str) {

@@ -19,6 +19,8 @@ mod platform;
 #[cfg(windows)]
 mod preview;
 #[cfg(windows)]
+mod support;
+#[cfg(windows)]
 mod tray;
 #[cfg(windows)]
 mod window_state;

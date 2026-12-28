@@ -3,6 +3,7 @@ use crate::layout::Layout;
 use crate::model::{ConnectionState, Hit, RectF, State, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
 use crate::preview::PreviewState;
+use crate::status::StatusSeverity;
 use crate::theme::{CONTENT_X, Color};
 use crate::view::View;
 
@@ -31,6 +32,8 @@ impl Overview {
         view.button(Hit::OverviewReset, reset, "Factory reset", false);
         let check = RectF::new(x + content_w - 356.0, 14.0, 130.0, 28.0);
         view.button(Hit::DiagnosticsRunCheck, check, "Run camera check", false);
+        let support = RectF::new(x + content_w - 512.0, 14.0, 148.0, 28.0);
+        view.button(Hit::ExportSupportBundle, support, "Support bundle", false);
 
         let strip = RectF::new(x, 50.0, content_w, 42.0);
         view.fill_round(
@@ -120,128 +123,110 @@ impl Overview {
     }
 
     fn health(view: &mut View<'_>, rect: RectF) {
-        view.card(rect, "Camera health", None);
-        let rows = Self::health_rows(view.state);
-        let mut y = rect.y + 44.0;
-        for (title, detail, dot) in rows {
+        let items = crate::status::status_items(view.state);
+        let badge = if items
+            .iter()
+            .any(|item| item.severity == StatusSeverity::Error)
+        {
+            Some("action needed")
+        } else if items
+            .iter()
+            .any(|item| item.severity == StatusSeverity::Warning)
+        {
+            Some("check")
+        } else {
+            Some("healthy")
+        };
+        view.card(rect, "Camera health", badge);
+        let row_h = 36.0;
+        let mut y = rect.y + 42.0;
+        for item in items.iter().take(3) {
+            let dot = match item.severity {
+                StatusSeverity::Error => view.pal.red,
+                StatusSeverity::Warning => view.pal.amber,
+                StatusSeverity::Info => view.pal.accent,
+                StatusSeverity::Ok => view.pal.green,
+            };
             view.circle((rect.x + 21.0, y + 7.0), 3.5, dot);
+            let action_w = item.action.as_ref().map_or(0.0, |_| 116.0);
+            let text_w = (rect.w - 48.0 - action_w).max(80.0);
             view.text(
-                RectF::new(rect.x + 32.0, y - 3.0, rect.w - 48.0, 20.0),
-                &title,
+                RectF::new(rect.x + 32.0, y - 3.0, text_w, 20.0),
+                &abbreviate(&item.title, 52),
                 TextStyle::new(12.5, 650),
                 view.pal.text,
                 TextAlign::Left,
             );
             view.text(
-                RectF::new(rect.x + 32.0, y + 15.0, rect.w - 48.0, 20.0),
-                &detail,
+                RectF::new(rect.x + 32.0, y + 15.0, text_w, 20.0),
+                &abbreviate(&item.detail, 98),
                 TextStyle::new(10.5, 450),
                 view.pal.muted,
                 TextAlign::Left,
             );
-            y += 36.0;
+            if let Some(action) = &item.action {
+                let button = RectF::new(rect.x + rect.w - 16.0 - 106.0, y + 3.0, 106.0, 25.0);
+                let primary = matches!(
+                    item.severity,
+                    StatusSeverity::Error | StatusSeverity::Warning
+                );
+                view.button(action.hit, button, &abbreviate(&action.label, 20), primary);
+            }
+            y += row_h;
         }
-    }
-
-    fn health_rows(state: &State) -> Vec<(String, String, Color)> {
-        let pal = crate::theme::Palette::for_state(state.dark, state.high_contrast);
-        let first = match &state.connection {
-            ConnectionState::Connecting => (
-                "Connecting to daemon".to_string(),
-                "Waiting for the daemon hello".to_string(),
-                pal.amber,
-            ),
-            ConnectionState::Disconnected(message) => (
-                "Daemon disconnected".to_string(),
-                abbreviate(message, 96),
-                pal.red,
-            ),
-            ConnectionState::Connected if state.device_id.is_none() => (
-                "No camera selected".to_string(),
-                "The daemon reports no supported device".to_string(),
-                pal.muted,
-            ),
-            ConnectionState::Connected if !state.available => (
-                "Camera unavailable".to_string(),
-                abbreviate(
-                    state
-                        .error
-                        .as_deref()
-                        .unwrap_or("The camera is not available"),
-                    96,
-                ),
-                pal.amber,
-            ),
-            ConnectionState::Connected if state.error.is_some() => (
-                "Command error".to_string(),
-                abbreviate(state.error.as_deref().unwrap_or(""), 96),
-                pal.red,
-            ),
-            ConnectionState::Connected if state.asleep => (
-                "Camera asleep".to_string(),
-                "Wake it before changing settings; some writes are ignored while asleep."
-                    .to_string(),
-                pal.amber,
-            ),
-            ConnectionState::Connected if state.on_air => (
-                "Camera on air".to_string(),
-                if state.preview.is_active() {
-                    "Streaming this camera from the preview.".to_string()
-                } else if state.on_air_apps.is_empty() {
-                    "Another application is streaming the camera.".to_string()
-                } else {
-                    format!("Another app is streaming: {}", state.on_air_apps.join(", "))
-                },
-                pal.accent,
-            ),
-            ConnectionState::Connected => (
-                "Camera ready".to_string(),
-                "Awake, not streaming and no pending writes.".to_string(),
-                pal.green,
-            ),
-        };
-        let firmware = state.firmware().unwrap_or("—");
-        let name = state.device_name().unwrap_or("No device");
-        let usb = state.usb_id().unwrap_or_else(|| "—".into());
-        let second = (
-            format!("Firmware {firmware}"),
-            format!("{name} · USB {usb}"),
-            pal.accent,
+        let events_y = rect.y + rect.h - 68.0;
+        view.line(
+            (rect.x, events_y),
+            (rect.x + rect.w, events_y),
+            view.pal.border,
+            1.0,
         );
-        let third = if !state.pending.is_empty() {
-            (
-                "Pending readback".to_string(),
-                abbreviate(&state.pending_text(), 96),
-                pal.amber,
-            )
-        } else if !state.unread.is_empty() {
-            (
-                "Unread leaves".to_string(),
-                abbreviate(&state.unread_text(), 96),
-                pal.amber,
-            )
-        } else if state.on_air && !state.preview.is_active() {
-            (
-                if state.on_air_apps.is_empty() {
-                    "Camera on air".to_string()
-                } else {
-                    state.on_air_text()
-                },
-                "Camera held by another application".to_string(),
-                pal.accent,
-            )
+        view.text(
+            RectF::new(rect.x + 16.0, events_y + 7.0, rect.w - 32.0, 18.0),
+            "Recent activity",
+            TextStyle::new(11.0, 650),
+            view.pal.text,
+            TextAlign::Left,
+        );
+        let events = view
+            .state
+            .events
+            .iter()
+            .rev()
+            .take(2)
+            .map(|event| {
+                format!(
+                    "+{:.0}s {} · {}",
+                    event.timestamp_ms as f64 / 1000.0,
+                    event.kind,
+                    abbreviate(&event.message, 82)
+                )
+            })
+            .collect::<Vec<_>>();
+        if events.is_empty() {
+            view.text(
+                RectF::new(rect.x + 16.0, events_y + 27.0, rect.w - 32.0, 18.0),
+                "No events yet",
+                TextStyle::new(9.8, 450),
+                view.pal.muted,
+                TextAlign::Left,
+            );
         } else {
-            let rev = state
-                .rev
-                .map(|rev| format!("rev {rev}"))
-                .unwrap_or_else(|| "rev —".into());
-            (
-                "Settings settled".to_string(),
-                format!("{rev} · no pending writes"),
-                pal.green,
-            )
-        };
-        vec![first, second, third]
+            for (index, line) in events.iter().enumerate() {
+                view.text(
+                    RectF::new(
+                        rect.x + 16.0,
+                        events_y + 27.0 + index as f32 * 18.0,
+                        rect.w - 32.0,
+                        18.0,
+                    ),
+                    line,
+                    TextStyle::new(9.8, 450),
+                    view.pal.muted,
+                    TextAlign::Left,
+                );
+            }
+        }
     }
 
     fn quick(view: &mut View<'_>, rect: RectF) {

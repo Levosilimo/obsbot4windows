@@ -541,11 +541,13 @@ impl State {
             self.device = Some(device.clone());
             self.description = Some(device.description.clone());
             self.refresh_views();
+            self.observe_restart_state();
             return;
         }
         self.clear_selected();
         self.error = Some("device changed or removed; stale values cleared".into());
         self.last_event = "device changed".into();
+        self.record_event("device removed or changed");
     }
 
     pub fn apply_state(&mut self, device: &str, rev: u64, state: &ProtoState) {
@@ -557,6 +559,7 @@ impl State {
         }
         let changes = self.state_changes(state);
         self.apply_proto_state(rev, state);
+        self.observe_restart_state();
         self.last_event = format!("state rev {rev}");
         self.record_event(format!("state rev {rev}: {changes}"));
     }
@@ -635,6 +638,9 @@ impl State {
         self.on_air_apps.clear();
         self.pending.clear();
         self.unread.clear();
+        self.last_command = None;
+        self.command_in_flight = None;
+        self.restart_wait = None;
         self.pan = None;
         self.tilt = None;
         self.tracking = None;
@@ -674,6 +680,10 @@ impl State {
             self.clear_session_undo();
             self.field_drafts.clear();
             self.action_drafts.clear();
+            self.events.clear();
+            self.last_command = None;
+            self.command_in_flight = None;
+            self.restart_wait = None;
         }
         self.device_id = Some(device.id.clone());
         self.description = Some(device.description.clone());

@@ -257,7 +257,14 @@ pub fn sanitized_report(devices: &[Device]) -> String {
                 "support": device.support,
                 "firmware": device.firmware,
                 "video_node": device.video_node,
-                "usb": device.usb,
+                "usb": {
+                    "vendor": device.usb.vendor,
+                    "product": device.usb.product,
+                    "bcd_device": device.usb.bcd_device,
+                    "serial_present": device.usb.serial_present,
+                    "interfaces": device.usb.interfaces,
+                    "extension_units": device.usb.extension_units,
+                },
             })
         })
         .collect();

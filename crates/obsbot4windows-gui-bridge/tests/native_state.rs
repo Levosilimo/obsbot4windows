@@ -691,3 +691,54 @@ fn native_gui_cards_drive_presets_and_views_against_fake_daemon() {
     let _ = bridge;
     cleanup(&path);
 }
+
+#[test]
+fn native_gui_support_bundle_exports_from_fake_daemon_state() {
+    use obsbot4windows_gui_core::support::support_bundle_files;
+
+    let path = endpoint("support");
+    let bridge =
+        DesktopBridge::new(path.clone(), Some(vec!["fake-a".into()])).expect("start fake daemon");
+    let hello = bridge.hello().expect("hello");
+    let device_id = hello
+        .devices
+        .iter()
+        .find(|device| device.model == "fake-a")
+        .expect("fake-a device")
+        .id
+        .clone();
+    let mut state = State::new(false);
+    state.apply_hello(&hello);
+    let reply = bridge.get(&device_id, None).expect("get initial state");
+    state.apply_state(&device_id, reply.rev, &reply.state);
+    state.diagnostics.version = "1.5.0".into();
+    state.diagnostics.log_tail = "log tail line".into();
+    state.set_clock_ms(1234);
+    state.record_shell_event("support probe");
+
+    let effects = state.activate_hit(Hit::ExportSupportBundle);
+    assert!(effects.contains(&Effect::ExportSupportBundle));
+    let files = support_bundle_files(&state, 4242);
+    let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "manifest.json",
+            "device-report.json",
+            "state-snapshot.json",
+            "camera-check.json",
+            "events.log",
+            "app-log-tail.txt"
+        ]
+    );
+    let manifest: serde_json::Value =
+        serde_json::from_str(&files[0].content).expect("manifest json");
+    assert_eq!(manifest["app_version"], json!("1.5.0"));
+    assert_eq!(manifest["model"], json!("fake-a"));
+    assert_eq!(manifest["created_at_ms"], json!(4242));
+    assert_eq!(manifest["include_user_names"], json!(false));
+    assert!(files[4].content.contains("support probe"));
+    assert!(!files[1].content.contains("fake-a-"));
+    let _ = bridge;
+    cleanup(&path);
+}

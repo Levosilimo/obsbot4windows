@@ -13,6 +13,8 @@ pub mod preset_cards;
 pub mod preview;
 pub mod profile;
 pub mod shell;
+pub mod status;
+pub mod support;
 pub mod theme;
 pub mod view;
 pub mod views;

@@ -26,7 +26,7 @@ fn camera_device(serial: &str) -> Device {
             product: "fef9".into(),
             product_name: Some("OBSBOT Tiny 2 Lite".into()),
             bcd_device: "0510".into(),
-            path: "1-2".into(),
+            path: "SECRET-PORT".into(),
             serial_present: true,
             interfaces: vec!["0e".into()],
             extension_units: Vec::new(),
@@ -140,6 +140,9 @@ fn sanitized_report_drops_identities_and_keeps_usb_facts() {
     assert!(!text.contains("\"id\":"));
     assert!(!text.contains("\"name\":"));
     assert!(!text.contains("\"serial\":"));
+    assert!(!text.contains("OBSBOT Tiny 2 Lite"));
+    assert!(!text.contains("product_name"));
+    assert!(!text.contains("SECRET-PORT"));
 }
 
 #[test]

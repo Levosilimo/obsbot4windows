@@ -145,6 +145,8 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/panel_state.rs` - per-panel field/action lists, drafts, submit/confirm paths, settings edits and action parameter handling.
 - `crates/obsbot4windows-gui-core/src/editor.rs` - modal editor and confirm state, component/typed input validation, keyboard editing and parameter building.
 - `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.
+- `crates/obsbot4windows-gui-core/src/status.rs` - prioritized Overview status model derived from connection/device/asleep/on-air/preview/pending/unread/restart/command/self-check state, with severity, explanation and actions.
+- `crates/obsbot4windows-gui-core/src/support.rs` - sanitized support bundle files and bounded stored ZIP archive: manifest, sanitized report, redacted state snapshot, latest check report, events and bounded log tail with device/preset/view/on-air/path redaction.
 - `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview state, format, statistics, snapshot result and frame data shared by the core and platform layers.
 - `crates/obsbot4windows-gui-core/src/painter.rs` - minimal `Painter` trait, `TextStyle` and text alignment contract implemented by backends.
 - `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, confirmed preview start, preview stop/snapshot, redraw, clipboard and file dialogs.
@@ -155,7 +157,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/views/panel.rs` - generic panel composition over described settings, sections and actions.
 - `crates/obsbot4windows-gui-core/src/views/panel_fields.rs` - dense setting rows and action cards for every field kind and action parameter type.
 - `crates/obsbot4windows-gui-core/src/views/panel_special.rs` - Devices, Description and Diagnostics panels with recent event log.
-- `crates/obsbot4windows-gui-core/src/views/overview.rs` - readiness header, status strip, health rows and quick controls.
+- `crates/obsbot4windows-gui-core/src/views/overview.rs` - readiness header, status strip, prioritized actionable health rows, recent activity and quick controls.
 - `crates/obsbot4windows-gui-core/src/views/settings.rs` - dense image settings rows for brightness, frame rate, auto zoom and exposure.
 - `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - preview card with explicit Start/Stop/Snapshot, idle/starting/running/stopping/asleep/conflict/unavailable/error states, conflict app names, live/stalled and format badges, FPS/age/drop/first-frame stats and snapshot/error result.
 - `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card and Center/Stop controls.
@@ -164,6 +166,8 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI.
 - `crates/obsbot4windows-gui-core/tests/controls.rs` - native control-panel inventory, typed field/action editing, meshes, validation, warnings, confirms, gating and error tests over the real Tiny 2 Lite description.
 - `crates/obsbot4windows-gui-core/tests/shell.rs` - pure shell helper tests: tray states/actions from live state, sanitized report, window placement round-trip/clamping, autostart command, close-to-tray lifecycle and allowed project links.
+- `crates/obsbot4windows-gui-core/tests/status.rs` - prioritized Overview status, disconnect stale reset, on-air/preview, command/in-flight, restart countdown, self-check severity, event timestamps/device-switch clear and unsupported/re-identifying tests.
+- `crates/obsbot4windows-gui-core/tests/support.rs` - support bundle manifest/redaction, valid bounded ZIP content, no-check-report and export/copy-path hit tests.
 - `crates/obsbot4windows-gui-core/tests/a11y.rs` - accessibility tree node id resolution, roles/names, focus, slider values and window boundary tests.
 - `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
 - `crates/obsbot4windows-gui-native/src/lib.rs` - Windows entry export and non-Windows stub.
@@ -174,7 +178,8 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-bridge/src/lib.rs` - daemon endpoint attachment or embedded fake/real daemon, hello/get/set/do replies, event watch loop with interruptible receiver, fake CLI argument parser and bridge tests.
 - `crates/obsbot4windows-gui-bridge/tests/native_state.rs` - real fake-daemon integration tests driving the native core `State` through hello/state/live-pose, write/action readback, pending/error and disconnect cleanup.
 - `crates/obsbot4windows-gui-native/src/platform.rs` - Win32 window, DWM dark/light theme, DPI handling, message loop and input dispatch.
-- `crates/obsbot4windows-gui-native/src/app_log.rs` - app data/log paths under `%APPDATA%\dev.levosilimo.obsbot4windows`, bounded log append with rotation and tail reading.
+- `crates/obsbot4windows-gui-native/src/app_log.rs` - app data/log paths under `%APPDATA%\dev.levosilimo.obsbot4windows`, bounded log append with rotation and tail reading, support directory and wall-clock timestamp helper.
+- `crates/obsbot4windows-gui-native/src/support.rs` - native support bundle export writing the sanitized ZIP under the app support directory plus filesystem archive test.
 - `crates/obsbot4windows-gui-native/src/autostart.rs` - current-user Run registry entry read/write/remove for Start with Windows.
 - `crates/obsbot4windows-gui-native/src/instance.rs` - named-mutex single-instance claim and existing-window focus.
 - `crates/obsbot4windows-gui-native/src/tray.rs` - `tray-icon`/`muda` native tray icon states, tooltip, menu construction, event bridge and state-driven sync.

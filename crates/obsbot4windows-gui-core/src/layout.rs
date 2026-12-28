@@ -17,8 +17,8 @@ impl Layout {
         let content_w = client_w - CONTENT_X - CONTENT_RIGHT_MARGIN;
         let avail_h = client_h - CONTENT_TOP - 20.0;
         let left_w = content_w - RIGHT_COLUMN_WIDTH - CARD_GAP;
-        let health_h = 148.0;
-        let quick_h = 170.0;
+        let health_h = 224.0;
+        let quick_h = 146.0;
         let settings_h = avail_h - health_h - quick_h - CARD_GAP * 2.0;
         let preview_h = 300.0;
         let gimbal_h = avail_h - preview_h - CARD_GAP;
@@ -64,7 +64,7 @@ mod tests {
         assert_eq!(layout.content_w, 1180.0 - 244.0 - 20.0);
         assert_eq!(layout.health.x, 244.0);
         assert_eq!(layout.health.y, 104.0);
-        assert_eq!(layout.health.h, 148.0);
+        assert_eq!(layout.health.h, 224.0);
         assert_eq!(layout.preview.w, 340.0);
         assert!(layout.preview.x > layout.settings.x + layout.settings.w);
         assert!(layout.preview.x + layout.preview.w <= 1180.0 - 20.0);

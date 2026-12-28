@@ -35,6 +35,17 @@ impl AppPaths {
     pub fn thumbnails_dir(&self) -> PathBuf {
         self.root.join("thumbnails")
     }
+
+    pub fn support_dir(&self) -> PathBuf {
+        self.root.join("support")
+    }
+}
+
+pub fn wall_clock_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
 }
 
 #[derive(Clone, Debug)]
@@ -116,5 +127,6 @@ mod tests {
         assert!(paths.window_file().ends_with("window.json"));
         assert!(paths.snapshots_dir().ends_with("snapshots"));
         assert!(paths.thumbnails_dir().ends_with("thumbnails"));
+        assert!(paths.support_dir().ends_with("support"));
     }
 }

@@ -111,6 +111,7 @@ impl MockHost {
                 Effect::SaveCameraCheckReport(json) => {
                     self.events.push(format!("camera-check-report:{json}"))
                 }
+                Effect::ExportSupportBundle => self.events.push("support-bundle".into()),
                 Effect::CaptureCardThumbnail { cache_key, .. } => {
                     self.events.push(format!("thumbnail:{cache_key}"));
                 }
@@ -241,6 +242,8 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
     for light in [false, true] {
         let mut painter = MockPainter::new();
         let mut state = connected_state(light);
+        state.set_clock_ms(4200);
+        state.record_shell_event("render activity");
         state.preview = PreviewData {
             pixels: vec![10, 20, 30, 255],
             size: (1, 1),
@@ -265,6 +268,20 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
         }
         assert!(painter.shapes > 50);
         assert!(painter.labels.iter().any(|label| label == "Overview"));
+        assert!(painter.labels.iter().any(|label| label == "Camera health"));
+        assert!(
+            painter
+                .labels
+                .iter()
+                .any(|label| label == "Recent activity")
+        );
+        assert!(
+            painter
+                .labels
+                .iter()
+                .any(|label| label.contains("render activity"))
+        );
+        assert!(painter.labels.iter().any(|label| label == "Support bundle"));
         assert!(painter.labels.iter().any(|label| label == "Camera preview"));
         assert!(painter.labels.iter().any(|label| label == "Gimbal pad"));
         assert!(painter.labels.iter().any(|label| label.contains("55")));
@@ -281,6 +298,12 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Sleep));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Refresh));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Theme));
+        assert!(
+            state
+                .hits
+                .iter()
+                .any(|(hit, _)| *hit == Hit::ExportSupportBundle)
+        );
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStop));
         assert!(
             state

@@ -288,6 +288,8 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::DiagnosticsRunCheck => "Run camera check".into(),
         Hit::DiagnosticsCancelCheck => "Cancel camera check".into(),
         Hit::DiagnosticsCopyCheckReport => "Copy camera check report".into(),
+        Hit::ExportSupportBundle => "Export support bundle".into(),
+        Hit::CopySupportBundlePath => "Copy support bundle path".into(),
         Hit::CardSaveCurrent(kind) => format!("Save current {}", kind.singular().to_lowercase()),
         Hit::CardRecall(kind, key) => format!(
             "{} {} {}",

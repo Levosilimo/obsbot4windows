@@ -376,3 +376,15 @@ Core implementation and Linux/Windows-target compile checks are complete; Window
 | Recall settle and tolerances | Recall command timeout 8 s, minimum settle 600 ms, recall timeout 12 s; pose tolerances 1.0° pan/tilt and 0.05 zoom factor; reached/mismatch detail includes target, actual, deltas and mode target/actual, with mode differences shown as observed mismatch. |
 | Thumbnails | Capture only on explicit click while preview has a running frame; PNG max width 256 under `%APPDATA%\dev.levosilimo.obsbot4windows\thumbnails` keyed by camera model+serial/device id+kind+slot/id+name+pose hash; bounded to 64 newest files; explicit clear and device-change cleanup; no fake placeholder when unavailable. |
 | Hardware evidence still needed | Real Tiny 2 Lite save preset from current pose, recall settle readback with numbers, rename/delete, view save/go/rename/delete, thumbnail capture via live preview and local file/cache cleanup; record measured values and any stored-mode mismatch here after the deferred session. |
+
+
+## Native GUI actionable Overview status and support bundle (2026-12-28, #23, implementation status)
+
+Core implementation and Linux/Windows-target compile/test checks are complete; Windows GUI/hardware measurements on the Tiny 2 Lite are **deferred** because the Windows host focus/cursor must not be moved during the user's session. Documented before the hardware sweep:
+
+| Area | Expected/verified implementation row |
+| --- | --- |
+| Overview status priorities | Pure `status_items` sorts Error/Warning/Info/Ok with actions; covers disconnect (no stale connected/live), restart countdown (30 s expected remaining, 60 s max), unavailable/re-identifying, unsupported/unknown model, asleep/Wake, on-air app names, preview live/conflict/error/stall, pending readback, unread leaves, in-flight/last command result and latest self-check severity/Run check. Top three render in Ember health card with inline actions and recent activity. |
+| Recent activity | Event trail stores monotonic timestamp, inferred kind and message, bounded to 40, shown newest-first in Overview (2 lines) and Diagnostics (12 lines); cleared on device switch; disconnect reset clears stale status items. |
+| Support bundle contents | Explicit `Export support bundle` writes stored ZIP under `%APPDATA%\dev.levosilimo.obsbot4windows\support\obsbot4windows-support-<epoch_ms>.zip` with `manifest.json` schema 1, `device-report.json` (id/name/serial/USB product name/port path removed), `state-snapshot.json` (no device identity/preset/view names/on-air app names), `camera-check.json`, `events.log`, `app-log-tail.txt` capped at 200 lines/64 KiB. Redacts known device/preset/view tokens and local user path prefixes; copy-path and path/size display in Diagnostics; never uploads. |
+| Hardware evidence still needed | Real Tiny 2 Lite Overview with asleep, on-air owner (OBS/Chrome), pending/error, preview conflict, restarting USB-name/audio restart countdown and reconnect; export bundle via Windows GUI, inspect ZIP entries and verify secret strings absent; record measured rows here after the deferred session. |
