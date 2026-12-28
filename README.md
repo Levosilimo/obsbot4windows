@@ -252,8 +252,9 @@ parameter forms**.
 - **Installer and GUI hardware matrix.** The desktop settings, actions, gating, live pose,
   on-air, sleep/wake, tray, accessibility and live preview rows were measured on the owned
   Tiny 2 Lite after a USB replug and are recorded in `docs/decisions.md` and
-  `docs/field-ledger.md`; a clean Windows VM install/upgrade/autostart pass, a new release
-  tag (the existing `v1.5.0` belongs to upstream `obsbot4linux`) and an actual
+  `docs/field-ledger.md`; the Windows releases `v1.6.0`, `v1.6.1` and `v1.6.2` are
+  published from `windows.yml` and the live `v1.6.1 -> v1.6.2` updater round-trip was
+  verified, while a clean Windows VM install/upgrade/autostart pass and an actual
   150%/200% Windows display-scaling session remain unverified.
 - **Live preview opens the camera only on Start.** Preview uses Media Foundation rather
   than WebView camera capture, defaults to YUY2 640x480@30 (NV12 1280x720@30 fallback),
