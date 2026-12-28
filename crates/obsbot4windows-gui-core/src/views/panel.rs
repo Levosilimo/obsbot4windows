@@ -104,6 +104,16 @@ impl PanelView {
             PanelKind::Overview | PanelKind::Settings => {
                 Self::draw_panel_content(view, content_inner)
             }
+            PanelKind::Presets => crate::preset_cards::view::draw(
+                view,
+                content_inner,
+                crate::preset_cards::CardKind::Preset,
+            ),
+            PanelKind::Views => crate::preset_cards::view::draw(
+                view,
+                content_inner,
+                crate::preset_cards::CardKind::View,
+            ),
         }
         view.pop_clip();
         Self::scroll_bar(view, card, content_inner);

@@ -465,7 +465,7 @@ fn native_gui_field_controls_cover_all_types_with_validation_and_readback() {
         painter
             .labels
             .iter()
-            .any(|label| label.contains("No entries"))
+            .any(|label| label.contains("No presets stored"))
     );
 
     let exposure = panel_id(&state, "exposure");

@@ -288,6 +288,31 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::DiagnosticsRunCheck => "Run camera check".into(),
         Hit::DiagnosticsCancelCheck => "Cancel camera check".into(),
         Hit::DiagnosticsCopyCheckReport => "Copy camera check report".into(),
+        Hit::CardSaveCurrent(kind) => format!("Save current {}", kind.singular().to_lowercase()),
+        Hit::CardRecall(kind, key) => format!(
+            "{} {} {}",
+            if kind == crate::preset_cards::CardKind::Preset {
+                "Recall"
+            } else {
+                "Go to"
+            },
+            kind.singular().to_lowercase(),
+            key + 1
+        ),
+        Hit::CardRename(kind, key) => {
+            format!("Rename {} {}", kind.singular().to_lowercase(), key + 1)
+        }
+        Hit::CardDelete(kind, key) => {
+            format!("Delete {} {}", kind.singular().to_lowercase(), key + 1)
+        }
+        Hit::CardSetMode(_, key) => format!("Set tracking mode for preset {}", key + 1),
+        Hit::CardThumbnail(kind, key) => format!(
+            "Capture thumbnail for {} {}",
+            kind.singular().to_lowercase(),
+            key + 1
+        ),
+        Hit::CardClearThumbnails => "Clear cached thumbnails".into(),
+        Hit::CardAdvancedToggle => "Toggle advanced actions".into(),
     }
 }
 

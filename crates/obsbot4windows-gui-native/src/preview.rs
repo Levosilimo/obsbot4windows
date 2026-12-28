@@ -7,7 +7,7 @@ use obsbot4windows_gui_core::preview::{
     PreviewData, PreviewFormatData, PreviewSnapshotData, PreviewState,
 };
 use std::ffi::c_void;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
@@ -115,6 +115,21 @@ impl NativePreview {
             .map_err(|error| error.message())
     }
 
+    pub fn capture_thumbnail(&self, directory: &Path, cache_key: &str) -> Result<String, String> {
+        let frame = {
+            let shared = lock(&self.shared);
+            let Some((_, width, height, rgba)) = &shared.frame else {
+                return Err("preview has no frame yet".into());
+            };
+            obsbot_windows::preview::PreviewFrame {
+                width: *width,
+                height: *height,
+                rgba: rgba.clone(),
+            }
+        };
+        write_thumbnail(directory, cache_key, &frame)
+    }
+
     pub fn sync_into(&self, preview: &mut PreviewData) {
         let shared = lock(&self.shared);
         if let Some(status) = &shared.status {
@@ -172,6 +187,121 @@ fn apply_status(preview: &mut PreviewData, status: &PreviewStatus) {
     preview.first_frame_ms = status.first_frame_ms;
     preview.first_frame_timeout_ms = status.first_frame_timeout_ms;
     preview.conflict_apps = status.conflict_apps.clone();
+}
+
+pub const THUMBNAIL_LIMIT: usize = 64;
+const THUMBNAIL_MAX_WIDTH: u32 = 256;
+
+fn write_thumbnail(
+    directory: &Path,
+    cache_key: &str,
+    frame: &obsbot_windows::preview::PreviewFrame,
+) -> Result<String, String> {
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let scaled = scale_down(frame, THUMBNAIL_MAX_WIDTH);
+    let png = obsbot_windows::preview::encode_png(&scaled).map_err(|error| error.message())?;
+    let name = format!(
+        "{}.png",
+        obsbot4windows_gui_core::preset_cards::data::sanitize_component(cache_key, 180)
+    );
+    let path = directory.join(name);
+    std::fs::write(&path, png).map_err(|error| error.to_string())?;
+    prune_thumbnails(directory, THUMBNAIL_LIMIT);
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn scale_down(
+    frame: &obsbot_windows::preview::PreviewFrame,
+    max_width: u32,
+) -> obsbot_windows::preview::PreviewFrame {
+    if frame.width <= max_width || frame.width == 0 || frame.height == 0 {
+        return frame.clone();
+    }
+    let height =
+        (u64::from(frame.height) * u64::from(max_width) / u64::from(frame.width)).max(1) as u32;
+    let mut rgba = vec![0u8; (max_width * height * 4) as usize];
+    for y in 0..height {
+        for x in 0..max_width {
+            let sx = (u64::from(x) * u64::from(frame.width) / u64::from(max_width)) as u32;
+            let sy = (u64::from(y) * u64::from(frame.height) / u64::from(height)) as u32;
+            let src = ((sy * frame.width + sx) * 4) as usize;
+            let dst = ((y * max_width + x) * 4) as usize;
+            if src + 3 < frame.rgba.len() {
+                rgba[dst..dst + 4].copy_from_slice(&frame.rgba[src..src + 4]);
+            }
+        }
+    }
+    obsbot_windows::preview::PreviewFrame {
+        width: max_width,
+        height,
+        rgba,
+    }
+}
+
+fn prune_thumbnails(directory: &Path, limit: usize) {
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("png") {
+                return None;
+            }
+            let modified = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            Some((modified, path))
+        })
+        .collect();
+    if files.len() <= limit {
+        return;
+    }
+    files.sort_by_key(|(modified, _)| *modified);
+    let remove = files.len() - limit;
+    for (_, path) in files.into_iter().take(remove) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+pub fn load_thumbnails(directory: &Path) -> std::collections::BTreeMap<String, String> {
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("png") {
+                return None;
+            }
+            let modified = entry
+                .metadata()
+                .ok()
+                .and_then(|meta| meta.modified().ok())
+                .unwrap_or(std::time::UNIX_EPOCH);
+            Some((modified, path))
+        })
+        .collect();
+    files.sort_by_key(|(modified, _)| *modified);
+    let skip = files.len().saturating_sub(THUMBNAIL_LIMIT);
+    files
+        .into_iter()
+        .skip(skip)
+        .filter_map(|(_, path)| {
+            let key = path.file_stem().and_then(|stem| stem.to_str())?.to_string();
+            Some((key, path.to_string_lossy().into_owned()))
+        })
+        .collect()
+}
+
+pub fn clear_thumbnails(directory: &Path) -> Result<(), String> {
+    if directory.exists() {
+        std::fs::remove_dir_all(directory).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

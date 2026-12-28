@@ -546,3 +546,148 @@ fn native_gui_camera_check_runs_against_fake_daemon_and_restores_pose() {
     drop(bridge);
     cleanup(&path);
 }
+
+#[test]
+fn native_gui_cards_drive_presets_and_views_against_fake_daemon() {
+    use obsbot4windows_gui_core::preset_cards::data::{find_card, parse_cards};
+    use obsbot4windows_gui_core::preset_cards::{CardKind, CardOutcomeStatus};
+
+    let path = endpoint("cards");
+    let bridge =
+        DesktopBridge::new(path.clone(), Some(vec!["fake-a".into()])).expect("start fake daemon");
+    let hello = bridge.hello().expect("hello");
+    let device_id = hello
+        .devices
+        .iter()
+        .find(|device| device.model == "fake-a")
+        .expect("fake-a device")
+        .id
+        .clone();
+    let mut state = State::new(false);
+    state.apply_hello(&hello);
+    let reply = bridge.get(&device_id, None).expect("get initial state");
+    state.apply_state(&device_id, reply.rev, &reply.state);
+    let initial_preset = parse_cards(&state, CardKind::Preset).cards.len();
+
+    state.set_clock_ms(1000);
+    let _ = state.activate_hit(Hit::CardSaveCurrent(CardKind::Preset));
+    state.set_editor_text("Bridge".into());
+    state.editor_commit();
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    assert_eq!(
+        state
+            .last_card_outcome
+            .as_ref()
+            .map(|outcome| outcome.status),
+        Some(CardOutcomeStatus::Saved)
+    );
+    let preset = parse_cards(&state, CardKind::Preset).cards;
+    assert_eq!(preset.len(), initial_preset + 1);
+    let slot = preset
+        .iter()
+        .find(|card| card.name == "Bridge")
+        .expect("saved preset")
+        .key;
+
+    state.set_clock_ms(2000);
+    let effects = state.activate_hit(Hit::CardRecall(CardKind::Preset, slot));
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    assert!(state.card_recall_active());
+    state.set_clock_ms(2900);
+    let _ = state.card_recall_tick(2900);
+    assert_eq!(
+        state
+            .last_card_outcome
+            .as_ref()
+            .map(|outcome| outcome.status),
+        Some(CardOutcomeStatus::Reached)
+    );
+
+    state.set_clock_ms(3000);
+    let _ = state.activate_hit(Hit::CardRename(CardKind::Preset, slot));
+    state.set_editor_text("Bridge Renamed".into());
+    state.editor_commit();
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    assert_eq!(
+        state
+            .last_card_outcome
+            .as_ref()
+            .map(|outcome| outcome.status),
+        Some(CardOutcomeStatus::Renamed)
+    );
+    assert_eq!(
+        find_card(&state, CardKind::Preset, slot)
+            .expect("renamed preset")
+            .name,
+        "Bridge Renamed"
+    );
+
+    state.set_clock_ms(4000);
+    let _ = state.activate_hit(Hit::CardSaveCurrent(CardKind::View));
+    state.set_editor_text("Bridge View".into());
+    state.editor_commit();
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    assert_eq!(
+        state
+            .last_card_outcome
+            .as_ref()
+            .map(|outcome| outcome.status),
+        Some(CardOutcomeStatus::Saved)
+    );
+    let view = state
+        .last_card_outcome
+        .as_ref()
+        .and_then(|outcome| outcome.key)
+        .expect("view id");
+    let saved_view = find_card(&state, CardKind::View, view).expect("saved view");
+    assert_eq!(saved_view.name, "Bridge View");
+    assert!(saved_view.pose.is_some());
+
+    state.set_clock_ms(5000);
+    let effects = state.activate_hit(Hit::CardRecall(CardKind::View, view));
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    state.set_clock_ms(5900);
+    let _ = state.card_recall_tick(5900);
+    assert_eq!(
+        state
+            .last_card_outcome
+            .as_ref()
+            .map(|outcome| outcome.status),
+        Some(CardOutcomeStatus::Reached)
+    );
+
+    state.set_clock_ms(6000);
+    let _ = state.activate_hit(Hit::CardDelete(CardKind::View, view));
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    assert_eq!(
+        state
+            .last_card_outcome
+            .as_ref()
+            .map(|outcome| outcome.status),
+        Some(CardOutcomeStatus::Deleted)
+    );
+    let _ = state.activate_hit(Hit::CardRecall(CardKind::View, view));
+    assert!(
+        state
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("no longer available")
+    );
+    let _ = state.activate_hit(Hit::CardDelete(CardKind::Preset, slot));
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    send_ui_command(&mut state, &bridge, &device_id, &effects);
+    assert_eq!(
+        state
+            .last_card_outcome
+            .as_ref()
+            .map(|outcome| outcome.status),
+        Some(CardOutcomeStatus::Deleted)
+    );
+    let _ = bridge;
+    cleanup(&path);
+}

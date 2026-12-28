@@ -615,6 +615,12 @@ impl State {
 
     pub fn clear_selected(&mut self) {
         self.camera_check_abort_disconnected();
+        self.cancel_card_flows();
+        self.card_recall = None;
+        self.card_command_pending = None;
+        self.card_outcomes.clear();
+        self.last_card_outcome = None;
+        self.card_modes.clear();
         let preserved_effects = std::mem::take(&mut self.pending_effects);
         self.device = None;
         self.description = None;
@@ -664,6 +670,7 @@ impl State {
             .is_some_and(|current| current != id)
         {
             self.camera_check_abort_disconnected();
+            self.reset_card_state_for_device_change();
             self.clear_session_undo();
             self.field_drafts.clear();
             self.action_drafts.clear();
@@ -699,6 +706,7 @@ impl State {
         self.panels = crate::panels::panel_defs(Some(&desc));
         self.refresh_panel_lists();
         self.drop_stale_drafts();
+        self.prune_card_outcomes();
         self.available = self.device.as_ref().is_some_and(|d| d.available) && state.available;
         self.asleep = state.at("asleep").and_then(Value::as_bool).unwrap_or(false);
         self.on_air = state

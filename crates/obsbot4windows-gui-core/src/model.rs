@@ -2,6 +2,9 @@ use crate::binding::{ActionView, AsleepKind, FieldView, GimbalRange, format_json
 use crate::camera_check::{CameraCheckReport, CameraCheckRun};
 use crate::editor::ModalState;
 use crate::panels::PanelData;
+use crate::preset_cards::{
+    CardCommandPending, CardEditorFlow, CardKind, CardOutcome, CardRecallRun,
+};
 use crate::preview::{PreviewData, PreviewSnapshotData, PreviewState};
 use crate::shell::DiagnosticsData;
 use obsbot_proto::values::{number, rounded};
@@ -72,6 +75,14 @@ pub enum Hit {
     ProfileRestartApply,
     ProfileRestartSkip,
     ProfileCancel,
+    CardSaveCurrent(CardKind),
+    CardRecall(CardKind, u32),
+    CardRename(CardKind, u32),
+    CardDelete(CardKind, u32),
+    CardSetMode(CardKind, u32),
+    CardThumbnail(CardKind, u32),
+    CardClearThumbnails,
+    CardAdvancedToggle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,7 +159,9 @@ pub struct PendingUndo {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effect {
     ThemeChanged(bool),
-    PreviewStart { confirmed: bool },
+    PreviewStart {
+        confirmed: bool,
+    },
     PreviewStop,
     PreviewSnapshot,
     SetAutostart(bool),
@@ -157,6 +170,12 @@ pub enum Effect {
     ExportProfile,
     ImportProfile,
     SaveCameraCheckReport(String),
+    CaptureCardThumbnail {
+        kind: CardKind,
+        key: u32,
+        cache_key: String,
+    },
+    ClearCardThumbnails,
     Redraw,
     Command(UiCommand),
 }
@@ -245,6 +264,15 @@ pub struct State {
     pub camera_check: Option<CameraCheckRun>,
     pub camera_check_report: Option<CameraCheckReport>,
     pub camera_check_counter: u64,
+    pub card_recall: Option<CardRecallRun>,
+    pub card_command_pending: Option<CardCommandPending>,
+    pub card_outcomes: BTreeMap<String, CardOutcome>,
+    pub last_card_outcome: Option<CardOutcome>,
+    pub pending_card_editor: Option<CardEditorFlow>,
+    pub pending_card_plan: Option<CardCommandPending>,
+    pub card_thumbnails: BTreeMap<String, String>,
+    pub card_thumbnail_errors: BTreeMap<String, String>,
+    pub card_modes: BTreeMap<String, String>,
     pub clock_ms: u64,
     pub devices: Vec<Device>,
     pub daemon_version: Option<String>,
@@ -326,6 +354,15 @@ impl State {
             camera_check: None,
             camera_check_report: None,
             camera_check_counter: 0,
+            card_recall: None,
+            card_command_pending: None,
+            card_outcomes: BTreeMap::new(),
+            last_card_outcome: None,
+            pending_card_editor: None,
+            pending_card_plan: None,
+            card_thumbnails: BTreeMap::new(),
+            card_thumbnail_errors: BTreeMap::new(),
+            card_modes: BTreeMap::new(),
             clock_ms: 0,
             devices: Vec::new(),
             daemon_version: None,
@@ -520,6 +557,14 @@ impl State {
                         .or(Some("no changes to apply".into()))
                 }
             }),
+            Hit::CardSaveCurrent(_)
+            | Hit::CardRecall(_, _)
+            | Hit::CardRename(_, _)
+            | Hit::CardDelete(_, _)
+            | Hit::CardSetMode(_, _)
+            | Hit::CardThumbnail(_, _)
+            | Hit::CardClearThumbnails
+            | Hit::CardAdvancedToggle => self.card_hit_disable_reason(hit),
             Hit::Nav(_)
             | Hit::ModalConfirm
             | Hit::ModalCancel
@@ -1393,6 +1438,14 @@ impl State {
                 | Hit::ProfileRestartApply
                 | Hit::ProfileRestartSkip
                 | Hit::ProfileCancel
+                | Hit::CardSaveCurrent(_)
+                | Hit::CardRecall(_, _)
+                | Hit::CardRename(_, _)
+                | Hit::CardDelete(_, _)
+                | Hit::CardSetMode(_, _)
+                | Hit::CardThumbnail(_, _)
+                | Hit::CardClearThumbnails
+                | Hit::CardAdvancedToggle
         ) {
             return self.apply_panel_hit(hit);
         }
@@ -1596,7 +1649,15 @@ impl State {
             | Hit::ProfileExportCurrent
             | Hit::ProfileRestartApply
             | Hit::ProfileRestartSkip
-            | Hit::ProfileCancel => return self.apply_panel_hit(hit),
+            | Hit::ProfileCancel
+            | Hit::CardSaveCurrent(_)
+            | Hit::CardRecall(_, _)
+            | Hit::CardRename(_, _)
+            | Hit::CardDelete(_, _)
+            | Hit::CardSetMode(_, _)
+            | Hit::CardThumbnail(_, _)
+            | Hit::CardClearThumbnails
+            | Hit::CardAdvancedToggle => return self.apply_panel_hit(hit),
         }
         vec![Effect::Redraw]
     }
@@ -1712,6 +1773,19 @@ impl State {
     pub fn apply_command_finished(&mut self, command: &UiCommand, result: Result<(), String>) {
         let profile_handled = self.profile_command_finished(command, &result);
         if profile_handled {
+            return;
+        }
+        let recall_handled =
+            self.card_recall_command_finished(command, result.clone(), self.clock_ms);
+        if recall_handled {
+            return;
+        }
+        if self
+            .card_command_pending
+            .as_ref()
+            .is_some_and(|pending| pending.command == *command)
+        {
+            let _ = self.card_command_finished(command, result, self.clock_ms);
             return;
         }
         let check_handled =

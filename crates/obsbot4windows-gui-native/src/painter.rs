@@ -29,6 +29,7 @@ pub struct Direct2DPainter {
     bitmap_seq: u64,
     bitmap_size: Option<(u32, u32)>,
     bgra: Vec<u8>,
+    thumbnails: HashMap<String, (ID2D1Bitmap, u32, u32)>,
 }
 
 impl Direct2DPainter {
@@ -41,6 +42,7 @@ impl Direct2DPainter {
             bitmap_seq: 0,
             bitmap_size: None,
             bgra: Vec::new(),
+            thumbnails: HashMap::new(),
         }
     }
 
@@ -304,4 +306,68 @@ impl Painter for Direct2DPainter {
             }
         }
     }
+
+    fn thumbnail(&mut self, path: &str, rect: RectF) {
+        if !self.thumbnails.contains_key(path) {
+            let loaded = load_png(path).and_then(|(width, height, bgra)| {
+                let properties = D2D1_BITMAP_PROPERTIES {
+                    pixelFormat: D2D1_PIXEL_FORMAT {
+                        format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                        alphaMode: D2D1_ALPHA_MODE_IGNORE,
+                    },
+                    dpiX: 96.0,
+                    dpiY: 96.0,
+                };
+                let bitmap: ID2D1Bitmap = unsafe {
+                    self.rt
+                        .CreateBitmap(D2D_SIZE_U { width, height }, None, width * 4, &properties)
+                }
+                .ok()?;
+                unsafe {
+                    bitmap
+                        .CopyFromMemory(None, bgra.as_ptr() as *const c_void, width * 4)
+                        .ok()?;
+                }
+                Some((bitmap, width, height))
+            });
+            if let Some((bitmap, width, height)) = loaded {
+                self.thumbnails
+                    .insert(path.to_string(), (bitmap, width, height));
+            }
+        }
+        if let Some((bitmap, _, _)) = self.thumbnails.get(path) {
+            let destination = D2D_RECT_F {
+                left: rect.x,
+                top: rect.y,
+                right: rect.x + rect.w,
+                bottom: rect.y + rect.h,
+            };
+            unsafe {
+                self.rt.DrawBitmap(
+                    bitmap,
+                    Some(&destination),
+                    1.0,
+                    D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                    None,
+                );
+            }
+        }
+    }
+}
+
+fn load_png(path: &str) -> Option<(u32, u32, Vec<u8>)> {
+    let file = std::fs::File::open(path).ok()?;
+    let decoder = png::Decoder::new(std::io::BufReader::new(file));
+    let mut reader = decoder.read_info().ok()?;
+    let mut buffer = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buffer).ok()?;
+    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    let pixels = &buffer[..info.buffer_size()];
+    let mut bgra = Vec::with_capacity(pixels.len());
+    for chunk in pixels.as_chunks::<4>().0 {
+        bgra.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
+    }
+    Some((info.width, info.height, bgra))
 }

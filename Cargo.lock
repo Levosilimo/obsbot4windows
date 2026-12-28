@@ -2640,6 +2640,7 @@ dependencies = [
  "obsbot-windows",
  "obsbot4windows-gui-bridge",
  "obsbot4windows-gui-core",
+ "png",
  "serde_json",
  "tray-icon",
  "windows",

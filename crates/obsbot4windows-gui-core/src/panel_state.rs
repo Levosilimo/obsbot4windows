@@ -269,6 +269,14 @@ impl State {
                 }
                 None
             }
+            Hit::CardSaveCurrent(_)
+            | Hit::CardRecall(_, _)
+            | Hit::CardRename(_, _)
+            | Hit::CardDelete(_, _)
+            | Hit::CardSetMode(_, _)
+            | Hit::CardThumbnail(_, _)
+            | Hit::CardClearThumbnails => self.card_hit_disable_reason(hit),
+            Hit::CardAdvancedToggle => None,
             _ => None,
         }
     }
@@ -547,6 +555,23 @@ impl State {
                     editor.fields[index].caret = end;
                     self.focus = Some(Hit::ModalField(index));
                     self.focus_visible = true;
+                }
+                vec![Effect::Redraw]
+            }
+            Hit::CardSaveCurrent(_)
+            | Hit::CardRecall(_, _)
+            | Hit::CardRename(_, _)
+            | Hit::CardDelete(_, _)
+            | Hit::CardSetMode(_, _)
+            | Hit::CardThumbnail(_, _)
+            | Hit::CardClearThumbnails => self.activate_card_hit(hit),
+            Hit::CardAdvancedToggle => {
+                let Some(panel) = self.panel().cloned() else {
+                    return vec![Effect::Redraw];
+                };
+                let key = crate::filter::section_key(&panel.id, "Advanced");
+                if !self.collapsed_sections.remove(&key) {
+                    self.collapsed_sections.insert(key);
                 }
                 vec![Effect::Redraw]
             }
@@ -831,6 +856,9 @@ impl State {
                 ..
             }) => {
                 self.restore_focus();
+                if let Some(effects) = self.confirm_card_plan(&action, &params) {
+                    return effects;
+                }
                 if camera_check {
                     let now = self.clock_ms;
                     self.start_camera_check(now)
@@ -855,6 +883,7 @@ impl State {
 
     fn cancel_modal(&mut self) -> Vec<Effect> {
         self.modal = None;
+        self.cancel_card_flows();
         self.restore_focus();
         vec![Effect::Redraw]
     }
@@ -1003,11 +1032,7 @@ impl State {
                 _ => Vec::new(),
             },
             Some(ModalState::Editor(mut editor)) => match key {
-                0x1B => {
-                    self.modal = None;
-                    self.restore_focus();
-                    vec![Effect::Redraw]
-                }
+                0x1B => self.cancel_modal(),
                 0x0D => {
                     self.modal = Some(ModalState::Editor(editor));
                     self.editor_commit()

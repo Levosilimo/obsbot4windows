@@ -45,6 +45,8 @@ pub fn section_key(panel_id: &str, label: &str) -> String {
 pub fn default_collapsed_sections() -> std::collections::BTreeSet<String> {
     let mut set = std::collections::BTreeSet::new();
     set.insert(section_key("power_on", DEFAULT_COLLAPSED_SECTION));
+    set.insert(section_key("presets", "Advanced"));
+    set.insert(section_key("views", "Advanced"));
     set
 }
 

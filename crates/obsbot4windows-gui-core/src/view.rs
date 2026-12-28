@@ -57,6 +57,10 @@ impl<'a> View<'a> {
         self.painter.preview_frame(pixels, size, seq, rect);
     }
 
+    pub fn thumbnail(&mut self, path: &str, rect: RectF) {
+        self.painter.thumbnail(path, rect);
+    }
+
     pub fn push_clip(&mut self, rect: RectF) {
         self.painter.push_clip(rect);
     }

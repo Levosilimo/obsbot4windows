@@ -745,6 +745,9 @@ impl crate::model::State {
                                 .or_default()
                                 .insert(param.clone(), stored);
                             self.close_editor_modal();
+                            if let Some(effects) = self.card_editor_committed(action, param) {
+                                return effects;
+                            }
                             vec![Effect::Redraw]
                         }
                         Err(message) => {

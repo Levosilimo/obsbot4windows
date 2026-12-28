@@ -111,6 +111,10 @@ impl MockHost {
                 Effect::SaveCameraCheckReport(json) => {
                     self.events.push(format!("camera-check-report:{json}"))
                 }
+                Effect::CaptureCardThumbnail { cache_key, .. } => {
+                    self.events.push(format!("thumbnail:{cache_key}"));
+                }
+                Effect::ClearCardThumbnails => self.events.push("thumbnails-cleared".into()),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.commands.push(command.clone()),
             }

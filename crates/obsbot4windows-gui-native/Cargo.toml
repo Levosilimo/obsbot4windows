@@ -21,6 +21,7 @@ obsbot-windows.workspace = true
 obsbot-proto.workspace = true
 obsbot4windows-gui-bridge.workspace = true
 serde_json.workspace = true
+png = "0.18"
 windows = { version = "0.62", features = [
     "Foundation",
     "Win32_Foundation",

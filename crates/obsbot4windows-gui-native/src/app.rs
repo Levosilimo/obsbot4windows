@@ -3,7 +3,7 @@ use crate::backend::{BackendEvent, BackendHandle};
 use crate::desktop_info::{current_diagnostics, launch_project_link};
 use crate::painter::Direct2DPainter;
 use crate::platform;
-use crate::preview::NativePreview;
+use crate::preview::{NativePreview, clear_thumbnails, load_thumbnails};
 use crate::tray::{ShellEvent, ShellQueue, TrayController};
 use crate::window_state::persist_window_placement;
 use accesskit::{
@@ -133,6 +133,7 @@ impl NativeApp {
             log,
         } = config;
         let mut state = State::new(!dark);
+        state.card_thumbnails = load_thumbnails(&paths.thumbnails_dir());
         state.set_system_theme(dark);
         state.set_high_contrast(high_contrast);
         state.preview.available = preview_enabled;
@@ -199,6 +200,7 @@ impl NativeApp {
     }
 
     pub fn sync_backend(&mut self) {
+        self.state.set_clock_ms(platform::now_ms());
         let events = {
             let mut queue = self.backend_shared.lock().unwrap();
             std::mem::take(&mut *queue)
@@ -580,14 +582,20 @@ impl NativeApp {
     pub fn camera_check_timer(&mut self) {
         let now = platform::now_ms();
         self.state.set_clock_ms(now);
-        let effects = self.state.camera_check_tick(now);
+        let mut effects = self.state.camera_check_tick(now);
+        effects.extend(self.state.card_recall_tick(now));
         if !effects.is_empty() {
             self.dispatch_effects(&effects);
+        } else {
+            self.sync_check_timer();
         }
     }
 
     fn sync_check_timer(&self) {
-        platform::set_check_timer(self.hwnd, self.state.camera_check_active());
+        platform::set_check_timer(
+            self.hwnd,
+            self.state.camera_check_active() || self.state.card_recall_active(),
+        );
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32) {
@@ -846,6 +854,28 @@ impl NativeApp {
     fn dispatch_effects(&mut self, effects: &[Effect]) {
         for effect in effects {
             match effect {
+                Effect::CaptureCardThumbnail { cache_key, .. } => {
+                    let result = self
+                        .preview
+                        .capture_thumbnail(&self.paths.thumbnails_dir(), cache_key);
+                    match &result {
+                        Ok(path) => self.log.write(&format!("thumbnail saved {path}")),
+                        Err(message) => self.log.write(&format!("thumbnail failed: {message}")),
+                    }
+                    let effects = self.state.apply_card_thumbnail(cache_key.clone(), result);
+                    self.request_redraw();
+                    let _ = effects;
+                }
+                Effect::ClearCardThumbnails => {
+                    if let Err(message) = clear_thumbnails(&self.paths.thumbnails_dir()) {
+                        self.log
+                            .write(&format!("thumbnail cleanup failed: {message}"));
+                    } else {
+                        self.log.write("cleared cached thumbnails");
+                    }
+                    self.state.clear_card_thumbnail_state();
+                    self.request_redraw();
+                }
                 Effect::ThemeChanged(dark) => self.apply_theme(*dark),
                 Effect::PreviewStart { confirmed } => self.start_preview(*confirmed),
                 Effect::PreviewStop => self.stop_preview(),

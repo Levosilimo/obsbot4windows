@@ -135,6 +135,13 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/camera_check/commands.rs` - command acknowledgement/error/timeout transitions across self-check phases.
 - `crates/obsbot4windows-gui-core/src/camera_check/finish.rs` - self-check finalization, overall status and report emission.
 - `crates/obsbot4windows-gui-core/tests/camera_check.rs` - camera check sequencing, gating, preview skip/conflict/timeout, gimbal failure/restore, cancel cleanup, command timeout, report serialization and Diagnostics rendering tests.
+- `crates/obsbot4windows-gui-core/src/preset_cards/mod.rs` - preset/view card module exports.
+- `crates/obsbot4windows-gui-core/src/preset_cards/data.rs` - card kind/list parsing, pose comparison tolerances, cache-key sanitization/hash and next free slot helpers.
+- `crates/obsbot4windows-gui-core/src/preset_cards/types.rs` - card action outcomes, recall run, command plan and editor flow types.
+- `crates/obsbot4windows-gui-core/src/preset_cards/actions.rs` - card save/rename/delete/set-mode plans, confirmations, command readback outcomes, thumbnail gate/state/clear and device-change reset.
+- `crates/obsbot4windows-gui-core/src/preset_cards/recall.rs` - recall command, bounded settle/timeout tick, pose/mode readback comparison and reached/mismatch/failure outcomes.
+- `crates/obsbot4windows-gui-core/src/preset_cards/view.rs` - visual Presets/Views card panel, action buttons, thumbnail slot/outcome banner and collapsed advanced raw-action section.
+- `crates/obsbot4windows-gui-core/tests/cards.rs` - pose tolerance, cache-key, save/rename/delete/set-mode, recall reached/mismatch/mode/timeout, explicit thumbnail gating/cache/clear and card rendering tests.
 - `crates/obsbot4windows-gui-core/src/panel_state.rs` - per-panel field/action lists, drafts, submit/confirm paths, settings edits and action parameter handling.
 - `crates/obsbot4windows-gui-core/src/editor.rs` - modal editor and confirm state, component/typed input validation, keyboard editing and parameter building.
 - `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.
@@ -175,7 +182,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-native/src/desktop_info.rs` - native Diagnostics snapshot assembly and allow-listed project link launching.
 - `crates/obsbot4windows-gui-native/src/ime.rs` - native Win32 `EDIT` input overlay for modal fields with IME/clipboard/selection support and key interception.
 - `crates/obsbot4windows-gui-native/src/painter.rs` - Direct2D/DirectWrite `Painter` implementation, preview bitmap upload and BGRA conversion.
-- `crates/obsbot4windows-gui-native/src/preview.rs` - `NativePreview` wrapping the shared `PreviewManager` with mock/real source selection, raw RGBA/status sink handoff to `PreviewData`, blocking/conflict notes, explicit snapshot directory and unit tests.
+- `crates/obsbot4windows-gui-native/src/preview.rs` - `NativePreview` wrapping the shared `PreviewManager` with mock/real source selection, raw RGBA/status sink handoff to `PreviewData`, blocking/conflict notes, explicit snapshot directory, explicit thumbnail PNG capture/load/clear/64-file prune under `%APPDATA%\dev.levosilimo.obsbot4windows\thumbnails` and unit tests.
 
 ## Hardware
 

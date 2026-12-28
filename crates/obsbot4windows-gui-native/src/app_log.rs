@@ -31,6 +31,10 @@ impl AppPaths {
     pub fn snapshots_dir(&self) -> PathBuf {
         self.root.join("snapshots")
     }
+
+    pub fn thumbnails_dir(&self) -> PathBuf {
+        self.root.join("thumbnails")
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -111,5 +115,6 @@ mod tests {
         assert!(paths.log_file().ends_with("logs/obsbot4windows-gui.log"));
         assert!(paths.window_file().ends_with("window.json"));
         assert!(paths.snapshots_dir().ends_with("snapshots"));
+        assert!(paths.thumbnails_dir().ends_with("thumbnails"));
     }
 }
