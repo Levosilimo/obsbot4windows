@@ -11,6 +11,7 @@ All notable changes to OBSBot4Linux. The format follows
 
 ### Fixed
 
+- Native Windows host mutex locks now recover from a poisoned lock (for example after a worker thread panics) through a shared `sync::lock` helper instead of panicking a second time; action, tray, backend, preview and updater queues all use it, with a poisoned-worker unit test.
 - Native Direct2D GUI clears cached gimbal-pad and brightness-slider hit rectangles on every repaint, so a stale Overview hit area cannot react to clicks while another panel (for example Diagnostics) is open. Added regression test `switching_views_clears_stale_gimbal_pad_and_brightness_slider_hit_areas`.
 
 ## [1.6.2] - 2026-12-28

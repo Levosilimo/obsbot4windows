@@ -75,7 +75,7 @@ pub fn spawn(
 }
 
 fn push(shared: &Arc<Mutex<Vec<BackendEvent>>>, hwnd: isize, event: BackendEvent) {
-    shared.lock().unwrap().push(event);
+    crate::sync::lock(shared).push(event);
     unsafe {
         let _ = PostMessageW(
             Some(HWND(hwnd as *mut c_void)),

@@ -288,7 +288,7 @@ fn post(hwnd_raw: isize) {
 }
 
 fn push(events: &UpdaterQueue, hwnd_raw: isize, event: UpdaterEvent) {
-    events.lock().unwrap().push(event);
+    crate::sync::lock(events).push(event);
     post(hwnd_raw);
 }
 
@@ -311,9 +311,7 @@ pub fn spawn_install(
         let version = manifest.version.clone();
         let progress_events = Arc::clone(&events);
         let result = download_manifest(&manifest, &destination, |downloaded, total| {
-            progress_events
-                .lock()
-                .unwrap()
+            crate::sync::lock(&progress_events)
                 .push(UpdaterEvent::DownloadProgress { downloaded, total });
             post(raw);
         });

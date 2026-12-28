@@ -1,3 +1,5 @@
+mod sync;
+
 #[cfg(windows)]
 mod app;
 #[cfg(windows)]

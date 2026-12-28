@@ -158,6 +158,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-native/src/platform.rs` - Win32 window, DWM dark/light theme, DPI handling, message loop and input dispatch.
 - `crates/obsbot4windows-gui-native/src/app_log.rs` - app data/log paths under `%APPDATA%\dev.levosilimo.obsbot4windows`, bounded log append with rotation and tail reading, support directory and wall-clock timestamp helper.
 - `crates/obsbot4windows-gui-native/src/support.rs` - native support bundle export writing the sanitized ZIP under the app support directory plus filesystem archive test.
+- `crates/obsbot4windows-gui-native/src/sync.rs` - shared mutex lock helper recovering poisoned native worker queues, with a poisoned-worker unit test.
 - `crates/obsbot4windows-gui-native/src/autostart.rs` - current-user Run registry entry read/write/remove for Start with Windows.
 - `crates/obsbot4windows-gui-native/src/instance.rs` - named-mutex single-instance claim and existing-window focus.
 - `crates/obsbot4windows-gui-native/src/tray.rs` - `tray-icon`/`muda` native tray icon states, tooltip, menu construction, event bridge and state-driven sync.

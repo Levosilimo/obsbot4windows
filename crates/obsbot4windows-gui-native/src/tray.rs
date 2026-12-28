@@ -31,7 +31,7 @@ pub fn install_event_bridge(hwnd: HWND) -> ShellQueue {
             button: MouseButton::Left,
             ..
         } => {
-            tray_queue.lock().unwrap().push(ShellEvent::Show);
+            crate::sync::lock(&tray_queue).push(ShellEvent::Show);
             unsafe {
                 let _ = PostMessageW(
                     Some(HWND(raw as *mut core::ffi::c_void)),
@@ -45,10 +45,7 @@ pub fn install_event_bridge(hwnd: HWND) -> ShellQueue {
     }));
     let menu_queue = Arc::clone(&queue);
     MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
-        menu_queue
-            .lock()
-            .unwrap()
-            .push(ShellEvent::Menu(event.id.0));
+        crate::sync::lock(&menu_queue).push(ShellEvent::Menu(event.id.0));
         unsafe {
             let _ = PostMessageW(
                 Some(HWND(raw as *mut core::ffi::c_void)),

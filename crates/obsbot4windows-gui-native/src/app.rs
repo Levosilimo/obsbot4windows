@@ -69,10 +69,7 @@ struct A11yActions {
 
 impl ActionHandler for A11yActions {
     fn do_action(&mut self, request: ActionRequest) {
-        self.queue
-            .lock()
-            .unwrap()
-            .push((request.target_node, request.action));
+        crate::sync::lock(&self.queue).push((request.target_node, request.action));
         unsafe {
             let _ = PostMessageW(
                 Some(HWND(self.raw_hwnd as *mut std::ffi::c_void)),
@@ -204,7 +201,7 @@ impl NativeApp {
 
     pub fn sync_updater(&mut self) {
         let events: Vec<UpdaterEvent> = {
-            let mut queue = self.updater_events.lock().unwrap();
+            let mut queue = crate::sync::lock(&self.updater_events);
             std::mem::take(&mut *queue)
         };
         if events.is_empty() {
@@ -289,7 +286,7 @@ impl NativeApp {
     pub fn sync_backend(&mut self) {
         self.state.set_clock_ms(platform::now_ms());
         let events = {
-            let mut queue = self.backend_shared.lock().unwrap();
+            let mut queue = crate::sync::lock(&self.backend_shared);
             std::mem::take(&mut *queue)
         };
         if events.is_empty() {
@@ -546,7 +543,7 @@ impl NativeApp {
 
     pub fn sync_a11y_actions(&mut self) {
         let actions = {
-            let mut queue = self.a11y_queue.lock().unwrap();
+            let mut queue = crate::sync::lock(&self.a11y_queue);
             std::mem::take(&mut *queue)
         };
         if !actions.is_empty() {
@@ -780,7 +777,7 @@ impl NativeApp {
         let events = self
             .tray_events
             .as_ref()
-            .map(|queue| std::mem::take(&mut *queue.lock().unwrap()))
+            .map(|queue| std::mem::take(&mut *crate::sync::lock(queue)))
             .unwrap_or_default();
         for event in events {
             match event {
