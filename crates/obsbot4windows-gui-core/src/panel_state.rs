@@ -907,6 +907,7 @@ impl State {
 
     pub fn char_input(&mut self, ch: char) -> Vec<Effect> {
         if let Some(ModalState::Editor(editor)) = self.modal.as_mut()
+            && self.focus == Some(Hit::ModalField(editor.focus))
             && let Some(field) = editor.focused_mut()
         {
             field.insert_char(ch);
@@ -942,6 +943,7 @@ impl State {
 
     pub fn paste_text(&mut self, text: &str) -> Vec<Effect> {
         if let Some(ModalState::Editor(editor)) = self.modal.as_mut()
+            && self.focus == Some(Hit::ModalField(editor.focus))
             && let Some(field) = editor.focused_mut()
         {
             field.insert_text(text);
@@ -1034,8 +1036,20 @@ impl State {
             Some(ModalState::Editor(mut editor)) => match key {
                 0x1B => self.cancel_modal(),
                 0x0D => {
-                    self.modal = Some(ModalState::Editor(editor));
-                    self.editor_commit()
+                    if self.focus == Some(Hit::ModalCancel) {
+                        self.cancel_modal()
+                    } else {
+                        self.modal = Some(ModalState::Editor(editor));
+                        self.editor_commit()
+                    }
+                }
+                0x20 if matches!(self.focus, Some(Hit::ModalConfirm | Hit::ModalCancel)) => {
+                    if self.focus == Some(Hit::ModalCancel) {
+                        self.cancel_modal()
+                    } else {
+                        self.modal = Some(ModalState::Editor(editor));
+                        self.editor_commit()
+                    }
                 }
                 0x09 => self.move_focus(shift),
                 0x08 => {

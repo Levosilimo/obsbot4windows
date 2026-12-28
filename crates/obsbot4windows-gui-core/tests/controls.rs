@@ -1,5 +1,7 @@
+use accesskit::Role;
 use obsbot_proto::description::Description;
 use obsbot_proto::{Device, HelloOk, RevState, State as ProtoState, Support, Usb};
+use obsbot4windows_gui_core::a11y::{build_tree, node_id_for_hit, resolve_node_hit};
 use obsbot4windows_gui_core::editor::ModalState;
 use obsbot4windows_gui_core::layout::Layout;
 use obsbot4windows_gui_core::model::{Effect, Hit, RectF, State, UiCommand};
@@ -1094,4 +1096,176 @@ fn editor_focus_view_hides_when_modal_focus_leaves_field() {
     let _ = state.apply_panel_hit(Hit::ModalCancel);
     let _ = render(&mut state);
     assert!(state.editor_focus_view().is_none());
+}
+
+#[test]
+fn a11y_tree_covers_every_rendered_panel_control() {
+    let mut state = connected_state();
+    let panels = state.panels.clone();
+    for (index, panel) in panels.iter().enumerate() {
+        state.apply_panel_hit(Hit::Nav(index));
+        state.settings_scope_all = true;
+        state.collapsed_sections.clear();
+        state.scroll = 0.0;
+        let _ = render(&mut state);
+        let update = build_tree(&state);
+        assert!(update.tree.is_some(), "{}", panel.id);
+        for (id, node) in &update.nodes {
+            let label = node.label().unwrap_or_default();
+            assert!(
+                !label.trim().is_empty(),
+                "empty a11y label on {} node {id:?} role {:?}",
+                panel.id,
+                node.role()
+            );
+        }
+        for (hit, _, _) in &state.a11y_hits {
+            let id = node_id_for_hit(*hit);
+            assert!(
+                update.nodes.iter().any(|(node_id, _)| *node_id == id),
+                "missing a11y node for {hit:?} on {}",
+                panel.id
+            );
+            assert_eq!(
+                resolve_node_hit(&state, id),
+                Some(*hit),
+                "unresolved a11y node for {hit:?} on {}",
+                panel.id
+            );
+        }
+        assert!(
+            update
+                .nodes
+                .iter()
+                .any(|(_, node)| node.role() == Role::Tab),
+            "sidebar tabs missing on {}",
+            panel.id
+        );
+    }
+}
+
+#[test]
+fn keyboard_tab_sweep_reaches_every_rendered_focusable_control() {
+    let mut state = connected_state();
+    let panels = state.panels.clone();
+    for (index, panel) in panels.iter().enumerate() {
+        state.apply_panel_hit(Hit::Nav(index));
+        state.settings_scope_all = true;
+        state.collapsed_sections.clear();
+        state.scroll = 0.0;
+        let _ = render(&mut state);
+        let order = state.focus_order();
+        assert!(!order.is_empty(), "no focusable controls on {}", panel.id);
+        for expected in &order {
+            assert!(
+                state.hit_disabled_reason(*expected).is_none(),
+                "focus order contains disabled {expected:?} on {}",
+                panel.id
+            );
+        }
+        state.focus = None;
+        state.focus_visible = false;
+        for expected in &order {
+            let effects = state.key_input(0x09);
+            assert!(effects.contains(&Effect::Redraw));
+            assert_eq!(
+                state.focus.as_ref(),
+                Some(expected),
+                "tab order mismatch on {}",
+                panel.id
+            );
+            assert!(state.focus_visible);
+        }
+        let last = *order.last().expect("focus order");
+        assert_eq!(state.focus, Some(last));
+        let first = order[0];
+        state.focus = Some(first);
+        let _ = state.key_input_mod(0x09, true);
+        assert_eq!(state.focus, Some(last), "shift-tab wrap on {}", panel.id);
+    }
+}
+
+#[test]
+fn modal_editor_traps_tab_reaches_save_and_cancel_and_restores_focus() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    let brightness = setting_index(&state, "image.brightness");
+    state.focus = Some(Hit::FieldEdit(brightness));
+    let _ = state.open_setting_editor("image.brightness");
+    let _ = render(&mut state);
+    assert!(matches!(state.modal, Some(ModalState::Editor(_))));
+    assert_eq!(state.focus, Some(Hit::ModalField(0)));
+    let update = build_tree(&state);
+    assert!(
+        update
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::Dialog)
+    );
+
+    let _ = state.key_input(0x09);
+    assert_eq!(state.focus, Some(Hit::ModalCancel));
+    let _ = render(&mut state);
+    assert!(state.editor_focus_view().is_none());
+    let effects = state.char_input('9');
+    assert!(effects.is_empty());
+    match &state.modal {
+        Some(ModalState::Editor(editor)) => assert_eq!(editor.fields[0].text, "55"),
+        other => panic!("editor expected: {other:?}"),
+    }
+
+    let _ = state.key_input(0x09);
+    assert_eq!(state.focus, Some(Hit::ModalConfirm));
+    let _ = state.key_input(0x09);
+    assert_eq!(state.focus, Some(Hit::ModalField(0)));
+    let _ = state.key_input_mod(0x09, true);
+    assert_eq!(state.focus, Some(Hit::ModalConfirm));
+    let _ = state.key_input_mod(0x09, true);
+    assert_eq!(state.focus, Some(Hit::ModalCancel));
+    let _ = state.key_input(0x0D);
+    assert!(state.modal.is_none());
+    assert_eq!(state.focus, Some(Hit::FieldEdit(brightness)));
+
+    let _ = state.open_setting_editor("image.brightness");
+    edit_text(&mut state, "72");
+    let _ = render(&mut state);
+    let _ = state.key_input(0x09);
+    assert_eq!(state.focus, Some(Hit::ModalCancel));
+    let _ = state.key_input(0x09);
+    assert_eq!(state.focus, Some(Hit::ModalConfirm));
+    let effects = state.key_input(0x20);
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.modal.is_none());
+    assert_eq!(state.field_draft("image.brightness"), Some(&json!(72)));
+}
+
+#[test]
+fn confirm_modal_traps_tab_and_escape_restores_focus() {
+    let mut state = connected_state();
+    let overview = panel_id(&state, "overview");
+    state.apply_panel_hit(Hit::Nav(overview));
+    state.focus = Some(Hit::OverviewReset);
+    let mut effects = state.apply_panel_hit(Hit::OverviewReset);
+    assert!(matches!(state.modal, Some(ModalState::Confirm { .. })));
+    let _ = render(&mut state);
+    let update = build_tree(&state);
+    assert!(
+        update
+            .nodes
+            .iter()
+            .any(|(_, node)| node.role() == Role::AlertDialog)
+    );
+    let start = state.focus.expect("confirm focus");
+    assert!(matches!(start, Hit::ModalConfirm | Hit::ModalCancel));
+    let _ = state.key_input(0x09);
+    assert_ne!(state.focus, Some(start));
+    assert!(matches!(
+        state.focus,
+        Some(Hit::ModalConfirm | Hit::ModalCancel)
+    ));
+    effects.extend(state.key_input(0x1B));
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.modal.is_none());
+    assert_eq!(state.focus, Some(Hit::OverviewReset));
 }

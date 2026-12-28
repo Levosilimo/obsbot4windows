@@ -1273,9 +1273,27 @@ impl State {
             return vec![Effect::Redraw];
         }
         if let Some(ModalState::Editor(editor)) = self.modal.as_mut() {
-            editor.focus_next(backwards);
-            let focus = editor.focus;
-            self.focus = Some(Hit::ModalField(focus));
+            let field_count = editor.fields.len();
+            let order_len = field_count + 2;
+            let current = match self.focus {
+                Some(Hit::ModalField(index)) if index < field_count => index,
+                Some(Hit::ModalCancel) => field_count,
+                Some(Hit::ModalConfirm) => field_count + 1,
+                _ => 0,
+            };
+            let next = if backwards {
+                (current + order_len - 1) % order_len
+            } else {
+                (current + 1) % order_len
+            };
+            if next < field_count {
+                editor.focus = next;
+                self.focus = Some(Hit::ModalField(next));
+            } else if next == field_count {
+                self.focus = Some(Hit::ModalCancel);
+            } else {
+                self.focus = Some(Hit::ModalConfirm);
+            }
             self.focus_visible = true;
             return vec![Effect::Redraw];
         }
