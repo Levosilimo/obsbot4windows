@@ -14,7 +14,7 @@ use obsbot4windows_gui_bridge::BridgeEvent;
 use obsbot4windows_gui_core::a11y::{build_tree, build_tree_update, resolve_node_hit};
 use obsbot4windows_gui_core::host::Host;
 use obsbot4windows_gui_core::layout::Layout;
-use obsbot4windows_gui_core::model::{Effect, State, UiCommand};
+use obsbot4windows_gui_core::model::{Effect, RectF, State, UiCommand};
 use obsbot4windows_gui_core::panels::PanelKind;
 use obsbot4windows_gui_core::preview::PreviewState;
 use obsbot4windows_gui_core::shell::{CloseLifecycle, CloseStep, RELEASES_LINK, tray_state};
@@ -29,7 +29,7 @@ use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, WPARAM}
 use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_U, D2D1_COLOR_F};
 use windows::Win32::Graphics::Direct2D::ID2D1HwndRenderTarget;
 use windows::Win32::Graphics::DirectWrite::IDWriteFactory;
-use windows::Win32::Graphics::Gdi::InvalidateRect;
+use windows::Win32::Graphics::Gdi::{HDC, InvalidateRect};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
@@ -97,7 +97,7 @@ pub struct NativeApp {
     hwnd: HWND,
     a11y: Option<Adapter>,
     a11y_queue: Arc<Mutex<Vec<(A11yNodeId, Action)>>>,
-    pub(crate) edit: Option<HWND>,
+    pub(crate) edit: crate::ime::EditChrome,
     editing_sync: bool,
     target: ID2D1HwndRenderTarget,
     dwrite: IDWriteFactory,
@@ -147,7 +147,7 @@ impl NativeApp {
                 raw_hwnd: hwnd.0 as isize,
             },
         );
-        let edit = crate::ime::create_edit(hwnd);
+        let edit = crate::ime::EditChrome::new(hwnd);
         Self {
             hwnd,
             a11y: Some(a11y),
@@ -364,29 +364,53 @@ impl NativeApp {
         self.sync_a11y();
     }
 
+    pub fn edit_hwnd(&self) -> Option<HWND> {
+        self.edit.hwnd()
+    }
+
+    pub fn edit_color(&mut self, hdc: HDC, control: HWND) -> Option<LRESULT> {
+        let palette = Palette::for_state(self.state.dark, self.state.high_contrast);
+        self.edit.color_edit(hdc, control, palette)
+    }
+
     pub fn sync_edit_overlay(&mut self) {
-        let Some(edit) = self.edit else {
-            return;
-        };
-        let (rect, text) = if self.state.modal.is_none() && self.state.settings_search_focus {
+        let palette = Palette::for_state(self.state.dark, self.state.high_contrast);
+        let dark = self.state.dark;
+        let (rect, text, search) = if self.state.modal.is_none() && self.state.settings_search_focus
+        {
             let rect = self.state.settings_search_rect;
-            if rect.w > 0.0 && rect.h > 0.0 {
-                (Some(rect), self.state.settings_query.clone())
+            if rect.w > 0.0 && rect.h > 0.0 && !self.state.settings_query.is_empty() {
+                (
+                    Some(RectF::new(
+                        rect.x + 4.0,
+                        rect.y + 3.0,
+                        (rect.w - 8.0).max(1.0),
+                        (rect.h - 6.0).max(1.0),
+                    )),
+                    self.state.settings_query.clone(),
+                    true,
+                )
             } else {
-                (None, String::new())
+                (None, String::new(), true)
             }
         } else {
             match self.state.editor_focus_view() {
-                Some((_, text)) => (self.state.editor_focus_rect, text),
-                None => (None, String::new()),
+                Some((index, text)) if self.state.editor_focus_index == Some(index) => {
+                    (self.state.editor_focus_rect, text, false)
+                }
+                _ => (None, String::new(), false),
             }
         };
-        crate::ime::sync(
-            edit,
+        self.edit.sync(
             self.hwnd,
             rect,
-            self.state.scale,
             &text,
+            &crate::ime::EditLook {
+                scale: self.state.scale,
+                search,
+                dark,
+                palette,
+            },
             &mut self.editing_sync,
         );
     }
@@ -840,6 +864,7 @@ impl NativeApp {
         let saved = persist_window_placement(self.hwnd, &self.paths);
         self.log
             .write(&format!("shutdown (placement saved {saved})"));
+        self.edit.release();
         self.preview.stop_if_active();
         self.sync_preview();
         if let Some(tray) = self.tray.take() {

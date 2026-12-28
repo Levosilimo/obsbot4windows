@@ -136,7 +136,7 @@ impl ModalView {
         );
         y += hint_h;
         for (index, field) in editor.fields.iter().enumerate() {
-            let focused = index == editor.focus;
+            let focused = index == editor.focus && view.state.focus == Some(Hit::ModalField(index));
             let mut label = field.label.clone();
             if field.optional {
                 label.push_str(" (optional, blank omits)");
@@ -191,12 +191,18 @@ impl ModalView {
                 );
             }
             if focused {
+                let text_w = if unit.is_empty() {
+                    input.w - 8.0
+                } else {
+                    input.w - 68.0
+                };
                 view.state.editor_focus_rect = Some(RectF::new(
                     input.x + 4.0,
                     input.y + 3.0,
-                    input.w - 8.0,
+                    text_w.max(20.0),
                     input.h - 6.0,
                 ));
+                view.state.editor_focus_index = Some(index);
                 view.focus_ring(Hit::ModalField(index), input, 7.0);
             }
             if !unit.is_empty() && focused {

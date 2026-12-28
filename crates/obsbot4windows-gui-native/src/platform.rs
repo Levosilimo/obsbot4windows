@@ -24,7 +24,7 @@ use windows::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute,
 };
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
-use windows::Win32::Graphics::Gdi::{ScreenToClient, UpdateWindow};
+use windows::Win32::Graphics::Gdi::{HDC, ScreenToClient, UpdateWindow};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::System::SystemInformation::GetTickCount64;
@@ -40,10 +40,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     SystemParametersInfoW, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_CLOSE, WM_COMMAND,
-    WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_GETOBJECT,
-    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_NCCREATE, WM_PAINT, WM_RBUTTONDOWN, WM_SETFOCUS, WM_SETTINGCHANGE, WM_SIZE, WM_THEMECHANGED,
-    WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
+    WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE,
+    WM_GETMINMAXINFO, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_RBUTTONDOWN, WM_SETFOCUS,
+    WM_SETTINGCHANGE, WM_SIZE, WM_THEMECHANGED, WM_TIMER, WNDCLASSEXW, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::w;
 
@@ -295,13 +295,10 @@ unsafe extern "system" fn wndproc(
                 None => DefWindowProcW(window, message, wparam, lparam),
             },
             WM_COMMAND => {
-                let control = lparam.0 & 0xffff;
+                let control = HWND(lparam.0 as *mut c_void);
                 let notification = ((wparam.0 >> 16) & 0xffff) as u32;
-                if app.edit == Some(HWND(control as *mut c_void))
-                    && notification == 0x0300
-                    && !app.editing_sync_active()
-                {
-                    if let Some(edit) = app.edit
+                if crate::ime::is_edit_notification(app, notification, control) {
+                    if let Some(edit) = app.edit_hwnd()
                         && let Some(text) = crate::ime::edit_text(edit)
                     {
                         app.edit_text_changed(text);
@@ -310,12 +307,24 @@ unsafe extern "system" fn wndproc(
                 }
                 DefWindowProcW(window, message, wparam, lparam)
             }
+            WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
+                let hdc = HDC(wparam.0 as *mut c_void);
+                let control = HWND(lparam.0 as *mut c_void);
+                if let Some(result) = app.edit_color(hdc, control) {
+                    result
+                } else {
+                    DefWindowProcW(window, message, wparam, lparam)
+                }
+            }
             WM_SETFOCUS => {
                 app.a11y_focus(true);
                 DefWindowProcW(window, message, wparam, lparam)
             }
             WM_KILLFOCUS => {
-                app.a11y_focus(false);
+                let next = HWND(lparam.0 as *mut c_void);
+                if app.edit_hwnd() != Some(next) {
+                    app.a11y_focus(false);
+                }
                 DefWindowProcW(window, message, wparam, lparam)
             }
             WM_SETTINGCHANGE | WM_THEMECHANGED => {

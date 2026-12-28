@@ -27,6 +27,7 @@ All notable changes to OBSBot4Linux. The format follows
 
 ### Fixed
 
+- Native Direct2D GUI text and number inputs (#33): the Win32 `EDIT` overlay is themed to the active palette (background/text via `WM_CTLCOLOREDIT`, dark/light `DarkMode_CFD`/`CFD` theme, DPI-scaled `Segoe UI Variable Text` medium/semibold font, borderless inset and matching margins), so it visually matches the painted input instead of flashing the default white control; `EN_CHANGE` now compares the full child HWND so typed characters update the model and no longer revert on repaint; modal focus leaving a field hides the overlay and restores parent focus, the overlay reserves space for unit suffixes, and the empty search field keeps its painted placeholder until the first character is typed.
 - Windows desktop UI accessibility and scaling checks (#17): the confirmation prompt traps Tab and Shift+Tab inside the dialog, focuses the primary or Cancel action on open, closes on Escape and restores focus to the trigger; keyboard focus rings are visible on buttons, selects, inputs and the hidden checkbox switch; light and dark text/token pairs meet WCAG AA contrast (minimum measured 4.66 light, 5.61 dark); the main window clamps restored dimensions to the monitor work area for high DPI and small desktops, with minimum size lowered to 640×420 and CSS layout verified from 640×420 to 1280×720 at 1×–2× device scale.
 
 ## [1.5.0] - 2026-12-05

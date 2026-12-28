@@ -27,6 +27,7 @@ pub fn draw_views(view: &mut View<'_>, layout: &Layout) {
     view.state.hits.clear();
     view.state.a11y_hits.clear();
     view.state.editor_focus_rect = None;
+    view.state.editor_focus_index = None;
     view.state.scroll_rect = crate::model::RectF::default();
     sidebar::Sidebar::draw(view, layout.client_h);
     let kind = view

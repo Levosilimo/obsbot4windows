@@ -616,6 +616,9 @@ impl crate::model::State {
         let ModalState::Editor(editor) = self.modal.as_ref()? else {
             return None;
         };
+        if self.focus != Some(Hit::ModalField(editor.focus)) {
+            return None;
+        }
         let field = editor.fields.get(editor.focus)?;
         Some((editor.focus, field.text.clone()))
     }

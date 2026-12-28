@@ -1077,3 +1077,21 @@ fn undo_is_disabled_when_previous_value_is_no_longer_valid() {
             .is_some_and(|reason| reason.contains("no longer valid"))
     );
 }
+
+#[test]
+fn editor_focus_view_hides_when_modal_focus_leaves_field() {
+    let mut state = connected_state();
+    let _ = state.open_setting_editor("image.brightness");
+    let _ = render(&mut state);
+    let (index, text) = state.editor_focus_view().expect("editor focus");
+    assert_eq!(text, "55");
+    assert_eq!(state.editor_focus_index, Some(index));
+    assert!(state.editor_focus_rect.is_some());
+    state.focus = Some(Hit::ModalCancel);
+    assert!(state.editor_focus_view().is_none());
+    let _ = render(&mut state);
+    assert!(state.editor_focus_index.is_none());
+    let _ = state.apply_panel_hit(Hit::ModalCancel);
+    let _ = render(&mut state);
+    assert!(state.editor_focus_view().is_none());
+}
