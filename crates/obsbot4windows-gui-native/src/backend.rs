@@ -58,12 +58,31 @@ pub fn spawn(
     let raw = hwnd.0 as isize;
     let thread_shared = Arc::clone(&shared);
     let thread_stop = Arc::clone(&stop);
-    let join = thread::Builder::new()
+    let join = match thread::Builder::new()
         .name("obsbot-native-backend".into())
         .spawn(move || {
             backend_thread(raw, endpoint, fake, receiver, thread_stop, thread_shared);
-        })
-        .expect("spawn backend thread");
+        }) {
+        Ok(join) => join,
+        Err(error) => {
+            stop.store(true, Ordering::SeqCst);
+            push(
+                &shared,
+                raw,
+                BackendEvent::Bridge(BridgeEvent::Disconnected {
+                    message: format!("backend thread failed to start: {error}"),
+                }),
+            );
+            return (
+                BackendHandle {
+                    sender: None,
+                    stop,
+                    join: None,
+                },
+                shared,
+            );
+        }
+    };
     (
         BackendHandle {
             sender: Some(sender),

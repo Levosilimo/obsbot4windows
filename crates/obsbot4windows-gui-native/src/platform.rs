@@ -129,7 +129,10 @@ pub fn run(
     let dark = light.unwrap_or(system_dark);
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        let instance = GetModuleHandleW(None).expect("module handle");
+        let instance = match GetModuleHandleW(None) {
+            Ok(instance) => instance,
+            Err(error) => startup_failure(&log, &format!("module handle unavailable: {error}")),
+        };
         let class_name = crate::instance::MAIN_CLASS;
         let window_class = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
@@ -141,7 +144,7 @@ pub fn run(
         };
         RegisterClassExW(&window_class);
         let style = WS_OVERLAPPEDWINDOW;
-        let window = CreateWindowExW(
+        let window = match CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class_name,
             w!("OBSBOT4Windows"),
@@ -154,14 +157,26 @@ pub fn run(
             None,
             Some(instance.into()),
             None,
-        )
-        .expect("window");
+        ) {
+            Ok(window) => window,
+            Err(error) => startup_failure(&log, &format!("window creation failed: {error}")),
+        };
         apply_theme(window, dark);
-        let factory: ID2D1Factory =
-            D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None).expect("d2d factory");
-        let target = create_target(&factory, window);
-        let dwrite: IDWriteFactory =
-            DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).expect("dwrite");
+        let factory: ID2D1Factory = match D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)
+        {
+            Ok(factory) => factory,
+            Err(error) => startup_failure(&log, &format!("Direct2D factory unavailable: {error}")),
+        };
+        let target = match create_target(&factory, window) {
+            Ok(target) => target,
+            Err(error) => startup_failure(&log, &format!("render target unavailable: {error}")),
+        };
+        let dwrite: IDWriteFactory = match DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) {
+            Ok(dwrite) => dwrite,
+            Err(error) => {
+                startup_failure(&log, &format!("DirectWrite factory unavailable: {error}"))
+            }
+        };
         let mut app = Box::new(NativeApp::new(
             AppGraphics {
                 hwnd: window,
@@ -205,10 +220,16 @@ pub fn run(
     }
 }
 
+fn startup_failure(log: &AppLog, message: &str) -> ! {
+    log.write(&format!("startup failed: {message}"));
+    eprintln!("OBSBOT4Windows: {message}");
+    std::process::exit(1);
+}
+
 unsafe fn create_target(
     factory: &ID2D1Factory,
     window: HWND,
-) -> windows::Win32::Graphics::Direct2D::ID2D1HwndRenderTarget {
+) -> windows::core::Result<windows::Win32::Graphics::Direct2D::ID2D1HwndRenderTarget> {
     let mut client = RECT::default();
     let _ = unsafe { GetClientRect(window, &mut client) };
     let width = (client.right - client.left).max(1) as u32;
@@ -229,11 +250,7 @@ unsafe fn create_target(
         pixelSize: D2D_SIZE_U { width, height },
         presentOptions: D2D1_PRESENT_OPTIONS_NONE,
     };
-    unsafe {
-        factory
-            .CreateHwndRenderTarget(&properties, &window_properties)
-            .expect("render target")
-    }
+    unsafe { factory.CreateHwndRenderTarget(&properties, &window_properties) }
 }
 
 pub unsafe fn apply_theme(hwnd: HWND, dark: bool) {
