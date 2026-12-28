@@ -3,7 +3,14 @@
 All notable changes to OBSBot4Linux. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.1] - 2026-12-28
+
+### Fixed
+
+- Native updater check and install buttons in Diagnostics, and their tray menu items, now start one background operation instead of re-validating the busy state the core had just set; the v1.6.0 buttons set `update already in progress` and never started a check or download, while the tray check worked directly. Both paths now go through the core hit action and spawn the WinHTTP worker only from its effect.
+
 ## [1.6.0] - 2026-12-28
+
 
 ### Added
 
