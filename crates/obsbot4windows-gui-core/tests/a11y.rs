@@ -139,6 +139,45 @@ fn tooltip_waits_for_dwell_and_hides_on_click() {
 }
 
 #[test]
+fn tooltip_and_context_menu_use_a11y_only_and_disabled_hits() {
+    let mut state = State::new(false);
+    state.a11y_hits = vec![
+        (
+            Hit::BrightnessSlider,
+            RectF::new(100.0, 100.0, 140.0, 30.0),
+            false,
+        ),
+        (Hit::Theme, RectF::new(100.0, 200.0, 120.0, 30.0), true),
+    ];
+    state.pointer_move_at(150.0, 110.0, 1_000);
+    assert_eq!(state.hover, Some(Hit::BrightnessSlider));
+    let effects = state.tooltip_tick(1_700);
+    assert!(!effects.is_empty());
+    assert!(
+        state
+            .tooltip
+            .as_ref()
+            .is_some_and(|tooltip| !tooltip.text.is_empty())
+    );
+    let effects = state.pointer_right_down(150.0, 110.0);
+    assert!(!effects.is_empty());
+    let menu = state.context_menu.as_ref().expect("slider context menu");
+    assert_eq!(menu.target, Hit::BrightnessSlider);
+    assert!(!menu.entries.is_empty());
+    state.key_input_mod(0x1B, false);
+    state.pointer_move_at(150.0, 210.0, 2_000);
+    assert_eq!(state.hover, Some(Hit::Theme));
+    let effects = state.tooltip_tick(2_700);
+    assert!(!effects.is_empty());
+    assert!(
+        state
+            .tooltip
+            .as_ref()
+            .is_some_and(|tooltip| !tooltip.text.is_empty())
+    );
+}
+
+#[test]
 fn context_menu_opens_navigates_and_activates_by_keyboard() {
     let mut state = State::new(false);
     state.hits = vec![(Hit::Theme, RectF::new(10.0, 10.0, 80.0, 30.0))];

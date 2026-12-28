@@ -852,12 +852,7 @@ impl State {
             Some(Drag::Brightness) => self.move_brightness(x),
             Some(Drag::Overlay) => self.overlay_pointer_move(x, y),
             None => {
-                let next = self
-                    .hits
-                    .iter()
-                    .rev()
-                    .find(|(_, rect)| rect.contains(x, y))
-                    .map(|(hit, _)| *hit);
+                let next = self.hit_at(x, y, true);
                 if next != self.hover {
                     self.hover = next;
                     self.hover_since = None;
@@ -921,19 +916,29 @@ impl State {
         Vec::new()
     }
 
+    fn hit_at(&self, x: f32, y: f32, include_disabled: bool) -> Option<Hit> {
+        if !self.a11y_hits.is_empty() {
+            return self
+                .a11y_hits
+                .iter()
+                .rev()
+                .find(|(_, rect, disabled)| (include_disabled || !*disabled) && rect.contains(x, y))
+                .map(|(hit, _, _)| *hit);
+        }
+        self.hits
+            .iter()
+            .rev()
+            .find(|(_, rect)| rect.contains(x, y))
+            .map(|(hit, _)| *hit)
+    }
+
     pub fn pointer_right_down(&mut self, x: f32, y: f32) -> Vec<Effect> {
         self.hide_tooltip();
         if self.modal.is_some() {
             return self.close_context_menu();
         }
         self.pointer = (x, y);
-        let Some(hit) = self
-            .hits
-            .iter()
-            .rev()
-            .find(|(_, rect)| rect.contains(x, y))
-            .map(|(hit, _)| *hit)
-        else {
+        let Some(hit) = self.hit_at(x, y, false) else {
             return self.close_context_menu();
         };
         if matches!(hit, Hit::ContextMenuItem(_)) {
@@ -1189,9 +1194,6 @@ impl State {
                 continue;
             }
             if Self::modal_scope_hit(*hit) && !modal {
-                continue;
-            }
-            if matches!(hit, Hit::BrightnessSlider | Hit::GimbalPad) {
                 continue;
             }
             if !seen.contains(hit) {
