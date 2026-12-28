@@ -429,10 +429,7 @@ impl NativeApp {
 
     pub fn on_size(&mut self, width: u32, height: u32, dpi: u32) {
         self.state.on_size(width, height, dpi);
-        self.log
-            .write(&format!("on_size {}x{} dpi={}", width, height, dpi));
         let dpi = if dpi == 0 { 96 } else { dpi };
-        let scale = dpi as f32 / 96.0;
         unsafe {
             self.target.SetDpi(dpi as f32, dpi as f32);
         }
@@ -440,11 +437,9 @@ impl NativeApp {
             width: width.max(1),
             height: height.max(1),
         };
-        let resized = unsafe { self.target.Resize(&size) };
-        if resized.is_err() {
+        if let Err(error) = unsafe { self.target.Resize(&size) } {
             self.log.write(&format!(
-                "resize failed: {}x{} dpi={} scale={:.2} err={resized:?}",
-                width, height, dpi, scale
+                "resize failed: {width}x{height} dpi={dpi} err={error:?}"
             ));
         }
     }
