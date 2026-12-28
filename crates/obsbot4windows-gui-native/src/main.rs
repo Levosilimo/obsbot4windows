@@ -11,8 +11,13 @@ fn main() {
     let minimized = arguments.iter().any(|argument| argument == "--minimized");
     #[cfg(windows)]
     {
-        let fake = obsbot4windows_gui_bridge::parse_fake_args(&arguments)
-            .unwrap_or_else(|message| panic!("{message}"));
+        let fake = match obsbot4windows_gui_bridge::parse_fake_args(&arguments) {
+            Ok(fake) => fake,
+            Err(message) => {
+                eprintln!("{message}");
+                std::process::exit(2);
+            }
+        };
         let endpoint = obsbot_proto::ipc::endpoint_path().unwrap_or_default();
         obsbot4windows_gui_native::run_app(light, preview_enabled, endpoint, fake, minimized);
     }

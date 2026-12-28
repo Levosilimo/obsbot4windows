@@ -46,9 +46,9 @@ impl Direct2DPainter {
         }
     }
 
-    fn brush(&mut self, color: Color) -> ID2D1SolidColorBrush {
+    fn brush(&mut self, color: Color) -> Option<ID2D1SolidColorBrush> {
         if let Some(existing) = self.brushes.get(&color.0) {
-            return existing.clone();
+            return Some(existing.clone());
         }
         let (r, g, b) = color.channels();
         let value = D2D1_COLOR_F {
@@ -57,17 +57,13 @@ impl Direct2DPainter {
             b: b as f32 / 255.0,
             a: 1.0,
         };
-        let brush = unsafe {
-            self.rt
-                .CreateSolidColorBrush(&value, None)
-                .expect("solid brush")
-        };
+        let brush = unsafe { self.rt.CreateSolidColorBrush(&value, None) }.ok()?;
         self.brushes.insert(color.0, brush.clone());
-        brush
+        Some(brush)
     }
 
-    fn text_format(&self, style: TextStyle, align: TextAlign) -> IDWriteTextFormat {
-        let format: IDWriteTextFormat = unsafe {
+    fn text_format(&self, style: TextStyle, align: TextAlign) -> Option<IDWriteTextFormat> {
+        let format = unsafe {
             self.dwrite
                 .CreateTextFormat(
                     w!("Segoe UI Variable Text"),
@@ -78,20 +74,19 @@ impl Direct2DPainter {
                     style.size,
                     w!("en-us"),
                 )
-                .unwrap_or_else(|_| {
-                    self.dwrite
-                        .CreateTextFormat(
-                            w!("Segoe UI"),
-                            None,
-                            DWRITE_FONT_WEIGHT(style.weight),
-                            DWRITE_FONT_STYLE_NORMAL,
-                            DWRITE_FONT_STRETCH_NORMAL,
-                            style.size,
-                            w!("en-us"),
-                        )
-                        .expect("fallback text format")
+                .or_else(|_| {
+                    self.dwrite.CreateTextFormat(
+                        w!("Segoe UI"),
+                        None,
+                        DWRITE_FONT_WEIGHT(style.weight),
+                        DWRITE_FONT_STYLE_NORMAL,
+                        DWRITE_FONT_STRETCH_NORMAL,
+                        style.size,
+                        w!("en-us"),
+                    )
                 })
         };
+        let format = format.ok()?;
         let alignment: DWRITE_TEXT_ALIGNMENT = match align {
             TextAlign::Left => DWRITE_TEXT_ALIGNMENT_LEADING,
             TextAlign::Right => DWRITE_TEXT_ALIGNMENT_TRAILING,
@@ -102,7 +97,7 @@ impl Direct2DPainter {
             let _ = format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
             let _ = format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         }
-        format
+        Some(format)
     }
 
     fn rounded(rect: RectF, radius: f32) -> D2D1_ROUNDED_RECT {
@@ -121,7 +116,9 @@ impl Direct2DPainter {
 
 impl Painter for Direct2DPainter {
     fn fill_round(&mut self, rect: RectF, radius: f32, color: Color) {
-        let brush = self.brush(color);
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
         let rounded = Self::rounded(rect, radius);
         unsafe {
             self.rt.FillRoundedRectangle(&rounded, &brush);
@@ -129,7 +126,9 @@ impl Painter for Direct2DPainter {
     }
 
     fn stroke_round(&mut self, rect: RectF, radius: f32, color: Color, width: f32) {
-        let brush = self.brush(color);
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
         let rounded = Self::rounded(rect, radius);
         unsafe {
             self.rt.DrawRoundedRectangle(&rounded, &brush, width, None);
@@ -137,7 +136,9 @@ impl Painter for Direct2DPainter {
     }
 
     fn circle(&mut self, center: (f32, f32), radius: f32, color: Color) {
-        let brush = self.brush(color);
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
         let ellipse = D2D1_ELLIPSE {
             point: Vector2 {
                 X: center.0,
@@ -152,7 +153,9 @@ impl Painter for Direct2DPainter {
     }
 
     fn ring(&mut self, center: (f32, f32), radius: f32, color: Color, width: f32) {
-        let brush = self.brush(color);
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
         let ellipse = D2D1_ELLIPSE {
             point: Vector2 {
                 X: center.0,
@@ -167,7 +170,9 @@ impl Painter for Direct2DPainter {
     }
 
     fn line(&mut self, from: (f32, f32), to: (f32, f32), color: Color, width: f32) {
-        let brush = self.brush(color);
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
         unsafe {
             self.rt.DrawLine(
                 Vector2 {
@@ -183,8 +188,10 @@ impl Painter for Direct2DPainter {
     }
 
     fn text(&mut self, rect: RectF, value: &str, style: TextStyle, color: Color, align: TextAlign) {
-        let format = self.text_format(style, align);
-        let brush = self.brush(color);
+        let (Some(format), Some(brush)) = (self.text_format(style, align), self.brush(color))
+        else {
+            return;
+        };
         let utf16: Vec<u16> = value.encode_utf16().collect();
         let destination = D2D_RECT_F {
             left: rect.x,
@@ -205,7 +212,12 @@ impl Painter for Direct2DPainter {
     }
 
     fn measure_text(&mut self, value: &str, style: TextStyle) -> (f32, f32) {
-        let format = self.text_format(style, TextAlign::Left);
+        let Some(format) = self.text_format(style, TextAlign::Left) else {
+            return (
+                value.chars().count() as f32 * style.size * 0.55,
+                style.size * 1.4,
+            );
+        };
         let utf16: Vec<u16> = value.encode_utf16().collect();
         let layout = unsafe {
             self.dwrite
