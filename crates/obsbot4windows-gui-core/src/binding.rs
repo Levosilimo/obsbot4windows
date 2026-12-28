@@ -662,6 +662,7 @@ impl State {
         self.modal = None;
         self.scroll = 0.0;
         self.scroll_max = 0.0;
+        self.overlay.reset_for_device();
     }
 
     pub fn select_device(&mut self, id: &str) {
@@ -684,6 +685,7 @@ impl State {
             self.last_command = None;
             self.command_in_flight = None;
             self.restart_wait = None;
+            self.overlay.reset_for_device();
         }
         self.device_id = Some(device.id.clone());
         self.description = Some(device.description.clone());
@@ -778,5 +780,6 @@ impl State {
             self.gimbal_target = None;
             self.gimbal_turn_speeds = None;
         }
+        self.overlay_sync_readback();
     }
 }

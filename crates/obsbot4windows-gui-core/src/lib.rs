@@ -6,6 +6,7 @@ pub mod filter;
 pub mod host;
 pub mod layout;
 pub mod model;
+pub mod overlay;
 pub mod painter;
 pub mod panel_state;
 pub mod panels;

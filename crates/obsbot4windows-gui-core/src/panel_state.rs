@@ -1104,7 +1104,11 @@ impl State {
             None => match key {
                 0x09 => self.move_focus(shift),
                 0x1B => {
-                    if self.focus.is_some() {
+                    if self.overlay.has_active_draft()
+                        && self.overlay_reset_disable_reason().is_none()
+                    {
+                        self.overlay_reset()
+                    } else if self.focus.is_some() {
                         self.focus = None;
                         vec![Effect::Redraw]
                     } else {
@@ -1117,6 +1121,18 @@ impl State {
                 },
                 0x21 => self.scroll_by(-360.0),
                 0x22 => self.scroll_by(360.0),
+                0x24 if matches!(self.focus, Some(Hit::OverlayGrip(_))) => {
+                    self.overlay_nudge(-if shift { 5.0 } else { 1.0 }, 0.0)
+                }
+                0x27 if matches!(self.focus, Some(Hit::OverlayGrip(_))) => {
+                    self.overlay_nudge(if shift { 5.0 } else { 1.0 }, 0.0)
+                }
+                0x26 if matches!(self.focus, Some(Hit::OverlayGrip(_))) => {
+                    self.overlay_nudge(0.0, if shift { 5.0 } else { 1.0 })
+                }
+                0x28 if matches!(self.focus, Some(Hit::OverlayGrip(_))) => {
+                    self.overlay_nudge(0.0, -if shift { 5.0 } else { 1.0 })
+                }
                 0x24 if self.focus == Some(Hit::GimbalPad) => self.nudge_gimbal(-1.0, 0.0),
                 0x27 if self.focus == Some(Hit::GimbalPad) => self.nudge_gimbal(1.0, 0.0),
                 0x26 if self.focus == Some(Hit::GimbalPad) => self.nudge_gimbal(0.0, 1.0),

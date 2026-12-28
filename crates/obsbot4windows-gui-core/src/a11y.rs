@@ -1,6 +1,7 @@
 use crate::binding::FieldKind;
 use crate::editor::ModalState;
 use crate::model::{Hit, RectF, State};
+use crate::overlay::OverlayHandle;
 use crate::views::label_for_mode;
 use accesskit::{Action, Node, NodeId, Rect, Role, Toggled, TreeId, TreeInfo, TreeUpdate};
 
@@ -153,6 +154,30 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::PreviewStart => "Start preview".into(),
         Hit::PreviewStop => "Stop preview".into(),
         Hit::PreviewSnapshot => "Save preview snapshot".into(),
+        Hit::OverlayToggle => {
+            if state.overlay.visible {
+                "Hide preview overlay".into()
+            } else {
+                "Show preview overlay".into()
+            }
+        }
+        Hit::OverlaySelect(target) => {
+            format!("Edit {} area rectangle", target.label().to_lowercase())
+        }
+        Hit::OverlayGrip(handle) => match handle {
+            OverlayHandle::Move => format!(
+                "Move {} area rectangle",
+                state.overlay.target.label().to_lowercase()
+            ),
+            other => format!(
+                "{} {} area handle",
+                state.overlay.target.label(),
+                other.label()
+            ),
+        },
+        Hit::OverlayApply => "Apply area ranges".into(),
+        Hit::OverlayReset => "Reset area draft".into(),
+        Hit::OverlayCancel => "Cancel area draft".into(),
         Hit::ApplyExposure => "Apply exposure time".into(),
         Hit::Nav(index) => state
             .panels
@@ -333,6 +358,49 @@ pub fn hit_tooltip(state: &State, hit: Hit) -> String {
     }
     let mut lines = Vec::new();
     match hit {
+        Hit::OverlayToggle => {
+            lines.push(
+                "Toggles the preview tracking box, zone/hand rectangles, pose crosshair and zoom indicator"
+                    .into(),
+            );
+            lines.push(
+                "Area mapping is approximate pan/tilt fit and requires explicit Apply".into(),
+            );
+        }
+        Hit::OverlaySelect(target) => {
+            lines.push(format!(
+                "Selects {} area rectangle for visual editing",
+                target.label()
+            ));
+        }
+        Hit::OverlayGrip(handle) => {
+            lines.push(format!(
+                "Drag {} {}",
+                state.overlay.target.label().to_lowercase(),
+                handle.label()
+            ));
+            lines.push("Arrow keys nudge by 1 degree (Shift 5); no writes until Apply".into());
+            if let Some((rect, draft)) = state.overlay_display(state.overlay.target) {
+                lines.push(format!(
+                    "{} · {}",
+                    rect.text(),
+                    if draft { "draft" } else { "readback" }
+                ));
+            }
+        }
+        Hit::OverlayApply => {
+            if let Some(reason) = state.overlay_apply_disable_reason() {
+                lines.push(reason);
+            } else {
+                lines.push(
+                    "Writes the shown min/max degree ranges through normal settings readback"
+                        .into(),
+                );
+            }
+        }
+        Hit::OverlayReset | Hit::OverlayCancel => {
+            lines.push("Discards the draft and restores the current readback".into());
+        }
         Hit::BrightnessSlider => {
             if let Some(field) = state.field("image.brightness") {
                 lines.push(format!("{} \u{00b7} {}", field.label, field.field_detail()));
@@ -456,6 +524,9 @@ fn hit_role(state: &State, hit: Hit) -> Role {
         Hit::ContextMenuItem(_) => Role::MenuItem,
         Hit::SettingsSearch => Role::TextInput,
         Hit::SettingsModifiedOnly => Role::CheckBox,
+        Hit::OverlayToggle => Role::CheckBox,
+        Hit::OverlaySelect(_) => Role::RadioButton,
+        Hit::OverlayGrip(_) => Role::Slider,
         Hit::SettingsScopeCommon | Hit::SettingsScopeAll => Role::RadioButton,
         Hit::ModalField(index) => match &state.modal {
             Some(ModalState::Editor(editor)) => editor
@@ -486,6 +557,15 @@ fn hit_value(state: &State, hit: Hit) -> Option<String> {
                 .unwrap_or_else(|| value.to_string())
         }),
         Hit::GimbalPad => Some(state.pose_text()),
+        Hit::OverlayGrip(_) => state
+            .overlay_display(state.overlay.target)
+            .map(|(rect, draft)| {
+                format!(
+                    "{} {}",
+                    rect.text(),
+                    if draft { "draft" } else { "readback" }
+                )
+            }),
         Hit::ModalField(index) => match &state.modal {
             Some(ModalState::Editor(editor)) => {
                 editor.fields.get(index).map(|field| field.text.clone())
@@ -509,6 +589,7 @@ fn hit_toggled(state: &State, hit: Hit) -> Option<bool> {
             .and_then(|field| field.boolean()),
         Hit::JogToggle => Some(state.jog_mode),
         Hit::SettingsModifiedOnly => Some(state.settings_modified_only),
+        Hit::OverlayToggle => Some(state.overlay.visible),
         _ => None,
     }
 }
@@ -529,6 +610,7 @@ fn hit_selected(state: &State, hit: Hit) -> Option<bool> {
             let value = field.allowed_values().get(option)?.clone();
             Some(field.text_value() == Some(value.as_str()))
         }
+        Hit::OverlaySelect(target) => Some(state.overlay.target == target),
         Hit::SettingsScopeCommon => Some(!state.settings_scope_all),
         Hit::SettingsScopeAll => Some(state.settings_scope_all),
         Hit::SectionToggle(index) => {

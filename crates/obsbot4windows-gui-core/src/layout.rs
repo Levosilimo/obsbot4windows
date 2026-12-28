@@ -20,7 +20,7 @@ impl Layout {
         let health_h = 224.0;
         let quick_h = 146.0;
         let settings_h = avail_h - health_h - quick_h - CARD_GAP * 2.0;
-        let preview_h = 300.0;
+        let preview_h = 336.0;
         let gimbal_h = avail_h - preview_h - CARD_GAP;
         Self {
             health: RectF::new(CONTENT_X, CONTENT_TOP, left_w, health_h),

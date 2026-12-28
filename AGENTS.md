@@ -122,6 +122,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/theme.rs` - dark/light color palettes, WCAG contrast helper and layout constants.
 - `crates/obsbot4windows-gui-core/src/layout.rs` - responsive card layout for the status-first shell.
 - `crates/obsbot4windows-gui-core/src/model.rs` - UI state, hit regions, pointer/drag handling, effects, gimbal mapping, commands and keyboard shortcuts.
+- `crates/obsbot4windows-gui-core/src/overlay.rs` - preview overlay geometry and visual area editor: linear approximate pan/tilt-to-frame mapping with degree rounding/clamping, handle drag/resize/nudge rules, letterbox-aware frame containment, target-box/return-pose parsing, draft/sent/readback state and Apply/Reset/Cancel command construction.
 - `crates/obsbot4windows-gui-core/src/a11y.rs` - AccessKit accessibility tree update builder: stable hit node ids, roles, names, values, toggled/selected/numeric state, focus, modal dialog nodes and node-to-hit resolution.
 - `crates/obsbot4windows-gui-core/src/binding.rs` - protocol description/state mapping into labels, values, units, constraints, requirements, pending/unread flags, actions and gating-ready field views.
 - `crates/obsbot4windows-gui-core/src/panels.rs` - description-driven panel definitions grouping every described setting and action.
@@ -159,15 +160,16 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/views/panel_special.rs` - Devices, Description and Diagnostics panels with recent event log.
 - `crates/obsbot4windows-gui-core/src/views/overview.rs` - readiness header, status strip, prioritized actionable health rows, recent activity and quick controls.
 - `crates/obsbot4windows-gui-core/src/views/settings.rs` - dense image settings rows for brightness, frame rate, auto zoom and exposure.
-- `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - preview card with explicit Start/Stop/Snapshot, idle/starting/running/stopping/asleep/conflict/unavailable/error states, conflict app names, live/stalled and format badges, FPS/age/drop/first-frame stats and snapshot/error result.
+- `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - preview card with explicit Start/Stop/Snapshot, overlay/target/Apply/Reset/Cancel toolbar, idle/starting/running/stopping/asleep/conflict/unavailable/error states, conflict app names, live/stalled and format badges, FPS/age/drop/first-frame stats and snapshot/error result; when live, draws letterboxed frame overlays (target box, zone/hand rectangles with active handles, pose crosshair, return-pose markers, zoom chip) and feeds the live draft/readback legend.
 - `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card and Center/Stop controls.
 - `crates/obsbot4windows-gui-core/src/views/tooltip.rs` - dwell-delayed hover tooltip overlay clamped to the client area.
 - `crates/obsbot4windows-gui-core/src/views/context_menu.rs` - keyboard-navigable right-click context menu overlay with focus and hover state.
-- `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI.
+- `crates/obsbot4windows-gui-core/tests/render.rs` - mock painter/host integration coverage for all views with protocol-derived state, effects, clipboard and file dialogs on Linux CI, plus live preview overlay/visual area editor drag/apply/readback/reset/stopped/hidden coverage.
 - `crates/obsbot4windows-gui-core/tests/controls.rs` - native control-panel inventory, typed field/action editing, meshes, validation, warnings, confirms, gating and error tests over the real Tiny 2 Lite description.
 - `crates/obsbot4windows-gui-core/tests/shell.rs` - pure shell helper tests: tray states/actions from live state, sanitized report, window placement round-trip/clamping, autostart command, close-to-tray lifecycle and allowed project links.
 - `crates/obsbot4windows-gui-core/tests/status.rs` - prioritized Overview status, disconnect stale reset, on-air/preview, command/in-flight, restart countdown, self-check severity, event timestamps/device-switch clear and unsupported/re-identifying tests.
 - `crates/obsbot4windows-gui-core/tests/support.rs` - support bundle manifest/redaction, valid bounded ZIP content, no-check-report and export/copy-path hit tests.
+- `crates/obsbot4windows-gui-core/tests/overlay.rs` - pure overlay mapping round-trip/clamping/rounding, minimum span and handle move/resize rules, handle hit ordering and letterbox containment tests.
 - `crates/obsbot4windows-gui-core/tests/a11y.rs` - accessibility tree node id resolution, roles/names, focus, slider values and window boundary tests.
 - `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
 - `crates/obsbot4windows-gui-native/src/lib.rs` - Windows entry export and non-Windows stub.

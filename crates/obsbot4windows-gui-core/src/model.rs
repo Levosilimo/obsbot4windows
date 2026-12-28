@@ -1,6 +1,7 @@
 use crate::binding::{ActionView, AsleepKind, FieldView, GimbalRange, format_json_value};
 use crate::camera_check::{CameraCheckReport, CameraCheckRun};
 use crate::editor::ModalState;
+use crate::overlay::{OverlayHandle, OverlayState, OverlayTarget};
 use crate::panels::PanelData;
 use crate::preset_cards::{
     CardCommandPending, CardEditorFlow, CardKind, CardOutcome, CardRecallRun,
@@ -32,6 +33,12 @@ pub enum Hit {
     PreviewStart,
     PreviewStop,
     PreviewSnapshot,
+    OverlayToggle,
+    OverlaySelect(OverlayTarget),
+    OverlayGrip(OverlayHandle),
+    OverlayApply,
+    OverlayReset,
+    OverlayCancel,
     ApplyExposure,
     Nav(usize),
     OverviewReset,
@@ -91,6 +98,7 @@ pub enum Hit {
 pub enum Drag {
     Gimbal,
     Brightness,
+    Overlay,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -349,6 +357,7 @@ pub struct State {
     pub brightness_slider: RectF,
     pub gimbal_pad: RectF,
     pub preview: PreviewData,
+    pub overlay: OverlayState,
     pub panels: Vec<PanelData>,
     pub panel_index: usize,
     pub panel_setting_paths: Vec<String>,
@@ -444,6 +453,7 @@ impl State {
             brightness_slider: RectF::default(),
             gimbal_pad: RectF::default(),
             preview: PreviewData::default(),
+            overlay: OverlayState::default(),
             panels: crate::panels::panel_defs(None),
             panel_index: 0,
             panel_setting_paths: Vec::new(),
@@ -617,6 +627,10 @@ impl State {
             | Hit::CardThumbnail(_, _)
             | Hit::CardClearThumbnails
             | Hit::CardAdvancedToggle => self.card_hit_disable_reason(hit),
+            Hit::OverlayToggle | Hit::OverlaySelect(_) => None,
+            Hit::OverlayGrip(handle) => self.overlay_handle_disable_reason(handle),
+            Hit::OverlayApply => self.overlay_apply_disable_reason(),
+            Hit::OverlayReset | Hit::OverlayCancel => self.overlay_reset_disable_reason(),
             Hit::ExportSupportBundle => None,
             Hit::CopySupportBundlePath => self
                 .support_bundle
@@ -827,6 +841,7 @@ impl State {
                 }
             }
             Some(Drag::Brightness) => self.move_brightness(x),
+            Some(Drag::Overlay) => self.overlay_pointer_move(x, y),
             None => {
                 let next = self
                     .hits
@@ -1005,6 +1020,7 @@ impl State {
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32) -> Vec<Effect> {
+        self.pointer = (x, y);
         self.hide_tooltip();
         self.settings_search_focus = false;
         self.focus_visible = false;
@@ -1086,6 +1102,10 @@ impl State {
             .iter()
             .find(|(_, rect)| rect.contains(x, y))
             .map(|(hit, _)| *hit);
+        if let Some(Hit::OverlayGrip(handle)) = clicked {
+            self.focus = Some(clicked.unwrap_or(Hit::OverlayToggle));
+            return self.overlay_handle_down(handle, x, y);
+        }
         match clicked {
             Some(hit) => {
                 self.focus = Some(hit);
@@ -1105,6 +1125,7 @@ impl State {
                 self.last_turn_speeds = None;
                 self.stop_gimbal_effects()
             }
+            (Some(Drag::Overlay), _) => self.overlay_pointer_up(),
             (Some(Drag::Gimbal), false) => match self.gimbal_target {
                 Some((pan, tilt)) => {
                     if let Some(reason) = self.action_disable_reason("gimbal.move") {
@@ -1645,6 +1666,15 @@ impl State {
                 self.last_event = "saving preview snapshot".into();
                 return vec![Effect::PreviewSnapshot, Effect::Redraw];
             }
+            Hit::OverlayToggle => return self.overlay_toggle(),
+            Hit::OverlaySelect(target) => return self.overlay_select_target(target),
+            Hit::OverlayGrip(handle) => {
+                self.focus = Some(Hit::OverlayGrip(handle));
+                self.focus_visible = true;
+                return vec![Effect::Redraw];
+            }
+            Hit::OverlayApply => return self.overlay_apply(),
+            Hit::OverlayReset | Hit::OverlayCancel => return self.overlay_reset(),
             Hit::DiagnosticsAutostart => {
                 let next = !self.diagnostics.autostart;
                 self.last_event = format!("setting Start with Windows to {next}");
@@ -1970,6 +2000,7 @@ impl State {
             ok,
             message,
         });
+        self.overlay_command_finished(command, &result);
         let profile_handled = self.profile_command_finished(command, &result);
         if profile_handled {
             return;

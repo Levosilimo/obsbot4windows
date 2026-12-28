@@ -468,3 +468,314 @@ fn native_ui_preview_card_reports_states_conflict_stalls_and_snapshot() {
     assert!(painter.labels.iter().any(|label| label == "Retry"));
     assert!(painter.labels.iter().any(|label| label.contains("5000 ms")));
 }
+
+#[test]
+fn preview_overlays_and_visual_zone_editor_drag_apply_readback() {
+    use obsbot4windows_gui_core::model::Drag;
+    use obsbot4windows_gui_core::overlay::{OverlayHandle, OverlayTarget};
+    let mut state = connected_state(false);
+    let mut proto = proto_state();
+    proto.set("tracking.target.detected", json!(true));
+    proto.set(
+        "tracking.target.box",
+        json!({"left": 0.2, "top": 0.3, "right": 0.6, "bottom": 0.8}),
+    );
+    proto.set("zone.area.pan", json!({"min": -100.0, "max": 80.0}));
+    proto.set("zone.area.tilt", json!({"min": -30.0, "max": 40.0}));
+    proto.set("hand.area.pan", json!({"min": -45.0, "max": 45.0}));
+    proto.set("hand.area.tilt", json!({"min": -20.0, "max": 20.0}));
+    proto.set("zoom.factor", json!(1.5));
+    proto.set(
+        "zone.return",
+        json!({"pan": -20.0, "tilt": 10.0, "zoom": 1.0}),
+    );
+    proto.set(
+        "hand.return",
+        json!({"pan": 20.0, "tilt": -10.0, "zoom": 1.0}),
+    );
+    proto.set("gimbal.pan", json!(0.0));
+    proto.set("gimbal.tilt", json!(10.0));
+    state.apply_state("sn:test", 14, &proto);
+    state.preview = PreviewData {
+        pixels: vec![10, 20, 30, 255],
+        size: (640, 480),
+        seq: 3,
+        state: PreviewState::Running,
+        frames: 3,
+        measured_fps: 30.0,
+        first_frame_ms: Some(180),
+        format: Some(PreviewFormatData {
+            width: 640,
+            height: 480,
+            frame_rate_num: 30,
+            frame_rate_den: 1,
+            media_type: "YUY2".into(),
+        }),
+        ..Default::default()
+    };
+    let mapping = state.overlay_mapping();
+    assert_eq!(mapping.pan_min, -150.0);
+    assert_eq!(mapping.tilt_max, 90.0);
+    assert_eq!(
+        state.overlay_readback(OverlayTarget::Zone).unwrap().pan_min,
+        -100.0
+    );
+    let target_box = obsbot4windows_gui_core::overlay::target_box_norm(&state).expect("target box");
+    assert!((target_box.left - 0.2).abs() < 0.001);
+    assert!((target_box.bottom - 0.8).abs() < 0.001);
+    assert_eq!(
+        obsbot4windows_gui_core::overlay::return_pose_point(&state, "zone.return"),
+        Some((-20.0, 10.0))
+    );
+    assert_eq!(
+        obsbot4windows_gui_core::overlay::return_pose_point(&state, "hand.return"),
+        Some((20.0, -10.0))
+    );
+
+    let layout = Layout::for_client(1180.0, 820.0);
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(painter.frames == 1);
+    let layer = state.overlay.layer;
+    let frame = RectF::new(
+        layout.preview.x + 16.0,
+        layout.preview.y + 96.0,
+        308.0,
+        148.0,
+    );
+    assert!(layer.x > frame.x && layer.x + layer.w < frame.x + frame.w);
+    assert!((layer.h - frame.h).abs() < 0.01);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Streaming · Zone pan -100.0..80.0°"))
+    );
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::OverlayToggle));
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::OverlaySelect(OverlayTarget::Hand))
+    );
+    let top_left_hit = state
+        .hits
+        .iter()
+        .find(|(hit, _)| *hit == Hit::OverlayGrip(OverlayHandle::TopLeft))
+        .map(|(_, rect)| *rect)
+        .expect("top-left handle hit");
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::OverlayGrip(OverlayHandle::Move))
+    );
+    assert!(
+        state
+            .a11y_hits
+            .iter()
+            .any(|(hit, _, disabled)| { *hit == Hit::OverlayApply && *disabled })
+    );
+    assert!(
+        state
+            .hit_disabled_reason(Hit::OverlayApply)
+            .unwrap_or_default()
+            .contains("no area changes")
+    );
+
+    let cx = top_left_hit.x + top_left_hit.w * 0.5;
+    let cy = top_left_hit.y + top_left_hit.h * 0.5;
+    let effects = state.pointer_down(cx, cy);
+    assert!(effects.contains(&Effect::Redraw));
+    assert_eq!(state.drag, Some(Drag::Overlay));
+    let start = *state
+        .overlay
+        .drafts
+        .get(&OverlayTarget::Zone)
+        .expect("draft");
+    assert!(
+        effects
+            .iter()
+            .all(|effect| !matches!(effect, Effect::Command(_)))
+    );
+    let effects = state.pointer_move(cx + 30.0, cy + 10.0);
+    assert!(
+        effects
+            .iter()
+            .all(|effect| !matches!(effect, Effect::Command(_)))
+    );
+    let moved = *state
+        .overlay
+        .drafts
+        .get(&OverlayTarget::Zone)
+        .expect("draft");
+    assert!(moved.pan_min > start.pan_min);
+    assert!(moved.tilt_max < start.tilt_max);
+    let effects = state.pointer_up();
+    assert!(
+        effects
+            .iter()
+            .all(|effect| !matches!(effect, Effect::Command(_)))
+    );
+    assert!(state.drag.is_none());
+    assert!(state.overlay_draft_dirty(OverlayTarget::Zone));
+    assert!(state.hit_disabled_reason(Hit::OverlayApply).is_none());
+
+    let effects = state.activate_hit(Hit::OverlayApply);
+    let commands: Vec<&UiCommand> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Command(command) => Some(command),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(commands.len(), 2);
+    match commands[0] {
+        UiCommand::Set { path, value } => {
+            assert_eq!(path, "zone.area.pan");
+            let min = value["min"].as_f64().unwrap();
+            let max = value["max"].as_f64().unwrap();
+            assert!(min < max && min >= -150.0 && max <= 150.0);
+            assert!((min - f64::from(moved.pan_min)).abs() < 0.051);
+            assert!((max - f64::from(moved.pan_max)).abs() < 0.051);
+        }
+        other => panic!("unexpected command {other:?}"),
+    }
+    match commands[1] {
+        UiCommand::Set { path, value } => {
+            assert_eq!(path, "zone.area.tilt");
+            let min = value["min"].as_f64().unwrap();
+            let max = value["max"].as_f64().unwrap();
+            assert!(min < max && min >= -70.0 && max <= 90.0);
+        }
+        other => panic!("unexpected command {other:?}"),
+    }
+    assert!(state.overlay_waiting_readback(OverlayTarget::Zone));
+    assert!(
+        state
+            .hit_disabled_reason(Hit::OverlayApply)
+            .unwrap_or_default()
+            .contains("waiting for readback")
+    );
+    let finished = commands[0].clone();
+    state.apply_command_finished(&finished, Err("refused".into()));
+    assert!(!state.overlay_waiting_readback(OverlayTarget::Zone));
+    assert!(state.overlay_draft_dirty(OverlayTarget::Zone));
+    let retry = state.activate_hit(Hit::OverlayApply);
+    let retry_commands: Vec<&UiCommand> = retry
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Command(command) => Some(command),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(retry_commands.len(), 2);
+    let first = retry_commands[0].clone();
+    state.apply_command_finished(&first, Ok(()));
+    let second = retry_commands[1].clone();
+    state.apply_command_finished(&second, Ok(()));
+    assert!(state.overlay_waiting_readback(OverlayTarget::Zone));
+
+    proto.set(
+        "zone.area.pan",
+        json!({"min": moved.pan_min, "max": moved.pan_max}),
+    );
+    proto.set(
+        "zone.area.tilt",
+        json!({"min": moved.tilt_min, "max": moved.tilt_max}),
+    );
+    state.apply_state("sn:test", 15, &proto);
+    assert!(!state.overlay_waiting_readback(OverlayTarget::Zone));
+    assert!(!state.overlay.drafts.contains_key(&OverlayTarget::Zone));
+    let readback = state.overlay_readback(OverlayTarget::Zone).unwrap();
+    assert!((readback.pan_min - moved.pan_min).abs() < 0.05);
+
+    state.activate_hit(Hit::OverlaySelect(OverlayTarget::Hand));
+    assert_eq!(state.overlay.target, OverlayTarget::Hand);
+    let hand_before = state.overlay_readback(OverlayTarget::Hand).unwrap();
+    state.focus = Some(Hit::OverlayGrip(OverlayHandle::TopLeft));
+    let _ = state.key_input(0x24);
+    let nudged = *state
+        .overlay
+        .drafts
+        .get(&OverlayTarget::Hand)
+        .expect("hand draft");
+    assert!((nudged.pan_min - (hand_before.pan_min - 1.0)).abs() < 0.11);
+    let _ = state.key_input_mod(0x24, true);
+    let nudged = *state
+        .overlay
+        .drafts
+        .get(&OverlayTarget::Hand)
+        .expect("hand draft");
+    assert!((nudged.pan_min - (hand_before.pan_min - 6.0)).abs() < 0.11);
+
+    let effects = state.activate_hit(Hit::OverlayReset);
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(!state.overlay.drafts.contains_key(&OverlayTarget::Hand));
+
+    let effects = state.overlay_handle_down(OverlayHandle::Move, layer.x + 30.0, layer.y + 30.0);
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.overlay.drafts.contains_key(&OverlayTarget::Hand));
+    let _ = state.pointer_up();
+    let _ = state.key_input(0x1B);
+    assert!(state.overlay.drafts.is_empty());
+
+    let effects = state.activate_hit(Hit::OverlayToggle);
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(!state.overlay.visible);
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(
+        state
+            .hits
+            .iter()
+            .all(|(hit, _)| !matches!(hit, Hit::OverlayGrip(_)))
+    );
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Streaming · overlay hidden"))
+    );
+    let _ = state.activate_hit(Hit::OverlayToggle);
+    assert!(state.overlay.visible);
+
+    state.preview.state = PreviewState::Idle;
+    state.preview.frames = 0;
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert_eq!(state.overlay.layer, RectF::default());
+    assert!(
+        state
+            .hits
+            .iter()
+            .all(|(hit, _)| !matches!(hit, Hit::OverlayGrip(_)))
+    );
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Start preview to edit visually"))
+    );
+    assert!(
+        state
+            .hit_disabled_reason(Hit::OverlayApply)
+            .unwrap_or_default()
+            .contains("start preview")
+    );
+    assert!(
+        state
+            .hit_disabled_reason(Hit::OverlayGrip(OverlayHandle::Move))
+            .unwrap_or_default()
+            .contains("start preview")
+    );
+}
