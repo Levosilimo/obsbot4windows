@@ -619,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot-device"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "hex",
  "nix",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot-gates"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "tree-sitter",
  "tree-sitter-rust",
@@ -638,7 +638,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot-proto"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "nix",
  "schemars",
@@ -649,7 +649,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot-windows"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "hex",
  "obsbot-device",
@@ -662,7 +662,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot4linux"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "clap",
  "hex",
@@ -677,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot4linuxd"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "nix",
  "obsbot-device",
@@ -689,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot4windows"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "obsbot-device",
  "obsbot-proto",
@@ -701,7 +701,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot4windows-gui-bridge"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "obsbot-device",
  "obsbot-proto",
@@ -713,7 +713,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot4windows-gui-core"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "accesskit",
  "base64",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot4windows-gui-native"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "obsbot4windows-updater-sign"
-version = "1.6.1"
+version = "1.6.2"
 dependencies = [
  "base64",
  "minisign",

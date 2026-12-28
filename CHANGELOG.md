@@ -3,6 +3,12 @@
 All notable changes to OBSBot4Linux. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.6.2] - 2026-12-28
+
+### Fixed
+
+- Native updater installation now completes: the NSIS installer no longer uses `taskkill /T` on `obsbot4windows-gui.exe`. When the updater launched the installer as a child of the running GUI, the installer's own process tree cleanup killed the installer before it could copy files. It now stops only the running GUI/daemon processes, surviving to replace them; both install and uninstall cleanup use the non-tree kill for the GUI.
+
 ## [1.6.1] - 2026-12-28
 
 ### Fixed

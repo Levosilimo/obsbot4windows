@@ -57,7 +57,7 @@ Function AutostartPageLeave
 FunctionEnd
 
 Section "OBSBot4Windows" SecMain
-  nsExec::ExecToLog 'taskkill /F /IM obsbot4windows-gui.exe /T'
+  nsExec::ExecToLog 'taskkill /F /IM obsbot4windows-gui.exe'
   Pop $0
   nsExec::ExecToLog 'taskkill /F /IM obsbot4windows-gui-native.exe /T'
   Pop $0
@@ -103,7 +103,7 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
-  nsExec::ExecToLog 'taskkill /F /IM obsbot4windows-gui.exe /T'
+  nsExec::ExecToLog 'taskkill /F /IM obsbot4windows-gui.exe'
   Pop $0
   nsExec::ExecToLog 'taskkill /F /IM obsbot4windows-gui-native.exe /T'
   Pop $0
