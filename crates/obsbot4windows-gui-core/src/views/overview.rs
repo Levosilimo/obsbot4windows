@@ -10,15 +10,9 @@ use crate::view::View;
 pub struct Overview;
 
 impl Overview {
-    pub fn draw(view: &mut View<'_>, layout: &Layout) {
-        Self::header(view, layout);
-        Self::health(view, layout.health);
-        Self::quick(view, layout.quick);
-    }
-
-    fn header(view: &mut View<'_>, layout: &Layout) {
+    pub fn draw_header(view: &mut View<'_>, layout: &Layout) {
         let x = CONTENT_X;
-        let content_w = layout.content_w;
+        let [support, check, reset, refresh] = layout.header_actions;
         view.text(
             RectF::new(x, 12.0, 400.0, 30.0),
             "Overview",
@@ -26,16 +20,12 @@ impl Overview {
             view.pal.text,
             TextAlign::Left,
         );
-        let refresh = RectF::new(x + content_w - 102.0, 14.0, 102.0, 28.0);
         view.button(Hit::Refresh, refresh, "Refresh state", false);
-        let reset = RectF::new(x + content_w - 216.0, 14.0, 104.0, 28.0);
         view.button(Hit::OverviewReset, reset, "Factory reset", false);
-        let check = RectF::new(x + content_w - 356.0, 14.0, 130.0, 28.0);
         view.button(Hit::DiagnosticsRunCheck, check, "Run camera check", false);
-        let support = RectF::new(x + content_w - 512.0, 14.0, 148.0, 28.0);
         view.button(Hit::ExportSupportBundle, support, "Support bundle", false);
 
-        let strip = RectF::new(x, 50.0, content_w, 42.0);
+        let strip = layout.strip;
         view.fill_round(
             RectF::new(strip.x, strip.y, strip.w, strip.h),
             10.0,
@@ -120,6 +110,11 @@ impl Overview {
             dot,
         );
         cursor + width + 8.0
+    }
+
+    pub fn draw_cards(view: &mut View<'_>, layout: &Layout) {
+        Self::health(view, layout.health);
+        Self::quick(view, layout.quick);
     }
 
     fn health(view: &mut View<'_>, rect: RectF) {

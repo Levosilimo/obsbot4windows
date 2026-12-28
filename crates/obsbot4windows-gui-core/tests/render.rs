@@ -820,22 +820,18 @@ fn layout_audit_flags_text_overlap_and_overflow_at_resized_windows() {
         (1400.0, 900.0),
         (960.0, 680.0),
         (840.0, 600.0),
+        (720.0, 520.0),
+        (640.0, 420.0),
     ];
     for (width, height) in sizes {
         for light in [false, true] {
             let base = connected_state(light);
-            let ids: Vec<usize> = (0..base.panels.len())
-                .filter(|id| {
-                    let overview = base.panels[*id].kind
-                        == obsbot4windows_gui_core::panels::PanelKind::Overview;
-                    !overview || width >= 1180.0
-                })
-                .collect();
+            let ids: Vec<usize> = (0..base.panels.len()).collect();
             for id in ids {
                 let mut state = connected_state(light);
                 state.apply_panel_hit(Hit::Nav(id));
                 let mut painter = MockPainter::new();
-                let layout = Layout::for_client(width, height);
+                let layout = Layout::for_state(&state);
                 {
                     let mut view = View::new(&mut painter, &mut state);
                     draw_views(&mut view, &layout);
@@ -876,4 +872,37 @@ fn layout_audit_flags_text_overlap_and_overflow_at_resized_windows() {
             }
         }
     }
+}
+
+#[test]
+fn narrow_layout_scrolls_sidebar_and_overview_by_pointer_region() {
+    let mut state = connected_state(false);
+    state.client_w = 640.0;
+    state.client_h = 420.0;
+    let layout = Layout::for_state(&state);
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(state.sidebar_scroll_max > 0.0);
+    assert!(state.scroll_max > 0.0);
+    state.pointer_move_at(40.0, 200.0, 10);
+    state.scroll_by(90.0);
+    assert!(state.sidebar_scroll > 0.0);
+    assert_eq!(state.scroll, 0.0);
+    state.pointer_move_at(400.0, 240.0, 20);
+    state.scroll_by(90.0);
+    assert!(state.scroll > 0.0);
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(
+        painter
+            .texts
+            .iter()
+            .any(|(_, value, _, _)| value == "Overview")
+    );
 }

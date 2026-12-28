@@ -896,6 +896,18 @@ impl State {
             }
             return Vec::new();
         }
+        if self.sidebar_scroll_max > 0.0
+            && self
+                .sidebar_scroll_rect
+                .contains(self.pointer.0, self.pointer.1)
+        {
+            let next = (self.sidebar_scroll + delta).clamp(0.0, self.sidebar_scroll_max);
+            if (next - self.sidebar_scroll).abs() > 0.01 {
+                self.sidebar_scroll = next;
+                return vec![Effect::Redraw];
+            }
+            return Vec::new();
+        }
         let next = (self.scroll + delta).clamp(0.0, self.scroll_max.max(0.0));
         if (next - self.scroll).abs() > 0.01 {
             self.scroll = next;

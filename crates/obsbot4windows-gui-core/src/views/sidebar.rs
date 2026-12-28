@@ -21,12 +21,52 @@ impl Sidebar {
         Self::brand(view);
         let panels = view.state.panels.clone();
         let active = view.state.panel_index;
-        let available = (height - 108.0 - 78.0).max(120.0);
-        let rows = panels.len().max(1) as f32;
-        let headers = 4.0_f32;
+        let row_h = 25.0_f32;
         let gap = 5.0_f32;
-        let row_h = ((available - headers * 20.0 - gap * headers) / rows).clamp(17.0, 25.0);
-        let mut y = 70.0;
+        let viewport = RectF::new(0.0, 66.0, SIDEBAR_WIDTH, (height - 108.0 - 66.0).max(40.0));
+        let mut total_h = 0.0_f32;
+        for group in ["CONTROL", "MOTION", "DEVICE", "TOOLS"] {
+            let count = panels.iter().filter(|panel| panel.group == group).count();
+            if count == 0 {
+                continue;
+            }
+            total_h += 20.0 + count as f32 * row_h + gap;
+        }
+        let max_scroll = (total_h - viewport.h).max(0.0);
+        let mut scroll = view.state.sidebar_scroll.clamp(0.0, max_scroll);
+        let active_group = panels.get(active).map(|panel| panel.group);
+        let mut probe_y = 0.0_f32;
+        let mut active_top = None;
+        for group in ["CONTROL", "MOTION", "DEVICE", "TOOLS"] {
+            let members: Vec<(usize, &crate::panels::PanelData)> = panels
+                .iter()
+                .enumerate()
+                .filter(|(_, panel)| panel.group == group)
+                .collect();
+            if members.is_empty() {
+                continue;
+            }
+            probe_y += 20.0;
+            for (index, _) in &members {
+                if active_group == Some(group) && *index == active {
+                    active_top = Some(probe_y);
+                }
+                probe_y += row_h;
+            }
+            probe_y += gap;
+        }
+        if let Some(top) = active_top {
+            if top < scroll {
+                scroll = top;
+            } else if top + row_h > scroll + viewport.h {
+                scroll = (top + row_h - viewport.h).min(max_scroll);
+            }
+        }
+        view.state.sidebar_scroll = scroll;
+        view.state.sidebar_scroll_max = max_scroll;
+        view.state.sidebar_scroll_rect = viewport;
+        view.push_clip(viewport);
+        let mut y = 70.0 - scroll;
         for group in ["CONTROL", "MOTION", "DEVICE", "TOOLS"] {
             let members: Vec<(usize, &crate::panels::PanelData)> = panels
                 .iter()
@@ -45,16 +85,51 @@ impl Sidebar {
             );
             y += 20.0;
             for (index, panel) in members {
-                Self::item(view, index, &panel.label, y, row_h, index == active);
+                let visible = y >= viewport.y && y + row_h <= viewport.y + viewport.h;
+                Self::item(
+                    view,
+                    index,
+                    &panel.label,
+                    y,
+                    row_h,
+                    index == active,
+                    visible,
+                );
                 y += row_h;
             }
             y += gap;
+        }
+        view.pop_clip();
+        if max_scroll > 0.0 {
+            let track = RectF::new(
+                SIDEBAR_WIDTH - 8.0,
+                viewport.y + 2.0,
+                3.0,
+                (viewport.h - 4.0).max(0.0),
+            );
+            view.fill_round(track, 1.5, view.pal.subtle);
+            let ratio = (viewport.h / (viewport.h + max_scroll)).clamp(0.1, 1.0);
+            let thumb_h = (track.h * ratio).max(20.0).min(track.h);
+            let thumb_y = track.y + (track.h - thumb_h) * (scroll / max_scroll).clamp(0.0, 1.0);
+            view.fill_round(
+                RectF::new(track.x, thumb_y, 3.0, thumb_h),
+                1.5,
+                view.pal.accent,
+            );
         }
         Self::device_card(view, height);
         Self::theme_button(view, height);
     }
 
-    fn item(view: &mut View<'_>, index: usize, label: &str, y: f32, row_h: f32, active: bool) {
+    fn item(
+        view: &mut View<'_>,
+        index: usize,
+        label: &str,
+        y: f32,
+        row_h: f32,
+        active: bool,
+        visible: bool,
+    ) {
         let rect = RectF::new(10.0, y, 200.0, row_h);
         let hovered = view.is_hover(Hit::Nav(index));
         if active {
@@ -63,18 +138,20 @@ impl Sidebar {
             view.fill_round(rect, 7.0, view.pal.hover);
         }
         let size = (row_h * 0.5).clamp(10.0, 12.0);
-        view.text(
-            RectF::new(22.0, y + (row_h - size * 1.45) * 0.5, 180.0, 20.0),
-            label,
-            TextStyle::new(size, if active { 650 } else { 450 }),
-            if active {
-                view.pal.accent
-            } else {
-                view.pal.text
-            },
-            TextAlign::Left,
-        );
-        view.register_hit(Hit::Nav(index), rect);
+        if visible {
+            view.text(
+                RectF::new(22.0, y + (row_h - size * 1.45) * 0.5, 180.0, 20.0),
+                label,
+                TextStyle::new(size, if active { 650 } else { 450 }),
+                if active {
+                    view.pal.accent
+                } else {
+                    view.pal.text
+                },
+                TextAlign::Left,
+            );
+            view.register_hit(Hit::Nav(index), rect);
+        }
     }
 
     fn brand(view: &mut View<'_>) {

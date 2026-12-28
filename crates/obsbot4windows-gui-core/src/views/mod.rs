@@ -37,14 +37,46 @@ pub fn draw_views(view: &mut View<'_>, layout: &Layout) {
         .unwrap_or(PanelKind::Overview);
     match kind {
         PanelKind::Overview => {
-            overview::Overview::draw(view, layout);
-            settings::SettingsView::draw(view, layout.settings);
-            preview_card::PreviewCard::draw(view, layout.preview);
-            gimbal::GimbalCard::draw(view, layout.gimbal);
+            let scroll_max = (layout.content_h - layout.content.h).max(0.0);
+            view.state.scroll_rect = layout.content;
+            view.state.scroll_max = scroll_max;
+            let scroll = view.state.scroll.clamp(0.0, scroll_max);
+            view.state.scroll = scroll;
+            overview::Overview::draw_header(view, layout);
+            view.push_clip(layout.content);
+            let scrolled = layout.scrolled(scroll);
+            overview::Overview::draw_cards(view, &scrolled);
+            settings::SettingsView::draw(view, scrolled.settings);
+            preview_card::PreviewCard::draw(view, scrolled.preview);
+            gimbal::GimbalCard::draw(view, scrolled.gimbal);
+            view.pop_clip();
+            draw_scroll_bar(view, layout.content, scroll_max, scroll);
         }
         _ => panel::PanelView::draw(view, layout),
     }
     modal::ModalView::draw(view, layout);
     context_menu::ContextMenuView::draw(view);
     tooltip::TooltipView::draw(view);
+}
+
+fn draw_scroll_bar(view: &mut View<'_>, viewport: crate::model::RectF, max: f32, scroll: f32) {
+    if max <= 0.0 || viewport.h <= 0.0 {
+        return;
+    }
+    let track = crate::model::RectF::new(
+        viewport.x + viewport.w - 6.0,
+        viewport.y + 2.0,
+        4.0,
+        (viewport.h - 4.0).max(0.0),
+    );
+    view.fill_round(track, 2.0, view.pal.subtle);
+    let ratio = (viewport.h / (viewport.h + max)).clamp(0.1, 1.0);
+    let thumb_h = (track.h * ratio).max(24.0).min(track.h);
+    let progress = (scroll / max).clamp(0.0, 1.0);
+    let thumb_y = track.y + (track.h - thumb_h) * progress;
+    view.fill_round(
+        crate::model::RectF::new(track.x, thumb_y, 4.0, thumb_h),
+        2.0,
+        view.pal.accent,
+    );
 }

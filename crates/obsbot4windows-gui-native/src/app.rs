@@ -463,25 +463,15 @@ impl NativeApp {
             target.BeginDraw();
             target.Clear(Some(&clear));
         }
-        let target_size = unsafe { target.GetSize() };
         {
             let mut painter = Direct2DPainter::new(target.clone(), self.dwrite.clone());
-            let layout = Layout::for_client(self.state.client_w, self.state.client_h);
+            let layout = Layout::for_state(&self.state);
             let mut view = View::new(&mut painter, &mut self.state);
             draw_views(&mut view, &layout);
         }
         let end = unsafe { target.EndDraw(None, None) };
-        self.log.write(&format!(
-            "paint done target={}x{} end_err={}",
-            target_size.width,
-            target_size.height,
-            end.is_err()
-        ));
-        if target_size.width == 0.0 || target_size.height == 0.0 || end.is_err() {
-            self.log.write(&format!(
-                "paint issue: target={}x{} end={end:?}",
-                target_size.width, target_size.height
-            ));
+        if end.is_err() {
+            self.log.write(&format!("paint end failed: {end:?}"));
         }
         self.sync_edit_overlay();
         self.sync_a11y();
