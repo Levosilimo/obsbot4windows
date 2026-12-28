@@ -29,6 +29,8 @@ pub fn draw_views(view: &mut View<'_>, layout: &Layout) {
     view.state.editor_focus_rect = None;
     view.state.editor_focus_index = None;
     view.state.scroll_rect = crate::model::RectF::default();
+    view.state.gimbal_pad = crate::model::RectF::default();
+    view.state.brightness_slider = crate::model::RectF::default();
     sidebar::Sidebar::draw(view, layout.client_h);
     let kind = view
         .state

@@ -1269,3 +1269,40 @@ fn confirm_modal_traps_tab_and_escape_restores_focus() {
     assert!(state.modal.is_none());
     assert_eq!(state.focus, Some(Hit::OverviewReset));
 }
+
+#[test]
+fn switching_views_clears_stale_gimbal_pad_and_brightness_slider_hit_areas() {
+    let mut state = connected_state();
+    let overview = panel_id(&state, "overview");
+    state.apply_panel_hit(Hit::Nav(overview));
+    let _ = render(&mut state);
+    assert!(state.gimbal_pad.w > 0.0 && state.gimbal_pad.h > 0.0);
+    assert!(
+        state.brightness_slider.w > 0.0 && state.brightness_slider.h > 0.0,
+        "overview quick brightness control is drawn"
+    );
+    let pad = state.gimbal_pad;
+    let slider = state.brightness_slider;
+
+    let diagnostics = panel_id(&state, "diagnostics");
+    state.apply_panel_hit(Hit::Nav(diagnostics));
+    let _ = render(&mut state);
+    assert_eq!(state.gimbal_pad, RectF::default());
+    assert_eq!(state.brightness_slider, RectF::default());
+    let effects = state.pointer_down(pad.x + pad.w * 0.75, pad.y + pad.h * 0.75);
+    assert!(
+        !effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Command(UiCommand::Act { action, .. })
+                if action == "gimbal.move" || action == "gimbal.turn"
+        )),
+        "stale overview gimbal pad must not react on Diagnostics"
+    );
+    let before = state.brightness_draft;
+    let effects = state.pointer_down(slider.x + slider.w * 0.5, slider.y + slider.h * 0.5);
+    assert_eq!(state.brightness_draft, before);
+    assert!(!effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Command(UiCommand::Set { path, .. }) if path == "image.brightness"
+    )));
+}
