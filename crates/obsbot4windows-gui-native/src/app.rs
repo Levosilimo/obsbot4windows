@@ -254,26 +254,15 @@ impl NativeApp {
         }
     }
 
-    fn start_update_check(&mut self) {
-        if let Some(reason) = self.state.update_check_disable_reason() {
-            self.state.error = Some(reason);
-            self.request_redraw();
-            return;
-        }
+    fn spawn_update_check(&mut self) {
         self.log.write("checking for updates");
-        self.state.update_check_started();
         spawn_check(self.hwnd, Arc::clone(&self.updater_events));
         self.refresh_diagnostics();
         self.sync_tray();
         self.request_redraw();
     }
 
-    fn start_update_install(&mut self) {
-        if let Some(reason) = self.state.update_install_disable_reason() {
-            self.state.error = Some(reason);
-            self.request_redraw();
-            return;
-        }
+    fn spawn_update_install(&mut self) {
         let Some(manifest) = self.state.update.manifest.clone() else {
             self.state
                 .apply_update_failed("no update manifest is available");
@@ -286,7 +275,6 @@ impl NativeApp {
             "downloading update {version} from {}",
             manifest.url
         ));
-        self.state.update_download_started(version);
         spawn_install(
             self.hwnd,
             Arc::clone(&self.updater_events),
@@ -880,8 +868,18 @@ impl NativeApp {
                 let next = !crate::autostart::autostart_enabled();
                 self.set_autostart(next);
             }
-            "updates" => self.start_update_check(),
-            "updates-install" => self.start_update_install(),
+            "updates" => {
+                let effects = self
+                    .state
+                    .activate_hit(obsbot4windows_gui_core::model::Hit::UpdateCheck);
+                self.dispatch_effects(&effects);
+            }
+            "updates-install" => {
+                let effects = self
+                    .state
+                    .activate_hit(obsbot4windows_gui_core::model::Hit::UpdateInstall);
+                self.dispatch_effects(&effects);
+            }
             "quit" => self.quit(),
             other if other.starts_with("tracking:") => {
                 let mode = other["tracking:".len()..].to_string();
@@ -1034,8 +1032,8 @@ impl NativeApp {
                 Effect::ImportProfile => self.import_profile(),
                 Effect::SaveCameraCheckReport(json) => self.save_camera_check_report(json),
                 Effect::ExportSupportBundle => self.export_support_bundle(),
-                Effect::CheckForUpdates => self.start_update_check(),
-                Effect::InstallUpdate => self.start_update_install(),
+                Effect::CheckForUpdates => self.spawn_update_check(),
+                Effect::InstallUpdate => self.spawn_update_install(),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.send_command(command.clone()),
             }
