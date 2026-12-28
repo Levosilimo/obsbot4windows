@@ -1,4 +1,4 @@
-use obsbot_gates::{owned_sources, workspace_root};
+use obsbot_gates::{owned_sources, rust_sources, workspace_root};
 use std::fs;
 
 #[test]
@@ -30,6 +30,40 @@ fn the_plan_and_decisions_are_present() {
     for name in ["PLAN.md", "AGENTS.md", "docs/decisions.md"] {
         let path = root.join(name);
         assert!(path.is_file(), "missing {}", path.display());
+    }
+}
+
+#[test]
+fn portable_gui_core_crates_stay_free_of_windows_and_direct2d_types() {
+    let root = workspace_root();
+    for krate in ["obsbot4windows-gui-core", "obsbot4windows-gui-bridge"] {
+        let crate_dir = root.join("crates").join(krate);
+        let manifest = fs::read_to_string(crate_dir.join("Cargo.toml")).expect("manifest");
+        for line in manifest.lines() {
+            let line = line.trim_start();
+            assert!(
+                !line.starts_with("windows =") && !line.starts_with("obsbot-windows"),
+                "{krate} must stay platform-neutral: {line}"
+            );
+        }
+        for source in rust_sources(&crate_dir.join("src")) {
+            let text = fs::read_to_string(&source).expect("source");
+            for forbidden in [
+                "windows::",
+                "windows_sys::",
+                "ID2D1",
+                "IDWrite",
+                "HWND",
+                "Direct2D",
+                "accesskit_windows",
+            ] {
+                assert!(
+                    !text.contains(forbidden),
+                    "{krate} source {} leaks {forbidden}",
+                    source.display()
+                );
+            }
+        }
     }
 }
 
