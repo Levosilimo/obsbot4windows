@@ -37,7 +37,7 @@ impl PanelView {
             TextAlign::Left,
         );
         view.text(
-            RectF::new(x, 42.0, content_w - 230.0, 20.0),
+            RectF::new(x, 42.0, (content_w - 360.0).max(120.0), 18.0),
             &crate::model::abbreviate(&panel.help, 120),
             TextStyle::new(10.5, 450),
             view.pal.muted,
@@ -63,7 +63,7 @@ impl PanelView {
             view.pal.muted
         };
         view.text(
-            RectF::new(x + content_w - 340.0, 58.0, 240.0, 18.0),
+            RectF::new(x + content_w - 350.0, 62.0, 350.0, 18.0),
             &status,
             TextStyle::new(10.0, 500),
             status_color,
@@ -131,7 +131,7 @@ impl PanelView {
         let search_w = if narrow {
             rect.w
         } else {
-            (rect.w - 332.0 - 12.0).max(140.0)
+            (rect.w - 310.0 - 12.0).max(140.0)
         };
         let search = RectF::new(rect.x, rect.y, search_w, 30.0);
         let focused = view.state.focus == Some(Hit::SettingsSearch) && view.state.focus_visible;
@@ -163,24 +163,28 @@ impl PanelView {
         view.state.settings_search_rect = search;
 
         let controls_y = if narrow { rect.y + 40.0 } else { rect.y + 1.0 };
-        let mut cx = rect.x;
-        let scope_common = RectF::new(cx, controls_y, 82.0, 28.0);
+        let mut cx = if narrow {
+            rect.x
+        } else {
+            rect.x + search_w + 12.0
+        };
+        let scope_common = RectF::new(cx, controls_y, 78.0, 28.0);
         view.button(
             Hit::SettingsScopeCommon,
             scope_common,
             "Common",
             !view.state.settings_scope_all,
         );
-        cx += 82.0 + 6.0;
-        let scope_all = RectF::new(cx, controls_y, 54.0, 28.0);
+        cx += 78.0 + 6.0;
+        let scope_all = RectF::new(cx, controls_y, 48.0, 28.0);
         view.button(
             Hit::SettingsScopeAll,
             scope_all,
             "All",
             view.state.settings_scope_all,
         );
-        cx += 54.0 + 6.0;
-        let modified = RectF::new(cx, controls_y, 118.0, 28.0);
+        cx += 48.0 + 6.0;
+        let modified = RectF::new(cx, controls_y, 112.0, 28.0);
         view.button(
             Hit::SettingsModifiedOnly,
             modified,
@@ -191,8 +195,8 @@ impl PanelView {
             },
             view.state.settings_modified_only,
         );
-        cx += 118.0 + 6.0;
-        let clear = RectF::new(cx, controls_y, 62.0, 28.0);
+        cx += 112.0 + 6.0;
+        let clear = RectF::new(cx, controls_y, 54.0, 28.0);
         view.button(Hit::SettingsClear, clear, "Clear", false);
         if narrow {
             let _ = panel;

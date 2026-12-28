@@ -294,11 +294,12 @@ impl Overview {
             let mut cursor = rect.x + 112.0;
             let mut row_y = cy;
             let max_x = rect.x + rect.w - 16.0;
+            let mut chip_bottom = 0.0_f32;
             for (index, mode) in modes.iter().enumerate() {
                 let label = crate::views::label_for_mode(mode);
-                let (measured, _) = view.measure_text(&label, TextStyle::new(10.5, 600));
-                let width = measured + 22.0;
-                if cursor + width > max_x {
+                let (measured, _) = view.measure_text(&label, TextStyle::new(10.0, 600));
+                let width = measured + 10.0;
+                if cursor > rect.x + 112.0 && cursor + width > max_x {
                     cursor = rect.x + 16.0;
                     row_y += 28.0;
                 }
@@ -314,17 +315,21 @@ impl Overview {
                     (view.pal.subtle, view.pal.border, view.pal.text)
                 };
                 let chip = RectF::new(cursor, row_y, width, 23.0);
+                chip_bottom = chip_bottom.max(chip.y + chip.h);
                 view.fill_round(chip, 7.0, bg);
                 view.stroke_round(chip, 7.0, border, if active { 1.5 } else { 1.0 });
                 view.text(
-                    RectF::new(chip.x, chip.y + 3.0, chip.w, 18.0),
+                    RectF::new(chip.x, chip.y + 4.0, chip.w, 18.0),
                     &label,
-                    TextStyle::new(10.5, 600),
+                    TextStyle::new(10.0, 600),
                     text_color,
                     TextAlign::Center,
                 );
                 view.register_hit(Hit::TrackingMode(index), chip);
-                cursor += width + 6.0;
+                cursor += width + 4.0;
+            }
+            if chip_bottom + 4.0 > rect.y + rect.h - 22.0 {
+                return;
             }
         }
         let detail_y = rect.y + rect.h - 22.0;

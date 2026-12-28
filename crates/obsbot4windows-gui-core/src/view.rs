@@ -46,7 +46,11 @@ impl<'a> View<'a> {
         color: Color,
         align: TextAlign,
     ) {
-        self.painter.text(rect, value, style, color, align);
+        let fitted = fit_text_width(self.painter, value, style, rect.w);
+        if fitted.is_empty() && !value.is_empty() {
+            return;
+        }
+        self.painter.text(rect, &fitted, style, color, align);
     }
 
     pub fn measure_text(&mut self, value: &str, style: TextStyle) -> (f32, f32) {
@@ -213,4 +217,49 @@ impl<'a> View<'a> {
             );
         }
     }
+}
+
+fn fit_text_width(
+    painter: &mut dyn Painter,
+    value: &str,
+    style: TextStyle,
+    max_width: f32,
+) -> String {
+    if value.is_empty() {
+        return String::new();
+    }
+    if max_width <= 0.0 {
+        return String::new();
+    }
+    let (width, _) = painter.measure_text(value, style);
+    if width <= max_width {
+        return value.to_string();
+    }
+    let ellipsis = "\u{2026}";
+    let chars: Vec<(usize, char)> = value.char_indices().collect();
+    let (ellipsis_width, _) = painter.measure_text(ellipsis, style);
+    if ellipsis_width > max_width {
+        return String::new();
+    }
+    let mut low = 0usize;
+    let mut high = chars.len().saturating_sub(1);
+    let mut best = String::new();
+    while low <= high {
+        let mid = low + (high - low) / 2;
+        let end = chars
+            .get(mid)
+            .map(|(index, _)| *index)
+            .unwrap_or(value.len());
+        let candidate = format!("{}{}", &value[..end], ellipsis);
+        let (candidate_width, _) = painter.measure_text(&candidate, style);
+        if candidate_width <= max_width {
+            best = candidate;
+            low = mid + 1;
+        } else if mid == 0 {
+            break;
+        } else {
+            high = mid - 1;
+        }
+    }
+    best
 }

@@ -10,35 +10,48 @@ impl SettingsView {
         view.card(rect, "Quick settings", Some("4 rows"));
         let row_x = rect.x + 16.0;
         let row_h = (rect.h - 46.0) / 4.0;
+        let label_w = (rect.w - 32.0).max(80.0);
+        let show_detail = row_h >= 62.0;
         let mut y = rect.y + 44.0;
         view.line((rect.x, y), (rect.x + rect.w, y), view.pal.border, 1.0);
-        Self::brightness_row(view, row_x, y);
+        Self::brightness_row(view, row_x, y, label_w, show_detail);
         y += row_h;
         view.line((rect.x, y), (rect.x + rect.w, y), view.pal.border, 1.0);
-        Self::frame_rate_row(view, row_x, y);
+        Self::frame_rate_row(view, row_x, y, label_w, show_detail);
         y += row_h;
         view.line((rect.x, y), (rect.x + rect.w, y), view.pal.border, 1.0);
-        Self::auto_zoom_row(view, row_x, y);
+        Self::auto_zoom_row(view, row_x, y, label_w, show_detail);
         y += row_h;
         view.line((rect.x, y), (rect.x + rect.w, y), view.pal.border, 1.0);
-        Self::exposure_row(view, row_x, y);
+        Self::exposure_row(view, row_x, y, label_w, show_detail);
     }
 
-    fn row_label(view: &mut View<'_>, x: f32, y: f32, title: &str, detail: &str) {
+    fn row_label(
+        view: &mut View<'_>,
+        x: f32,
+        y: f32,
+        label_w: f32,
+        show_detail: bool,
+        title: &str,
+        detail: &str,
+    ) {
+        let title_w = label_w.clamp(60.0, 150.0);
         view.text(
-            RectF::new(x, y + 7.0, 250.0, 20.0),
+            RectF::new(x, y + 7.0, title_w, 20.0),
             &abbreviate(title, 30),
             TextStyle::new(12.5, 650),
             view.pal.text,
             TextAlign::Left,
         );
-        view.text(
-            RectF::new(x, y + 47.0, 420.0, 16.0),
-            &abbreviate(detail, 96),
-            TextStyle::new(9.5, 450),
-            view.pal.muted,
-            TextAlign::Left,
-        );
+        if show_detail {
+            view.text(
+                RectF::new(x, y + 47.0, label_w, 16.0),
+                &abbreviate(detail, 96),
+                TextStyle::new(9.5, 450),
+                view.pal.muted,
+                TextAlign::Left,
+            );
+        }
     }
 
     fn field_title(field: Option<&FieldView>, path: &str) -> String {
@@ -71,11 +84,11 @@ impl SettingsView {
         }
     }
 
-    fn brightness_row(view: &mut View<'_>, x: f32, y: f32) {
+    fn brightness_row(view: &mut View<'_>, x: f32, y: f32, label_w: f32, show_detail: bool) {
         let field = view.state.field("image.brightness").cloned();
         let title = Self::field_title(field.as_ref(), "image.brightness");
         let detail = Self::field_detail(view, "image.brightness", field.as_ref());
-        Self::row_label(view, x, y, &title, &detail);
+        Self::row_label(view, x, y, label_w, show_detail, &title, &detail);
         let min = field.as_ref().and_then(|f| f.min).unwrap_or(0.0);
         let max = field.as_ref().and_then(|f| f.max).unwrap_or(100.0);
         let value = view.state.brightness_value().unwrap_or(min);
@@ -134,11 +147,11 @@ impl SettingsView {
         view.focus_ring(Hit::BrightnessSlider, track, 8.0);
     }
 
-    fn frame_rate_row(view: &mut View<'_>, x: f32, y: f32) {
+    fn frame_rate_row(view: &mut View<'_>, x: f32, y: f32, label_w: f32, show_detail: bool) {
         let field = view.state.field("image.frame_rate").cloned();
         let title = Self::field_title(field.as_ref(), "image.frame_rate");
         let detail = Self::field_detail(view, "image.frame_rate", field.as_ref());
-        Self::row_label(view, x, y, &title, &detail);
+        Self::row_label(view, x, y, label_w, show_detail, &title, &detail);
         let current = field.as_ref().and_then(FieldView::number);
         let options = view.state.frame_rate_options();
         let mut fx = x + 160.0;
@@ -190,11 +203,11 @@ impl SettingsView {
         view.register_hit(hit, rect);
     }
 
-    fn auto_zoom_row(view: &mut View<'_>, x: f32, y: f32) {
+    fn auto_zoom_row(view: &mut View<'_>, x: f32, y: f32, label_w: f32, show_detail: bool) {
         let field = view.state.field("framing.auto_zoom").cloned();
         let title = Self::field_title(field.as_ref(), "framing.auto_zoom");
         let detail = Self::field_detail(view, "framing.auto_zoom", field.as_ref());
-        Self::row_label(view, x, y, &title, &detail);
+        Self::row_label(view, x, y, label_w, show_detail, &title, &detail);
         let toggle = RectF::new(x + 160.0, y + 15.0, 46.0, 24.0);
         let on = field.as_ref().and_then(FieldView::boolean).unwrap_or(false);
         let disabled = view.hit_disabled_reason(Hit::AutoZoom).is_some();
@@ -231,11 +244,11 @@ impl SettingsView {
         );
     }
 
-    fn exposure_row(view: &mut View<'_>, x: f32, y: f32) {
+    fn exposure_row(view: &mut View<'_>, x: f32, y: f32, label_w: f32, show_detail: bool) {
         let field = view.state.field("exposure.time").cloned();
         let title = Self::field_title(field.as_ref(), "exposure.time");
         let detail = Self::field_detail(view, "exposure.time", field.as_ref());
-        Self::row_label(view, x, y, &title, &detail);
+        Self::row_label(view, x, y, label_w, show_detail, &title, &detail);
         view.button(
             Hit::ExposureMinus,
             RectF::new(x + 160.0, y + 13.0, 28.0, 28.0),

@@ -429,11 +429,24 @@ impl NativeApp {
 
     pub fn on_size(&mut self, width: u32, height: u32, dpi: u32) {
         self.state.on_size(width, height, dpi);
+        self.log
+            .write(&format!("on_size {}x{} dpi={}", width, height, dpi));
+        let dpi = if dpi == 0 { 96 } else { dpi };
+        let scale = dpi as f32 / 96.0;
+        unsafe {
+            self.target.SetDpi(dpi as f32, dpi as f32);
+        }
         let size = D2D_SIZE_U {
             width: width.max(1),
             height: height.max(1),
         };
-        let _ = unsafe { self.target.Resize(&size) };
+        let resized = unsafe { self.target.Resize(&size) };
+        if resized.is_err() {
+            self.log.write(&format!(
+                "resize failed: {}x{} dpi={} scale={:.2} err={resized:?}",
+                width, height, dpi, scale
+            ));
+        }
     }
 
     pub fn paint(&mut self) {
@@ -450,14 +463,25 @@ impl NativeApp {
             target.BeginDraw();
             target.Clear(Some(&clear));
         }
+        let target_size = unsafe { target.GetSize() };
         {
             let mut painter = Direct2DPainter::new(target.clone(), self.dwrite.clone());
             let layout = Layout::for_client(self.state.client_w, self.state.client_h);
             let mut view = View::new(&mut painter, &mut self.state);
             draw_views(&mut view, &layout);
         }
-        unsafe {
-            let _ = target.EndDraw(None, None);
+        let end = unsafe { target.EndDraw(None, None) };
+        self.log.write(&format!(
+            "paint done target={}x{} end_err={}",
+            target_size.width,
+            target_size.height,
+            end.is_err()
+        ));
+        if target_size.width == 0.0 || target_size.height == 0.0 || end.is_err() {
+            self.log.write(&format!(
+                "paint issue: target={}x{} end={end:?}",
+                target_size.width, target_size.height
+            ));
         }
         self.sync_edit_overlay();
         self.sync_a11y();

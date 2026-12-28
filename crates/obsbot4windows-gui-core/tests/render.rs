@@ -15,6 +15,7 @@ use std::path::PathBuf;
 struct MockPainter {
     shapes: usize,
     labels: Vec<String>,
+    texts: Vec<(RectF, String, TextStyle, TextAlign)>,
     frames: usize,
     last_frame: Option<(u32, u32, u64)>,
 }
@@ -24,6 +25,7 @@ impl MockPainter {
         Self {
             shapes: 0,
             labels: Vec::new(),
+            texts: Vec::new(),
             frames: 0,
             last_frame: None,
         }
@@ -53,13 +55,14 @@ impl Painter for MockPainter {
 
     fn text(
         &mut self,
-        _rect: RectF,
+        rect: RectF,
         value: &str,
-        _style: TextStyle,
+        style: TextStyle,
         _color: Color,
-        _align: TextAlign,
+        align: TextAlign,
     ) {
         self.labels.push(value.to_string());
+        self.texts.push((rect, value.to_string(), style, align));
     }
 
     fn measure_text(&mut self, value: &str, style: TextStyle) -> (f32, f32) {
@@ -780,4 +783,97 @@ fn preview_overlays_and_visual_zone_editor_drag_apply_readback() {
             .unwrap_or_default()
             .contains("start preview")
     );
+}
+
+fn text_bounds(
+    rect: RectF,
+    value: &str,
+    style: TextStyle,
+    align: TextAlign,
+    painter: &mut MockPainter,
+) -> RectF {
+    let (width, _) = painter.measure_text(value, style);
+    let x = match align {
+        TextAlign::Left => rect.x,
+        TextAlign::Center => rect.x + (rect.w - width) / 2.0,
+        TextAlign::Right => rect.x + rect.w - width,
+    };
+    RectF::new(x, rect.y, width.max(0.0), style.size)
+}
+
+fn rect_overlap_area(a: RectF, b: RectF) -> f32 {
+    let left = a.x.max(b.x);
+    let right = (a.x + a.w).min(b.x + b.w);
+    let top = a.y.max(b.y);
+    let bottom = (a.y + a.h).min(b.y + b.h);
+    if right <= left || bottom <= top {
+        0.0
+    } else {
+        (right - left) * (bottom - top)
+    }
+}
+
+#[test]
+fn layout_audit_flags_text_overlap_and_overflow_at_resized_windows() {
+    let sizes = [
+        (1180.0, 820.0),
+        (1400.0, 900.0),
+        (960.0, 680.0),
+        (840.0, 600.0),
+    ];
+    for (width, height) in sizes {
+        for light in [false, true] {
+            let base = connected_state(light);
+            let ids: Vec<usize> = (0..base.panels.len())
+                .filter(|id| {
+                    let overview = base.panels[*id].kind
+                        == obsbot4windows_gui_core::panels::PanelKind::Overview;
+                    !overview || width >= 1180.0
+                })
+                .collect();
+            for id in ids {
+                let mut state = connected_state(light);
+                state.apply_panel_hit(Hit::Nav(id));
+                let mut painter = MockPainter::new();
+                let layout = Layout::for_client(width, height);
+                {
+                    let mut view = View::new(&mut painter, &mut state);
+                    draw_views(&mut view, &layout);
+                }
+                let mut measured = MockPainter::new();
+                let boxes: Vec<(RectF, String)> = painter
+                    .texts
+                    .iter()
+                    .map(|(rect, value, style, align)| {
+                        (
+                            text_bounds(*rect, value, *style, *align, &mut measured),
+                            value.clone(),
+                        )
+                    })
+                    .collect();
+                for (index, (rect, value, style, _)) in painter.texts.iter().enumerate() {
+                    if value.is_empty() {
+                        continue;
+                    }
+                    let (text_w, _) = measured.measure_text(value, *style);
+                    assert!(
+                        text_w <= rect.w + 0.5,
+                        "text overflow at {width}x{height} panel {id}: '{value}' needs {text_w:.1} in {:.1}",
+                        rect.w
+                    );
+                    for (_other_index, (other_rect, other_value)) in
+                        boxes.iter().enumerate().skip(index + 1)
+                    {
+                        let overlap = rect_overlap_area(boxes[index].0, *other_rect);
+                        assert!(
+                            overlap < 0.5,
+                            "text overlap at {width}x{height} panel {id}: '{value}' vs '{other_value}' overlap {overlap:.1} ({:?} vs {:?})",
+                            boxes[index].0,
+                            other_rect
+                        );
+                    }
+                }
+            }
+        }
+    }
 }
