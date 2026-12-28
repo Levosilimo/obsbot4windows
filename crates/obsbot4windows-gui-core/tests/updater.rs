@@ -140,9 +140,15 @@ fn semver_comparison_ignores_older_or_equal_versions() {
     assert!(is_newer_version("bad", "1.6.0").is_err());
 }
 
+fn state_from_legacy_version() -> State {
+    let mut state = State::new(true);
+    state.update.current_version = "1.5.0".into();
+    state
+}
+
 #[test]
 fn update_check_install_lifecycle_controls_hits_and_tray() {
-    let mut state = State::new(true);
+    let mut state = state_from_legacy_version();
     assert_eq!(state.update.summary(), "not checked");
     assert!(state.update_check_disable_reason().is_none());
     assert!(state.update_install_disable_reason().is_some());
@@ -215,7 +221,7 @@ fn update_check_install_lifecycle_controls_hits_and_tray() {
 
 #[test]
 fn update_errors_and_up_to_date_results_are_reported() {
-    let mut state = State::new(true);
+    let mut state = state_from_legacy_version();
     state.apply_update_check_finished(Ok(None));
     assert_eq!(state.update.summary(), "up to date (1.5.0)");
     state.apply_update_check_finished(Ok(Some(manifest())));
@@ -235,7 +241,7 @@ fn update_errors_and_up_to_date_results_are_reported() {
 
 #[test]
 fn diagnostics_renders_update_status_and_actions() {
-    let mut state = State::new(true);
+    let mut state = state_from_legacy_version();
     state.apply_update_check_finished(Ok(Some(manifest())));
     let index = state
         .panels
