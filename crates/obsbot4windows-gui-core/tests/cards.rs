@@ -295,6 +295,7 @@ fn save_preset_project_prefills_live_pose_mode_and_confirms() {
     };
     assert_eq!(action, "preset.save");
     assert_eq!(params["slot"].as_f64(), Some(1.0));
+    assert!(params["slot"].is_u64());
     assert_eq!(params["name"], json!("Home"));
     assert_eq!(params["mode"], json!("normal"));
     assert_eq!(params["pose"]["pan"].as_f64(), Some(12.5));
@@ -498,6 +499,12 @@ fn recall_waits_for_settle_and_reports_reached_or_mismatch_with_numbers() {
     state.set_clock_ms(1000);
     let effects = state.activate_hit(Hit::CardRecall(CardKind::Preset, 0));
     let recall = command(&effects);
+    let UiCommand::Act { action, params } = &recall else {
+        panic!("expected act");
+    };
+    assert_eq!(action, "preset.recall");
+    assert_eq!(params["slot"], json!(0));
+    assert!(params["slot"].is_u64());
     assert!(state.card_recall_active());
     state.apply_command_finished(&recall, Ok(()));
     assert!(state.card_recall_active());
@@ -565,6 +572,12 @@ fn recall_flags_observed_mode_mismatch_and_command_timeout() {
     state.set_clock_ms(5000);
     let effects = state.activate_hit(Hit::CardRecall(CardKind::View, 1));
     let recall = command(&effects);
+    let UiCommand::Act { action, params } = &recall else {
+        panic!("expected act");
+    };
+    assert_eq!(action, "view.go");
+    assert_eq!(params["id"], json!(1));
+    assert!(params["id"].is_u64());
     assert!(!state.card_recall_tick(13_100).is_empty());
     let outcome = state.last_card_outcome.as_ref().expect("outcome");
     assert_eq!(outcome.status, CardOutcomeStatus::Failed);

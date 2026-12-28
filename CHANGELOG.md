@@ -11,6 +11,8 @@ All notable changes to OBSBot4Linux. The format follows
 
 ### Fixed
 
+- Native GUI text inputs no longer jolt/flicker by 2–3 px when cursor movement repaints the window: the main window now uses `WS_CLIPCHILDREN` so Direct2D repaint cannot paint over the native `EDIT` child, and the focused modal editor field no longer paints duplicate D2D text/caret beneath the overlay.
+- Native GUI action parameter encoding now sends integral numeric parameters without a precision (such as preset `slot` and view `id`) as canonical JSON integers instead of `json!(f64)` floats like `2.0`; Tiny 2 Lite `preset.recall` refused `{"slot":2.0}` with `preset slot 2.0 is empty` even when slot 2 existed. `editor.rs` now uses `obsbot_proto::values::number` for those field/param/component values, with regression assertions in `tests/cards.rs` requiring integer JSON for card slot/id commands.
 - Native Windows host mutex locks now recover from a poisoned lock (for example after a worker thread panics) through a shared `sync::lock` helper instead of panicking a second time; action, tray, backend, preview and updater queues all use it, with a poisoned-worker unit test.
 - Native Direct2D GUI clears cached gimbal-pad and brightness-slider hit rectangles on every repaint, so a stale Overview hit area cannot react to clicks while another panel (for example Diagnostics) is open. Added regression test `switching_views_clears_stale_gimbal_pad_and_brightness_slider_hit_areas`.
 

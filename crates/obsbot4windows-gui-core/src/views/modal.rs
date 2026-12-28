@@ -172,24 +172,6 @@ impl ModalView {
                 .as_ref()
                 .map(|unit| format!(" · {unit}"))
                 .unwrap_or_default();
-            view.text(
-                RectF::new(input.x + 10.0, input.y + 6.0, input.w - 60.0, 18.0),
-                &abbreviate(&field.text, 70),
-                TextStyle::new(12.0, 600),
-                view.pal.text,
-                TextAlign::Left,
-            );
-            if focused {
-                let prefix: String = field.text.chars().take(field.caret_chars()).collect();
-                let (width, _) = view.measure_text(&prefix, TextStyle::new(12.0, 600));
-                let caret_x = (input.x + 11.0 + width).min(input.x + input.w - 10.0);
-                view.line(
-                    (caret_x, input.y + 6.0),
-                    (caret_x, input.y + 24.0),
-                    view.pal.accent,
-                    1.5,
-                );
-            }
             if focused {
                 let text_w = if unit.is_empty() {
                     input.w - 8.0
@@ -204,6 +186,14 @@ impl ModalView {
                 ));
                 view.state.editor_focus_index = Some(index);
                 view.focus_ring(Hit::ModalField(index), input, 7.0);
+            } else {
+                view.text(
+                    RectF::new(input.x + 10.0, input.y + 6.0, input.w - 60.0, 18.0),
+                    &abbreviate(&field.text, 70),
+                    TextStyle::new(12.0, 600),
+                    view.pal.text,
+                    TextAlign::Left,
+                );
             }
             if !unit.is_empty() && focused {
                 view.text(

@@ -422,7 +422,7 @@ fn native_gui_field_controls_cover_all_types_with_validation_and_readback() {
     let _ = state.apply_panel_hit(Hit::ModalConfirm);
     assert_eq!(
         state.field_draft("zone.area.pan"),
-        Some(&json!({"min": -150.0, "max": 150.0}))
+        Some(&json!({"min": -150, "max": 150}))
     );
     assert!(
         state
@@ -541,7 +541,7 @@ fn native_gui_action_forms_validate_confirm_and_report_errors() {
         command(&effects),
         Some(UiCommand::Act {
             action: "preset.save".into(),
-            params: json!({"slot": 1.0})
+            params: json!({"slot": 1})
         })
     );
     let name = param_index(&state, "preset.save", "name");
@@ -555,7 +555,7 @@ fn native_gui_action_forms_validate_confirm_and_report_errors() {
         command(&effects),
         Some(UiCommand::Act {
             action: "preset.save".into(),
-            params: json!({"slot": 1.0, "name": "Desk", "mode": "normal"})
+            params: json!({"slot": 1, "name": "Desk", "mode": "normal"})
         })
     );
     state.action_drafts.clear();
@@ -582,7 +582,7 @@ fn native_gui_action_forms_validate_confirm_and_report_errors() {
         command(&effects),
         Some(UiCommand::Act {
             action: "preset.set_mode".into(),
-            params: json!({"slot": 1.0, "mode": "keep"})
+            params: json!({"slot": 1, "mode": "keep"})
         })
     );
     assert!(

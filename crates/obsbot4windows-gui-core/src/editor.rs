@@ -1,7 +1,7 @@
 use crate::binding::{ComponentView, FieldKind, FieldView, ParamView};
 use crate::model::{Effect, Hit};
-use obsbot_proto::values::rounded;
-use serde_json::{Map, Value, json};
+use obsbot_proto::values::{number, rounded};
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -416,10 +416,9 @@ fn parse_editor_field(field: &EditorField) -> Result<Value, String> {
                 return Err(format!("{} must be at most {max}", field.label));
             }
             if field.step.is_some() {
-                let rounded_value = rounded_editor(value, field.precision);
-                return Ok(json!(rounded_value));
+                return Ok(rounded_editor(value, field.precision));
             }
-            Ok(json!(value))
+            Ok(number(value))
         }
         FieldKind::Bool => match lowered.as_str() {
             "true" | "on" | "1" => Ok(Value::Bool(true)),
@@ -434,7 +433,7 @@ fn rounded_editor(value: f64, precision: Option<f64>) -> Value {
     if let Some(precision) = precision {
         rounded(value, precision)
     } else {
-        json!(value)
+        number(value)
     }
 }
 
@@ -566,14 +565,14 @@ fn validate_param(param: &ParamView, value: &Value) -> Result<Value, String> {
             Ok(Value::String(text.to_string()))
         }
         FieldKind::Number => {
-            let number = value
+            let numeric = value
                 .as_f64()
                 .ok_or_else(|| format!("{} must be a number", param.label))?;
-            validate_number(&param.label, number, param.min, param.max)?;
+            validate_number(&param.label, numeric, param.min, param.max)?;
             let number_value = if let Some(precision) = param.precision {
-                rounded(number, precision)
+                rounded(numeric, precision)
             } else {
-                json!(number)
+                number(numeric)
             };
             Ok(number_value)
         }
@@ -596,7 +595,7 @@ fn validate_param(param: &ParamView, value: &Value) -> Result<Value, String> {
                 let rounded_value = if let Some(precision) = component.precision {
                     rounded(raw, precision)
                 } else {
-                    json!(raw)
+                    number(raw)
                 };
                 result.insert(component.key.clone(), rounded_value);
             }
