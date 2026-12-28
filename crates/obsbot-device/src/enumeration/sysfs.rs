@@ -250,6 +250,10 @@ mod tests {
         // a truncated descriptor ends the walk without a panic
         let d = hex::decode("09040000010e0100001d2406").unwrap();
         assert!(extension_units(&d).is_empty());
+        let mut d = hex::decode("09040000010e010000").unwrap();
+        d.extend([20, 0x24, 0x06, 1]);
+        d.extend(std::iter::repeat_n(0, 16));
+        assert!(extension_units(&d).is_empty());
         assert!(
             extension_units(&[0, 0, 0]).is_empty(),
             "a zero length ends the walk"

@@ -97,3 +97,49 @@ pub fn usb_facts(
         extension_units: facts.extension_units,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn configuration_parses_a_video_control_extension_unit() {
+        let mut bytes = vec![7, 0x04, 0, 0, 0, 0x0e, 0x01];
+        bytes.extend_from_slice(&[21, 0x24, 0x06, 9]);
+        bytes.extend(0u8..16);
+        bytes.push(0x1f);
+        let facts = configuration(&bytes);
+        assert_eq!(facts.interfaces, vec!["0e".to_string()]);
+        assert_eq!(
+            facts.extension_units,
+            [ExtensionUnit {
+                unit: 9,
+                guid: "03020100-0504-0706-0809-0a0b0c0d0e0f".into(),
+                controls: 0x1f,
+            }]
+        );
+    }
+
+    #[test]
+    fn malformed_or_truncated_descriptors_are_ignored_without_panicking() {
+        let video_control = [7, 0x04, 0, 0, 0, 0x0e, 0x01];
+        let mut short_unit = video_control.to_vec();
+        short_unit.extend_from_slice(&[20, 0x24, 0x06, 1]);
+        short_unit.extend(std::iter::repeat_n(0, 16));
+        let mut truncated = video_control.to_vec();
+        truncated.extend_from_slice(&[21, 0x24, 0x06, 1, 2, 3]);
+        let mut zero_length = video_control.to_vec();
+        zero_length.extend_from_slice(&[0, 0, 0]);
+        for bytes in [
+            vec![],
+            vec![1],
+            vec![7, 0x04, 0, 0, 0, 0x0e],
+            short_unit,
+            truncated,
+            zero_length,
+        ] {
+            let facts = configuration(&bytes);
+            assert!(facts.extension_units.is_empty());
+        }
+    }
+}
