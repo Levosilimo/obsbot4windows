@@ -252,6 +252,61 @@ pub fn description(view: &mut View<'_>, inner: RectF) {
 pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
     let data = view.state.diagnostics.clone();
     let mut lines: Vec<(String, String)> = Vec::new();
+    if let Some(run) = view.state.camera_check_run() {
+        let (pass, warn, fail) = run.summary_counts();
+        lines.push((
+            format!("Camera check #{} running", run.check_id),
+            format!("pass {pass} · warn/skip {warn} · fail {fail} · progress"),
+        ));
+        for row in &run.rows {
+            lines.push((
+                format!("{} · {}", row.label, row.status.label()),
+                if row.detail.trim().is_empty() {
+                    "waiting".into()
+                } else {
+                    row.detail.clone()
+                },
+            ));
+        }
+    } else if let Some(report) = view.state.camera_check_report() {
+        let (pass, warn, fail) = (
+            report
+                .rows
+                .iter()
+                .filter(|row| row.status == crate::camera_check::CheckStatus::Pass)
+                .count(),
+            report
+                .rows
+                .iter()
+                .filter(|row| {
+                    matches!(
+                        row.status,
+                        crate::camera_check::CheckStatus::Warn
+                            | crate::camera_check::CheckStatus::Skip
+                    )
+                })
+                .count(),
+            report
+                .rows
+                .iter()
+                .filter(|row| row.status == crate::camera_check::CheckStatus::Fail)
+                .count(),
+        );
+        lines.push((
+            format!("Camera check #{} report", report.check_id),
+            format!(
+                "overall {} · pass {pass} · warn/skip {warn} · fail {fail} · {} ms",
+                report.overall.label(),
+                report.duration_ms
+            ),
+        ));
+        for row in &report.rows {
+            lines.push((
+                format!("{} · {}", row.label, row.status.label()),
+                format!("{} ({} ms)", row.detail, row.duration_ms),
+            ));
+        }
+    }
     lines.push((
         "Connection".into(),
         format!(
@@ -366,6 +421,13 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
         lines.push(("Preview message".into(), error.clone()));
     }
     let actions: Vec<(Hit, String, f32)> = vec![
+        (Hit::DiagnosticsRunCheck, "Run camera check".into(), 160.0),
+        (Hit::DiagnosticsCancelCheck, "Cancel check".into(), 130.0),
+        (
+            Hit::DiagnosticsCopyCheckReport,
+            "Copy camera check report".into(),
+            200.0,
+        ),
         (
             Hit::DiagnosticsAutostart,
             if data.autostart {
@@ -440,10 +502,44 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
     let log_height = 34.0 + (log_lines.len().max(1) as f32) * 24.0 + 20.0;
     let report_height = 34.0 + (report_lines.len().max(1) as f32) * 22.0 + 20.0;
     let events_height = 34.0 + (events.len().max(1) as f32) * 24.0 + 12.0;
+    let top_action_height = 44.0;
     let base_height = (lines.len() as f32) * 54.0 + 16.0;
-    let total = base_height + action_height + log_height + report_height + events_height;
+    let total = top_action_height
+        + base_height
+        + action_height
+        + log_height
+        + report_height
+        + events_height;
     view.state.scroll_max = (total - inner.h).max(0.0);
     let mut y = inner.y + 10.0 - view.state.scroll;
+    let mut top_x = inner.x + 8.0;
+    for (hit, label, width) in [
+        (
+            Hit::DiagnosticsRunCheck,
+            "Run camera check".to_string(),
+            160.0_f32,
+        ),
+        (
+            Hit::DiagnosticsCancelCheck,
+            "Cancel check".to_string(),
+            130.0,
+        ),
+        (
+            Hit::DiagnosticsCopyCheckReport,
+            "Copy camera check report".to_string(),
+            200.0,
+        ),
+    ] {
+        let w = width.max((label.chars().count() as f32 * 6.3 + 24.0).min(inner.w - 16.0));
+        if top_x + w > inner.x + inner.w - 8.0 && top_x > inner.x + 8.0 {
+            top_x = inner.x + 8.0;
+            y += 36.0;
+        }
+        let rect = RectF::new(top_x, y, w, 28.0);
+        view.scrolled_button(hit, rect, inner, &label, hit == Hit::DiagnosticsRunCheck);
+        top_x += w + 8.0;
+    }
+    y += 44.0;
     for (title, value) in &lines {
         view.text(
             RectF::new(inner.x + 8.0, y, inner.w - 16.0, 20.0),

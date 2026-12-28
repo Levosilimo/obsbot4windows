@@ -6,6 +6,17 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 impl State {
+    fn current_pose_text(&self) -> String {
+        match (self.pan, self.tilt) {
+            (Some(pan), Some(tilt)) => format!("pan {pan:.1}° tilt {tilt:.1}°"),
+            _ => "unknown".into(),
+        }
+    }
+
+    fn current_tracking_label(&self) -> String {
+        self.tracking.clone().unwrap_or_else(|| "unknown".into())
+    }
+
     pub fn panel(&self) -> Option<&crate::panels::PanelData> {
         self.panels.get(self.panel_index)
     }
@@ -215,6 +226,18 @@ impl State {
             | Hit::DirtyFocus(_)
             | Hit::DiagnosticsExportProfile
             | Hit::DiagnosticsImportProfile => None,
+            Hit::DiagnosticsRunCheck => self.camera_check_gate(),
+            Hit::DiagnosticsCancelCheck => {
+                if self.camera_check_active() {
+                    None
+                } else {
+                    Some("no camera check is running".into())
+                }
+            }
+            Hit::DiagnosticsCopyCheckReport => self
+                .camera_check_report()
+                .is_none()
+                .then(|| "no camera check report".into()),
             Hit::ProfileApply => {
                 let import = self.profile_modal()?;
                 if import.phase != crate::profile::ImportPhase::Preview {
@@ -305,6 +328,69 @@ impl State {
             Hit::DiagnosticsImportProfile => {
                 self.last_event = "import profile requested".into();
                 vec![Effect::ImportProfile, Effect::Redraw]
+            }
+            Hit::DiagnosticsRunCheck => {
+                if let Some(reason) = self.camera_check_gate() {
+                    return self.fail_local(reason);
+                }
+                if let Some(index) = self
+                    .panels
+                    .iter()
+                    .position(|panel| panel.id == "diagnostics")
+                    && index != self.panel_index
+                {
+                    self.panel_index = index;
+                    self.scroll = 0.0;
+                    self.scroll_max = 0.0;
+                    self.settings_search_focus = false;
+                    self.refresh_panel_lists();
+                }
+                let pose = self.current_pose_text();
+                let tracking = self.current_tracking_label();
+                let mut details = vec![
+                    format!("Starting pose: {pose}"),
+                    format!("Starting tracking mode: {tracking}"),
+                    "The gimbal moves to center, stops, and returns to the starting pose.".into(),
+                    "Preview starts briefly, then stops. No persistent settings are changed."
+                        .into(),
+                ];
+                if self.asleep {
+                    details
+                        .push("Camera is asleep and stays asleep; gimbal checks may fail.".into());
+                }
+                if !self.on_air_apps.is_empty() {
+                    details.push(format!(
+                        "Another app is streaming the camera: {}",
+                        self.on_air_apps.join(", ")
+                    ));
+                }
+                self.focus_restore = self.focus;
+                self.focus = Some(Hit::ModalConfirm);
+                self.focus_visible = true;
+                self.modal = Some(ModalState::Confirm {
+                    title: "Camera check".into(),
+                    message: "Run the guided camera self-check?".into(),
+                    details,
+                    confirm_label: "Run check".into(),
+                    danger: false,
+                    action: String::new(),
+                    params: Value::Null,
+                    undo: None,
+                    camera_check: true,
+                });
+                vec![Effect::Redraw]
+            }
+            Hit::DiagnosticsCancelCheck => {
+                let now = self.clock_ms;
+                self.cancel_camera_check(now)
+            }
+            Hit::DiagnosticsCopyCheckReport => {
+                let Some(report) = self.camera_check_report() else {
+                    return self.fail_local("no camera check report".into());
+                };
+                let text = report.to_text();
+                self.last_event = "copied camera check report".into();
+                vec![Effect::CopyText(text), Effect::Redraw]
             }
             Hit::ProfileApply => {
                 if let Some(import) = self.profile_modal_mut() {
@@ -448,6 +534,7 @@ impl State {
                     action: String::new(),
                     params: Value::Null,
                     undo: Some((undo.path, undo.previous)),
+                    camera_check: false,
                 });
                 vec![Effect::Redraw]
             }
@@ -657,6 +744,7 @@ impl State {
             action: action.to_string(),
             params,
             undo: None,
+            camera_check: false,
         });
         vec![Effect::Redraw]
     }
@@ -739,10 +827,14 @@ impl State {
                 action,
                 params,
                 undo,
+                camera_check,
                 ..
             }) => {
                 self.restore_focus();
-                if let Some((path, value)) = undo {
+                if camera_check {
+                    let now = self.clock_ms;
+                    self.start_camera_check(now)
+                } else if let Some((path, value)) = undo {
                     self.undo_in_flight = true;
                     self.command_effect(UiCommand::Set { path, value })
                 } else {

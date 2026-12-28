@@ -1,4 +1,5 @@
 use crate::binding::{ActionView, AsleepKind, FieldView, GimbalRange, format_json_value};
+use crate::camera_check::{CameraCheckReport, CameraCheckRun};
 use crate::editor::ModalState;
 use crate::panels::PanelData;
 use crate::preview::{PreviewData, PreviewSnapshotData, PreviewState};
@@ -51,6 +52,9 @@ pub enum Hit {
     DiagnosticsOpenLink(usize),
     DiagnosticsExportProfile,
     DiagnosticsImportProfile,
+    DiagnosticsRunCheck,
+    DiagnosticsCancelCheck,
+    DiagnosticsCopyCheckReport,
     BrightnessSlider,
     GimbalPad,
     ContextMenuItem(usize),
@@ -152,6 +156,7 @@ pub enum Effect {
     OpenUrl(String),
     ExportProfile,
     ImportProfile,
+    SaveCameraCheckReport(String),
     Redraw,
     Command(UiCommand),
 }
@@ -237,6 +242,10 @@ pub struct State {
     pub last_event: String,
     pub events: Vec<String>,
     pub diagnostics: DiagnosticsData,
+    pub camera_check: Option<CameraCheckRun>,
+    pub camera_check_report: Option<CameraCheckReport>,
+    pub camera_check_counter: u64,
+    pub clock_ms: u64,
     pub devices: Vec<Device>,
     pub daemon_version: Option<String>,
     pub device_id: Option<String>,
@@ -314,6 +323,10 @@ impl State {
             last_event: "connecting to daemon".into(),
             events: Vec::new(),
             diagnostics: DiagnosticsData::default(),
+            camera_check: None,
+            camera_check_report: None,
+            camera_check_counter: 0,
+            clock_ms: 0,
             devices: Vec::new(),
             daemon_version: None,
             device_id: None,
@@ -449,7 +462,7 @@ impl State {
         None
     }
 
-    fn base_disable_reason(&self) -> Option<String> {
+    pub(crate) fn base_disable_reason(&self) -> Option<String> {
         if self.connection != ConnectionState::Connected {
             return Some("daemon not connected".into());
         }
@@ -1372,6 +1385,9 @@ impl State {
                 | Hit::UndoLastChange
                 | Hit::DiagnosticsExportProfile
                 | Hit::DiagnosticsImportProfile
+                | Hit::DiagnosticsRunCheck
+                | Hit::DiagnosticsCancelCheck
+                | Hit::DiagnosticsCopyCheckReport
                 | Hit::ProfileApply
                 | Hit::ProfileExportCurrent
                 | Hit::ProfileRestartApply
@@ -1573,6 +1589,9 @@ impl State {
             | Hit::UndoLastChange
             | Hit::DiagnosticsExportProfile
             | Hit::DiagnosticsImportProfile
+            | Hit::DiagnosticsRunCheck
+            | Hit::DiagnosticsCancelCheck
+            | Hit::DiagnosticsCopyCheckReport
             | Hit::ProfileApply
             | Hit::ProfileExportCurrent
             | Hit::ProfileRestartApply
@@ -1679,6 +1698,10 @@ impl State {
         self.fail_local(reason)
     }
 
+    pub fn set_clock_ms(&mut self, now_ms: u64) {
+        self.clock_ms = now_ms;
+    }
+
     pub fn apply_command_started(&mut self, command: &UiCommand) {
         self.error = None;
         self.last_event = format!("sending {}", command.label());
@@ -1689,6 +1712,11 @@ impl State {
     pub fn apply_command_finished(&mut self, command: &UiCommand, result: Result<(), String>) {
         let profile_handled = self.profile_command_finished(command, &result);
         if profile_handled {
+            return;
+        }
+        let check_handled =
+            self.camera_check_command_finished(command, result.clone(), self.clock_ms);
+        if check_handled {
             return;
         }
         match result {

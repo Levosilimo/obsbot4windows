@@ -452,3 +452,97 @@ fn native_gui_disconnect_clears_stale_state() {
     drop(bridge);
     cleanup(&path);
 }
+
+#[test]
+fn native_gui_camera_check_runs_against_fake_daemon_and_restores_pose() {
+    let path = endpoint("check");
+    let bridge =
+        DesktopBridge::new(path.clone(), Some(vec!["fake-a".into()])).expect("start fake daemon");
+    let hello = bridge.hello().expect("hello");
+    let mut state = State::new(false);
+    state.apply_hello(&hello);
+    let device = hello
+        .devices
+        .iter()
+        .find(|device| device.model == "fake-a")
+        .expect("fake-a device");
+    let device_id = device.id.clone();
+    let reply = bridge.get(&device_id, None).expect("get");
+    state.apply_state(&device_id, reply.rev, &reply.state);
+    state.preview.available = false;
+
+    send_act(
+        &mut state,
+        &bridge,
+        &device_id,
+        "gimbal.move",
+        json!({"pan": 25, "tilt": -10}),
+    );
+    wait_for(&mut state, &bridge, &device_id, "starting pose", |state| {
+        state.pan.is_some_and(|pan| (pan - 25.0).abs() < 0.8)
+            && state.tilt.is_some_and(|tilt| (tilt + 10.0).abs() < 0.8)
+    });
+    let started_pan = state.pan.unwrap();
+    let started_tilt = state.tilt.unwrap();
+
+    state.set_clock_ms(1_000);
+    let mut effects = state.apply_panel_hit(Hit::DiagnosticsRunCheck);
+    assert!(effects.contains(&Effect::Redraw));
+    assert!(state.modal.is_some());
+    effects = state.apply_panel_hit(Hit::ModalConfirm);
+    assert!(state.camera_check_active());
+    let mut now = 1_000;
+    for _ in 0..80 {
+        if !state.camera_check_active() {
+            break;
+        }
+        if let Some(cmd) = command(&effects) {
+            send_ui_command(&mut state, &bridge, &device_id, &effects);
+            effects = state.take_pending_effects();
+            now += 50;
+            match &cmd {
+                UiCommand::Act { action, params } if action == "gimbal.move" => {
+                    let pan = params["pan"].as_f64().unwrap();
+                    let tilt = params["tilt"].as_f64().unwrap();
+                    wait_for(
+                        &mut state,
+                        &bridge,
+                        &device_id,
+                        "gimbal pose settle",
+                        |state| {
+                            state
+                                .pan
+                                .is_some_and(|value| (value - pan as f32).abs() < 0.8)
+                                && state
+                                    .tilt
+                                    .is_some_and(|value| (value - tilt as f32).abs() < 0.8)
+                        },
+                    );
+                }
+                _ => {}
+            }
+            continue;
+        }
+        now += 100;
+        effects = state.camera_check_tick(now);
+        effects.extend(state.take_pending_effects());
+    }
+    assert!(!state.camera_check_active(), "check did not finish");
+    let report = state.camera_check_report().expect("camera check report");
+    assert_eq!(
+        report.overall,
+        obsbot4windows_gui_core::camera_check::CheckStatus::Pass,
+        "{report:?}"
+    );
+    assert!(report.rows[4].status == obsbot4windows_gui_core::camera_check::CheckStatus::Skip);
+    assert!(report.rows[6].status == obsbot4windows_gui_core::camera_check::CheckStatus::Pass);
+    assert!(report.rows[7].status == obsbot4windows_gui_core::camera_check::CheckStatus::Pass);
+    assert!(report.rows[8].status == obsbot4windows_gui_core::camera_check::CheckStatus::Pass);
+    assert!(report.final_pose.is_some());
+    assert!((state.pan.unwrap() - started_pan).abs() < 0.8);
+    assert!((state.tilt.unwrap() - started_tilt).abs() < 0.8);
+    assert!(state.field("gimbal.pan").is_some());
+    bridge.stop_embedded();
+    drop(bridge);
+    cleanup(&path);
+}

@@ -614,6 +614,8 @@ impl State {
     }
 
     pub fn clear_selected(&mut self) {
+        self.camera_check_abort_disconnected();
+        let preserved_effects = std::mem::take(&mut self.pending_effects);
         self.device = None;
         self.description = None;
         self.device_id = None;
@@ -644,7 +646,7 @@ impl State {
         self.field_drafts.clear();
         self.action_drafts.clear();
         self.clear_session_undo();
-        self.pending_effects.clear();
+        self.pending_effects = preserved_effects;
         self.modal = None;
         self.scroll = 0.0;
         self.scroll_max = 0.0;
@@ -661,6 +663,7 @@ impl State {
             .as_deref()
             .is_some_and(|current| current != id)
         {
+            self.camera_check_abort_disconnected();
             self.clear_session_undo();
             self.field_drafts.clear();
             self.action_drafts.clear();

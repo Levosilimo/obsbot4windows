@@ -49,6 +49,7 @@ pub enum ModalState {
         action: String,
         params: Value,
         undo: Option<(String, Value)>,
+        camera_check: bool,
     },
     Editor(EditorState),
     ProfileImport(crate::profile::ProfileImportState),

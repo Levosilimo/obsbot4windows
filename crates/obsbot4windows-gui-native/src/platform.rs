@@ -50,6 +50,18 @@ use windows::core::w;
 pub const A11Y_MESSAGE: u32 = 0x8000 + 32;
 const TOOLTIP_TIMER: usize = 1;
 const TOOLTIP_DELAY_MS: u32 = 650;
+const CHECK_TIMER: usize = 2;
+const CHECK_TIMER_MS: u32 = 100;
+
+pub fn set_check_timer(window: HWND, active: bool) {
+    unsafe {
+        if active {
+            let _ = SetTimer(Some(window), CHECK_TIMER, CHECK_TIMER_MS, None);
+        } else {
+            let _ = KillTimer(Some(window), CHECK_TIMER);
+        }
+    }
+}
 
 pub fn now_ms() -> u64 {
     unsafe { GetTickCount64() }
@@ -375,6 +387,10 @@ unsafe extern "system" fn wndproc(
                 }
                 LRESULT(0)
             }
+            WM_TIMER if wparam.0 == CHECK_TIMER => {
+                app.camera_check_timer();
+                LRESULT(0)
+            }
             WM_LBUTTONDOWN => {
                 let (x, y) = pointer_position(lparam, app.scale());
                 app.pointer_down(x, y);
@@ -431,6 +447,7 @@ unsafe extern "system" fn wndproc(
             }
             value if value == PREVIEW_MESSAGE => {
                 app.sync_preview();
+                app.camera_check_timer();
                 app.request_redraw();
                 LRESULT(0)
             }

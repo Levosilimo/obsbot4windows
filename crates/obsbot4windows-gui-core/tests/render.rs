@@ -108,6 +108,9 @@ impl MockHost {
                 Effect::OpenUrl(url) => self.events.push(format!("url:{url}")),
                 Effect::ExportProfile => self.events.push("export-profile".into()),
                 Effect::ImportProfile => self.events.push("import-profile".into()),
+                Effect::SaveCameraCheckReport(json) => {
+                    self.events.push(format!("camera-check-report:{json}"))
+                }
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.commands.push(command.clone()),
             }

@@ -128,6 +128,13 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/filter.rs` - pure settings/action search, Common/All and modified-only filtering, foldable section state, dirty-summary and setting help helpers.
 - `crates/obsbot4windows-gui-core/src/profile.rs` - versioned writable settings profile export, validation/diff/ordered import plan, sanitized schema and import state machine helpers.
 - `crates/obsbot4windows-gui-core/tests/profile.rs` - profile export/redaction, validation rejections, ordering, nullable handling, import preview/apply/failure state tests.
+- `crates/obsbot4windows-gui-core/src/camera_check/mod.rs` - guided camera self-check entry, gating, tick loop, cancel, disconnect abort and command completion.
+- `crates/obsbot4windows-gui-core/src/camera_check/types.rs` - self-check constants, statuses, row/run/report types, safe pose/tracking helpers and report JSON/text serialization.
+- `crates/obsbot4windows-gui-core/src/camera_check/run.rs` - initial device/awake/identity/USB checks and preview start/first-frame/measurement steps.
+- `crates/obsbot4windows-gui-core/src/camera_check/gimbal.rs` - tracking pause, gimbal center/stop/restore, cleanup sequencing and final-stop handling.
+- `crates/obsbot4windows-gui-core/src/camera_check/commands.rs` - command acknowledgement/error/timeout transitions across self-check phases.
+- `crates/obsbot4windows-gui-core/src/camera_check/finish.rs` - self-check finalization, overall status and report emission.
+- `crates/obsbot4windows-gui-core/tests/camera_check.rs` - camera check sequencing, gating, preview skip/conflict/timeout, gimbal failure/restore, cancel cleanup, command timeout, report serialization and Diagnostics rendering tests.
 - `crates/obsbot4windows-gui-core/src/panel_state.rs` - per-panel field/action lists, drafts, submit/confirm paths, settings edits and action parameter handling.
 - `crates/obsbot4windows-gui-core/src/editor.rs` - modal editor and confirm state, component/typed input validation, keyboard editing and parameter building.
 - `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.

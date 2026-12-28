@@ -260,6 +260,10 @@ impl NativeApp {
                 }
             }
         }
+        let pending = self.state.take_pending_effects();
+        if !pending.is_empty() {
+            self.dispatch_effects(&pending);
+        }
         self.reconcile_preview();
         if command_finished {
             self.refresh_diagnostics();
@@ -314,6 +318,10 @@ impl NativeApp {
                 self.state.tray_error = Some(format!("{}: {message}", command.label()));
             }
             self.state.apply_command_finished(&command, Err(message));
+            let pending = self.state.take_pending_effects();
+            if !pending.is_empty() {
+                self.dispatch_effects(&pending);
+            }
         }
         self.request_redraw();
     }
@@ -492,7 +500,17 @@ impl NativeApp {
         self.sync_preview();
     }
 
+    fn cancel_active_check(&mut self) {
+        if self.state.camera_check_active() {
+            let now = platform::now_ms();
+            self.state.set_clock_ms(now);
+            let effects = self.state.cancel_camera_check(now);
+            self.dispatch_effects(&effects);
+        }
+    }
+
     pub fn on_minimize(&mut self) {
+        self.cancel_active_check();
         if self.preview.is_active() {
             self.preview.stop();
             self.state.last_event = "preview stopped on minimize".into();
@@ -559,7 +577,21 @@ impl NativeApp {
         self.dispatch_effects(&effects);
     }
 
+    pub fn camera_check_timer(&mut self) {
+        let now = platform::now_ms();
+        self.state.set_clock_ms(now);
+        let effects = self.state.camera_check_tick(now);
+        if !effects.is_empty() {
+            self.dispatch_effects(&effects);
+        }
+    }
+
+    fn sync_check_timer(&self) {
+        platform::set_check_timer(self.hwnd, self.state.camera_check_active());
+    }
+
     pub fn pointer_down(&mut self, x: f32, y: f32) {
+        self.state.set_clock_ms(platform::now_ms());
         let effects = self.state.pointer_down(x, y);
         self.dispatch_effects(&effects);
         if self.diagnostics_visible() {
@@ -579,6 +611,7 @@ impl NativeApp {
     }
 
     pub fn key_down_mod(&mut self, virtual_key: u32, shift: bool) {
+        self.state.set_clock_ms(platform::now_ms());
         let effects = self.state.key_input_mod(virtual_key, shift);
         self.dispatch_effects(&effects);
         self.sync_edit_overlay();
@@ -624,6 +657,7 @@ impl NativeApp {
         match self.lifecycle.request_close() {
             CloseStep::Exit => self.quit(),
             CloseStep::Hide { first_notice } => {
+                self.cancel_active_check();
                 self.stop_preview();
                 let saved = persist_window_placement(self.hwnd, &self.paths);
                 self.log
@@ -824,12 +858,50 @@ impl NativeApp {
                 Effect::OpenUrl(url) => self.open_url(url),
                 Effect::ExportProfile => self.export_profile(),
                 Effect::ImportProfile => self.import_profile(),
+                Effect::SaveCameraCheckReport(json) => self.save_camera_check_report(json),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.send_command(command.clone()),
             }
         }
+        self.sync_check_timer();
         self.sync_edit_overlay();
         self.sync_a11y();
+    }
+
+    fn save_camera_check_report(&mut self, json: &str) {
+        let Some(dir) = self
+            .paths
+            .log_file()
+            .parent()
+            .map(|parent| parent.to_path_buf())
+        else {
+            return;
+        };
+        if let Err(error) = std::fs::create_dir_all(&dir) {
+            self.log
+                .write(&format!("camera check report dir failed: {error}"));
+            return;
+        }
+        let latest = dir.join("camera-check-latest.json");
+        match std::fs::write(&latest, json) {
+            Ok(()) => {
+                let check_id = serde_json::from_str::<serde_json::Value>(json)
+                    .ok()
+                    .and_then(|value| value.get("check_id").and_then(serde_json::Value::as_u64));
+                if let Some(id) = check_id {
+                    let _ = std::fs::write(dir.join(format!("camera-check-{id}.json")), json);
+                }
+                let message = format!("camera check report saved to {}", latest.display());
+                self.log.write(&message);
+                self.state.record_shell_event("camera check report saved");
+            }
+            Err(error) => {
+                let message = format!("camera check report save failed: {error}");
+                self.log.write(&message);
+                self.state.record_shell_event(message.clone());
+                self.state.error = Some(message);
+            }
+        }
     }
 
     fn export_profile(&mut self) {

@@ -1,5 +1,6 @@
 pub mod a11y;
 pub mod binding;
+pub mod camera_check;
 pub mod editor;
 pub mod filter;
 pub mod host;

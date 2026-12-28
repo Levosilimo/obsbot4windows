@@ -29,6 +29,8 @@ impl Overview {
         view.button(Hit::Refresh, refresh, "Refresh state", false);
         let reset = RectF::new(x + content_w - 216.0, 14.0, 104.0, 28.0);
         view.button(Hit::OverviewReset, reset, "Factory reset", false);
+        let check = RectF::new(x + content_w - 356.0, 14.0, 130.0, 28.0);
+        view.button(Hit::DiagnosticsRunCheck, check, "Run camera check", false);
 
         let strip = RectF::new(x, 50.0, content_w, 42.0);
         view.fill_round(

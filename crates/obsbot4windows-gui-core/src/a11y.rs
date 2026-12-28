@@ -285,6 +285,9 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::ProfileRestartApply => "Apply restarting setting".into(),
         Hit::ProfileRestartSkip => "Skip restarting setting".into(),
         Hit::ProfileCancel => "Close profile import".into(),
+        Hit::DiagnosticsRunCheck => "Run camera check".into(),
+        Hit::DiagnosticsCancelCheck => "Cancel camera check".into(),
+        Hit::DiagnosticsCopyCheckReport => "Copy camera check report".into(),
     }
 }
 
