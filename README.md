@@ -173,7 +173,7 @@ The command line takes the same arguments, values, JSON shapes and exit codes as
 .\obsbot4windows.exe watch --live pose
 ```
 
-`obsbot4windowsd.exe --fake fake-a,fake-b,unknown` runs the daemon against fake devices for
+`obsbot4windowsd.exe --fake fake-a,fake-b,unknown` (or `--fake tiny2lite` for the real Tiny 2 Lite model key) runs the daemon against fake devices for
 protocol tests without a camera. Without `--fake` it enumerates connected Windows cameras.
 The shared `obsbot4linuxd.exe` and `obsbot4linux.exe` binaries also build and serve the same
 protocol on Windows when invoked from a source build.

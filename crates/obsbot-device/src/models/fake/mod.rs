@@ -16,6 +16,7 @@ pub mod a;
 pub mod b;
 mod bus;
 mod camera;
+pub mod t2;
 
 pub use bus::{FakeBus, Op};
 
@@ -28,21 +29,30 @@ use std::time::Duration;
 pub const VENDOR: u16 = 0x3564;
 /// The product id of `unknown`; no fake model registers it.
 pub const UNKNOWN_PRODUCT: u16 = 0xfa00;
-/// The model keys `obsbot4linuxd --fake` accepts.
+/// The default fake model list used by `--fake` and tests.
 pub const KEYS: [&str; 3] = ["fake-a", "fake-b", "unknown"];
+/// The extra fake model that reports the real Tiny 2 Lite model key.
+pub const TINY2LITE_KEY: &str = "tiny2lite";
+/// Every model key `obsbot4linuxd --fake` accepts.
+pub const KNOWN: [&str; 4] = ["fake-a", "fake-b", "unknown", TINY2LITE_KEY];
+
+/// Whether `--fake` accepts this model key.
+pub fn is_known(key: &str) -> bool {
+    KNOWN.contains(&key)
+}
 /// How long a fake device is gone after a write or action with `warning: restart`.
 pub const RESTART: Duration = Duration::from_secs(1);
 
 /// The registry of fake mode: the vendor table and the two fake models.
 pub static REGISTRY: Registry = Registry {
     vendors: &[VENDOR],
-    models: &[a::ENTRY, b::ENTRY],
+    models: &[a::ENTRY, b::ENTRY, t2::ENTRY],
 };
 
 /// The description of a fake model (`fake-a`, `fake-b`); `None` for any other key.
 pub fn description(key: &str) -> Option<Description> {
     match key {
-        "fake-a" => Some(a::description()),
+        "fake-a" | TINY2LITE_KEY => Some(a::description()),
         "fake-b" => Some(b::description()),
         _ => None,
     }

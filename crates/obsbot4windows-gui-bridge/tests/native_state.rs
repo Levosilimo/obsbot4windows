@@ -742,3 +742,49 @@ fn native_gui_support_bundle_exports_from_fake_daemon_state() {
     let _ = bridge;
     cleanup(&path);
 }
+
+#[test]
+fn native_gui_fake_tiny2lite_model_allows_profile_export_and_import_preview() {
+    use obsbot4windows_gui_core::profile::{ImportPhase, parse_profile};
+
+    let path = endpoint("tinyprofile");
+    let bridge = DesktopBridge::new(path.clone(), Some(vec!["tiny2lite".into()]))
+        .expect("start fake tiny2lite daemon");
+    let hello = bridge.hello().expect("hello");
+    let device = hello
+        .devices
+        .iter()
+        .find(|device| device.model == "tiny2lite")
+        .expect("fake tiny2lite device");
+    let device_id = device.id.clone();
+    let mut state = State::new(false);
+    state.apply_hello(&hello);
+    let reply = bridge.get(&device_id, None).expect("get initial state");
+    state.apply_state(&device_id, reply.rev, &reply.state);
+    assert_eq!(state.device_model(), Some("tiny2lite"));
+    assert_eq!(
+        state
+            .field("image.brightness")
+            .and_then(|field| field.number()),
+        Some(50.0)
+    );
+
+    let exported = state.profile_export_json().expect("export profile");
+    let mut profile = parse_profile(&exported).expect("parse exported profile");
+    assert_eq!(profile.model, "tiny2lite");
+    assert_eq!(profile.settings.get("image.brightness"), Some(&json!(50)));
+    profile
+        .settings
+        .insert("image.brightness".into(), json!(60));
+    let import_text = serde_json::to_string(&profile).expect("serialize profile");
+    state.begin_profile_import(&import_text, "bridge-profile.json");
+    let modal = state.profile_modal().expect("profile import preview");
+    assert_eq!(modal.phase, ImportPhase::Preview);
+    assert_eq!(modal.plan.model, "tiny2lite");
+    assert_eq!(modal.plan.changes.len(), 1);
+    assert_eq!(modal.plan.changes[0].path, "image.brightness");
+    assert_eq!(modal.plan.changes[0].new, json!(60));
+    assert!(state.hit_disabled_reason(Hit::ProfileApply).is_none());
+    let _ = bridge;
+    cleanup(&path);
+}

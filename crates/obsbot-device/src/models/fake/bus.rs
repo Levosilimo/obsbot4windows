@@ -5,7 +5,9 @@
 
 use crate::contract::{Bus, Camera, CameraError, Found, Lookup, Need, UsbId};
 use crate::models::fake::camera::{Dev, FakeCamera, Shape, lock};
-use crate::models::fake::{KEYS, REGISTRY, UNKNOWN_PRODUCT, VENDOR, a, b};
+use crate::models::fake::{
+    KNOWN, REGISTRY, TINY2LITE_KEY, UNKNOWN_PRODUCT, VENDOR, a, b, is_known, t2,
+};
 use obsbot_proto::{Params, Usb};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -40,6 +42,7 @@ fn shape_of(model: &str) -> Option<&'static Shape> {
     match model {
         "fake-a" => Some(a::shape()),
         "fake-b" => Some(b::shape()),
+        TINY2LITE_KEY => Some(a::tiny_shape()),
         _ => None,
     }
 }
@@ -80,10 +83,10 @@ impl FakeBus {
     /// serial, same USB path, a new device number), else a new one is made. Returns its id
     /// as the daemon will show it once the identity is read.
     pub fn plug(&self, model: &str) -> Result<String, String> {
-        if !KEYS.contains(&model) {
+        if !is_known(model) {
             return Err(format!(
                 "unknown fake model {model}; known: {}",
-                KEYS.join(", ")
+                KNOWN.join(", ")
             ));
         }
         let mut inner = self.inner();
@@ -111,6 +114,11 @@ impl FakeBus {
         let (product, name, interfaces) = match model {
             "fake-a" => (a::PRODUCT, "Fake A", vec!["0e", "0e", "01", "01"]),
             "fake-b" => (b::PRODUCT, "Fake B", vec!["0e", "0e"]),
+            TINY2LITE_KEY => (
+                t2::PRODUCT,
+                "Tiny 2 Lite (fake)",
+                vec!["0e", "0e", "01", "01"],
+            ),
             _ => (UNKNOWN_PRODUCT, "Unknown Camera", vec!["0e", "0e"]),
         };
         let usb = Usb {

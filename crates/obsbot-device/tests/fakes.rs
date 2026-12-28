@@ -694,6 +694,24 @@ fn every_operation_is_recorded_in_order() {
 }
 
 #[test]
+fn fake_tiny2lite_reports_the_real_model_key_and_passes_conformance() {
+    let bus = FakeBus::new(&[fake::TINY2LITE_KEY]).expect("the fake tiny2lite");
+    let scan = bus.scan();
+    assert_eq!(scan.len(), 1);
+    assert_eq!(scan[0].model.map(|m| m.key), Some("tiny2lite"));
+    assert_eq!(scan[0].usb.product, "fa0c");
+    assert_eq!(
+        check(&mut *open(&bus, "fa0c")),
+        Vec::<String>::new(),
+        "tiny2lite fake"
+    );
+    assert_eq!(
+        fake::description(fake::TINY2LITE_KEY).unwrap(),
+        obsbot_device::models::tiny2lite::description::description()
+    );
+}
+
+#[test]
 fn the_test_control_lines_of_5_12() {
     let bus = bus();
     assert_eq!(
@@ -720,8 +738,8 @@ fn the_test_control_lines_of_5_12() {
     );
     assert_eq!(bus.scan().len(), 3);
     assert!(
-        bus.handle_line(r#"{"plug":"tiny2lite"}"#)
-            .starts_with(r#"{"error":"unknown fake model tiny2lite"#)
+        bus.handle_line(r#"{"plug":"not-a-model"}"#)
+            .starts_with(r#"{"error":"unknown fake model not-a-model"#)
     );
     assert!(
         bus.handle_line(r#"{"unplug":"sn:NOPE00000000"}"#)

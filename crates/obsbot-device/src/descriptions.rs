@@ -17,6 +17,7 @@ pub fn all() -> Vec<(&'static str, Description)> {
         ),
         ("descriptions/fake/fake-a.json", fake::a::description()),
         ("descriptions/fake/fake-b.json", fake::b::description()),
+        ("descriptions/fake/tiny2lite.json", fake::t2::description()),
     ]
 }
 

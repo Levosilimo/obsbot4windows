@@ -1,4 +1,4 @@
-use obsbot_device::models::fake::{FakeBus, KEYS};
+use obsbot_device::models::fake::{FakeBus, KNOWN, is_known};
 use obsbot_proto::client::{Client, ClientError, Incoming};
 use obsbot_proto::ipc::Stream;
 use obsbot_proto::{Device, Event, Hello, HelloOk, Patch, State};
@@ -384,10 +384,10 @@ fn parse_fake_models(value: &str) -> Result<Vec<String>, String> {
         .split(',')
         .map(|part| part.trim().to_string())
         .collect();
-    if let Some(bad) = models.iter().find(|model| !KEYS.contains(&model.as_str())) {
+    if let Some(bad) = models.iter().find(|model| !is_known(model)) {
         return Err(format!(
             "unknown fake model {bad:?}; known models: {}",
-            KEYS.join(", ")
+            KNOWN.join(", ")
         ));
     }
     Ok(models)
@@ -480,7 +480,11 @@ mod tests {
             parse_fake_args(&args(&["--fake=fake-b"])),
             Ok(Some(vec!["fake-b".into()]))
         );
-        assert!(parse_fake_args(&args(&["--fake", "tiny2lite"])).is_err());
+        assert_eq!(
+            parse_fake_args(&args(&["--fake", "tiny2lite"])),
+            Ok(Some(vec!["tiny2lite".into()]))
+        );
+        assert!(parse_fake_args(&args(&["--fake", "not-a-model"])).is_err());
         assert!(parse_fake_args(&args(&["--fake", "fake-a", "--fake", "fake-b"])).is_err());
     }
 

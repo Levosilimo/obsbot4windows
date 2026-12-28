@@ -3,13 +3,13 @@
 //! The command line of `obsbot4linuxd` (5.12): `--fake <model>[,<model>…]` runs the daemon with
 //! fake devices instead of the sysfs scan.
 
-use obsbot_device::models::fake::KEYS;
+use obsbot_device::models::fake::{KNOWN, is_known};
 
 pub const USAGE: &str = "usage: obsbot4linuxd [--fake <model>[,<model>...]]
 
 The obsbot4linux daemon. It is started by the systemd user socket obsbot4linux.socket.
 
-  --fake <models>  run with fake devices instead of the cameras (fake-a, fake-b, unknown);
+  --fake <models>  run with fake devices instead of the cameras (fake-a, fake-b, unknown, tiny2lite);
                    the test-control socket is <socket>.test
   --help           print this help
   --version        print the version";
@@ -46,10 +46,10 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
             return Err("--fake given twice".into());
         }
         let models: Vec<String> = list.split(',').map(|m| m.trim().to_string()).collect();
-        if let Some(bad) = models.iter().find(|m| !KEYS.contains(&m.as_str())) {
+        if let Some(bad) = models.iter().find(|m| !is_known(m)) {
             return Err(format!(
                 "unknown fake model {bad:?}; known: {}",
-                KEYS.join(", ")
+                KNOWN.join(", ")
             ));
         }
         fake = Some(models);
@@ -79,6 +79,12 @@ mod tests {
         assert_eq!(p(&["--fake", "fake-a,fake-b,unknown"]), want);
         assert_eq!(p(&["--fake=fake-a,fake-b,unknown"]), want);
         assert_eq!(
+            p(&["--fake", "tiny2lite"]),
+            Ok(Args::Run {
+                fake: Some(vec!["tiny2lite".into()])
+            })
+        );
+        assert_eq!(
             p(&["--fake", "fake-b,fake-b"]),
             Ok(Args::Run {
                 fake: Some(vec!["fake-b".into(), "fake-b".into()])
@@ -91,7 +97,7 @@ mod tests {
     fn bad_command_lines_are_refused_with_a_reason() {
         assert!(p(&["--fake"]).unwrap_err().contains("needs a list"));
         assert!(
-            p(&["--fake", "tiny2lite"])
+            p(&["--fake", "not-a-model"])
                 .unwrap_err()
                 .contains("unknown fake model")
         );

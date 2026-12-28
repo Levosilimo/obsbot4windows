@@ -208,9 +208,8 @@ fn check(action: &str, p: &Params, state: &State) -> Result<(), Refusal> {
     }
 }
 
-pub(crate) fn shape() -> &'static Shape {
-    static SHAPE: OnceLock<Shape> = OnceLock::new();
-    SHAPE.get_or_init(|| {
+fn make_shape(key: &'static str, serial_prefix: &'static str) -> Shape {
+    {
         let description = description();
         let plan = plan_by_segment(
             &description,
@@ -237,11 +236,11 @@ pub(crate) fn shape() -> &'static Shape {
         );
         let initial = initial_values(&description);
         Shape {
-            key: "fake-a",
+            key,
             description,
             plan,
             initial,
-            serial_prefix: "FAKEA",
+            serial_prefix,
             firmware: "1.0.0.0",
             motion: MOTION,
             touched,
@@ -250,5 +249,15 @@ pub(crate) fn shape() -> &'static Shape {
             act,
             check,
         }
-    })
+    }
+}
+
+pub(crate) fn shape() -> &'static Shape {
+    static SHAPE: OnceLock<Shape> = OnceLock::new();
+    SHAPE.get_or_init(|| make_shape("fake-a", "FAKEA"))
+}
+
+pub(crate) fn tiny_shape() -> &'static Shape {
+    static SHAPE: OnceLock<Shape> = OnceLock::new();
+    SHAPE.get_or_init(|| make_shape(crate::models::fake::TINY2LITE_KEY, "TINY2L"))
 }
