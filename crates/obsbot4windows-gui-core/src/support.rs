@@ -268,6 +268,7 @@ fn collect_list_names(raw: &ProtoState, path: &str, set: &mut BTreeSet<String>) 
 
 fn redact_text(text: &str, tokens: &[String]) -> String {
     let mut redacted = redact_local_user_paths(text);
+    redacted = redact_json_name_values(&redacted);
     for token in tokens {
         if redacted.contains(token.as_str()) {
             redacted = redacted.replace(token.as_str(), "<redacted>");
@@ -279,7 +280,9 @@ fn redact_text(text: &str, tokens: &[String]) -> String {
 fn redact_local_user_paths(text: &str) -> String {
     let mut value = text.to_string();
     for prefix in ["C:\\Users\\", "c:\\users\\", "/home/"] {
-        while let Some(start) = value.find(prefix) {
+        let mut cursor = 0usize;
+        while let Some(relative) = value[cursor..].find(prefix) {
+            let start = cursor + relative;
             let after = start + prefix.len();
             let suffix = &value[after..];
             let Some(end_offset) = suffix.find(['\\', '/']) else {
@@ -287,16 +290,14 @@ fn redact_local_user_paths(text: &str) -> String {
             };
             if end_offset == 0 {
                 let replacement = format!("{prefix}<redacted>");
-                let next = value[..start].len() + replacement.len() + suffix.len();
-                value = format!("{}{}{}", &value[..start], replacement, suffix);
-                if value.len() <= next {
-                    break;
-                }
+                value = format!("{}{}{}", &value[..start], replacement, &suffix[1..]);
+                cursor = start + replacement.len();
                 continue;
             }
             let user = &suffix[..end_offset];
             if user == "<redacted>" {
-                break;
+                cursor = after + end_offset;
+                continue;
             }
             value = format!(
                 "{}{}<redacted>{}",
@@ -304,9 +305,57 @@ fn redact_local_user_paths(text: &str) -> String {
                 prefix,
                 &suffix[end_offset..]
             );
+            cursor = start + prefix.len() + "<redacted>".len();
         }
     }
     value
+}
+
+fn redact_json_name_values(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(position) = rest.find("\"name\"") {
+        result.push_str(&rest[..position]);
+        result.push_str("\"name\"");
+        let after_key = &rest[position + 6..];
+        let leading = after_key.len() - after_key.trim_start_matches([' ', '\t']).len();
+        result.push_str(&after_key[..leading]);
+        let after_ws = &after_key[leading..];
+        let Some(after_colon) = after_ws.strip_prefix(':') else {
+            rest = after_ws;
+            continue;
+        };
+        result.push(':');
+        let spaces = after_colon.len() - after_colon.trim_start_matches([' ', '\t']).len();
+        result.push_str(&after_colon[..spaces]);
+        let after_spaces = &after_colon[spaces..];
+        let Some(after_quote) = after_spaces.strip_prefix('"') else {
+            rest = after_spaces;
+            continue;
+        };
+        let mut escaped = false;
+        let mut end = None;
+        for (index, ch) in after_quote.char_indices() {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                end = Some(index);
+                break;
+            }
+        }
+        if let Some(index) = end {
+            result.push_str("\"<redacted>\"");
+            rest = &after_quote[index + 1..];
+        } else {
+            result.push('"');
+            result.push_str(after_quote);
+            rest = "";
+        }
+    }
+    result.push_str(rest);
+    result
 }
 
 fn bounded_log_tail(text: &str) -> String {

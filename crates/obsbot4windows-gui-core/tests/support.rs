@@ -67,8 +67,11 @@ fn support_state() -> State {
     state.diagnostics.version = "1.5.0".into();
     state.diagnostics.log_tail = (0..250)
         .map(|line| {
-            if line == 249 {
-                "C:\\Users\\Alice\\profile.json SECRET PRESET SECRET-123 SECRET PRODUCT NAME"
+            if line == 248 {
+                "C:\\Users\\<redacted>\\already.json C:\\Users\\Alice\\profile.json /home/Alice/notes"
+                    .to_string()
+            } else if line == 249 {
+                "command do preset.save {\"name\":\"OLD PRESET\",\"slot\":0} ok C:\\Users\\Alice\\second.json SECRET PRESET SECRET-123 SECRET PRODUCT NAME"
                     .to_string()
             } else {
                 format!("log line {line}")
@@ -156,8 +159,12 @@ fn support_bundle_files_have_manifest_and_redacted_content() {
     }
     let log = &files[5].content;
     assert_eq!(log.lines().count(), 200);
-    assert!(log.contains("log line 248"));
+    assert!(log.contains("log line 247"));
     assert!(log.contains("<redacted>"));
+    assert!(!log.contains("OLD PRESET"));
+    assert!(!log.contains("C:\\Users\\Alice"));
+    assert!(!log.contains("/home/Alice"));
+    assert!(log.matches("C:\\Users\\<redacted>").count() >= 2);
     assert!(files[4].content.contains("saved <redacted>"));
 }
 

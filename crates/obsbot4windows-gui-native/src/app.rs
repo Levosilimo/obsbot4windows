@@ -366,7 +366,7 @@ impl NativeApp {
             self.dispatch_effects(&pending);
         }
         self.reconcile_preview();
-        if command_finished {
+        if command_finished || self.diagnostics_visible() {
             self.refresh_diagnostics();
         }
         self.sync_tray();
@@ -585,6 +585,9 @@ impl NativeApp {
         }
         self.dispatch_effects(&effects);
         self.sync_edit_overlay();
+        if self.diagnostics_visible() {
+            self.refresh_diagnostics();
+        }
         self.sync_a11y();
     }
 
@@ -763,6 +766,9 @@ impl NativeApp {
         let effects = self.state.key_input_mod(virtual_key, shift);
         self.dispatch_effects(&effects);
         self.sync_edit_overlay();
+        if self.diagnostics_visible() {
+            self.refresh_diagnostics();
+        }
         self.sync_a11y();
     }
 
