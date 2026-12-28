@@ -17,5 +17,6 @@ pub mod shell;
 pub mod status;
 pub mod support;
 pub mod theme;
+pub mod updater;
 pub mod view;
 pub mod views;

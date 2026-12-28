@@ -28,7 +28,7 @@ Standard UVC controls use `IAMVideoProcAmp`, `IAMCameraControl` and/or the match
 
 ## Desktop app decision
 
-The desktop app is a native Windows Direct2D/DirectWrite shell over the protocol-2 daemon and Media Foundation preview backend, built from `crates/obsbot4windows-gui-core` (platform-neutral model, layout, views, `Painter`/`Host` contracts and mock tests) plus `crates/obsbot4windows-gui-native` (Win32 window, DWM themes, Direct2D painter, clipboard and file dialogs). The earlier Tauri 2 + Svelte shell remains frozen until native parity and is retired after the migration issues. The app attaches to an existing daemon or hosts `obsbot4linuxd` in-process; the portable daemon and CLI remain for headless use. Preview, tray, autostart, updater and installer are ported issue by issue; a Linux backend is deferred in #35.
+The desktop app is a native Windows Direct2D/DirectWrite shell over the protocol-2 daemon and Media Foundation preview backend, built from `crates/obsbot4windows-gui-core` (platform-neutral model, layout, views, `Painter`/`Host` contracts and mock tests) plus `crates/obsbot4windows-gui-native` (Win32 window, DWM themes, Direct2D painter, clipboard and file dialogs). The earlier Tauri 2 + Svelte `app/` shell was removed after native parity; the native GUI now ships through the NSIS installer, native updater and Windows CI. The app attaches to an existing daemon or hosts `obsbot4linuxd` in-process; the portable daemon and CLI remain for headless use. Preview, tray, autostart, updater and installer are ported issue by issue; a Linux backend is deferred in #35.
 
 ## Quality doctrine for this port
 
@@ -129,7 +129,7 @@ The desktop app is a native Windows Direct2D/DirectWrite shell over the protocol
 - #31: Native control parity for all Tiny 2 Lite panels, gating, confirmations, presets, views and diagnostics.
 - #32: Native tray, autostart, single-instance, window state, updater and embedded daemon lifecycle.
 - #33: Keyboard navigation, accessibility, IME and high-DPI verification for the native shell.
-- #34: Package and update the native GUI, switch CI, and retire the Tauri shell.
+- #34: Package and update the native GUI (NSIS per-user installer, native WinHTTP/minisign updater, tag release artifacts), switch CI to native checks/packaging and remove the Tauri/Svelte `app/` shell.
 - #35: Deferred native Linux GUI backend over the same core/views and `Painter`/`Host` boundary.
 
 ## Risks and unknowns

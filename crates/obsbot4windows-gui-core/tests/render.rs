@@ -112,6 +112,8 @@ impl MockHost {
                     self.events.push(format!("camera-check-report:{json}"))
                 }
                 Effect::ExportSupportBundle => self.events.push("support-bundle".into()),
+                Effect::CheckForUpdates => self.events.push("check-updates".into()),
+                Effect::InstallUpdate => self.events.push("install-update".into()),
                 Effect::CaptureCardThumbnail { cache_key, .. } => {
                     self.events.push(format!("thumbnail:{cache_key}"));
                 }

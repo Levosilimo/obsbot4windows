@@ -5,6 +5,7 @@ use crate::painter::Direct2DPainter;
 use crate::platform;
 use crate::preview::{NativePreview, clear_thumbnails, load_thumbnails};
 use crate::tray::{ShellEvent, ShellQueue, TrayController};
+use crate::updater::{UpdaterEvent, UpdaterQueue, manifest_file_name, spawn_check, spawn_install};
 use crate::window_state::persist_window_placement;
 use accesskit::{
     Action, ActionHandler, ActionRequest, ActivationHandler, NodeId as A11yNodeId, TreeUpdate,
@@ -17,7 +18,7 @@ use obsbot4windows_gui_core::layout::Layout;
 use obsbot4windows_gui_core::model::{Effect, RectF, State, UiCommand};
 use obsbot4windows_gui_core::panels::PanelKind;
 use obsbot4windows_gui_core::preview::PreviewState;
-use obsbot4windows_gui_core::shell::{CloseLifecycle, CloseStep, RELEASES_LINK, tray_state};
+use obsbot4windows_gui_core::shell::{CloseLifecycle, CloseStep, tray_state};
 use obsbot4windows_gui_core::theme::Palette;
 use obsbot4windows_gui_core::view::View;
 use obsbot4windows_gui_core::views::draw_views;
@@ -114,6 +115,7 @@ pub struct NativeApp {
     tray: Option<TrayController>,
     tray_events: Option<ShellQueue>,
     tray_commands: Vec<UiCommand>,
+    updater_events: UpdaterQueue,
 }
 
 impl NativeApp {
@@ -169,6 +171,7 @@ impl NativeApp {
             tray: None,
             tray_events: None,
             tray_commands: Vec::new(),
+            updater_events: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -197,6 +200,102 @@ impl NativeApp {
             }
         }
         self.refresh_diagnostics();
+    }
+
+    pub fn sync_updater(&mut self) {
+        let events: Vec<UpdaterEvent> = {
+            let mut queue = self.updater_events.lock().unwrap();
+            std::mem::take(&mut *queue)
+        };
+        if events.is_empty() {
+            return;
+        }
+        let mut quit_for_install = false;
+        for event in events {
+            match event {
+                UpdaterEvent::CheckDone(result) => {
+                    let message = match &result {
+                        Ok(Some(manifest)) => format!("update check found {}", manifest.version),
+                        Ok(None) => "update check found no manifest".into(),
+                        Err(message) => format!("update check failed: {message}"),
+                    };
+                    self.log.write(&message);
+                    self.state.apply_update_check_finished(result);
+                }
+                UpdaterEvent::DownloadProgress { downloaded, total } => {
+                    self.state.apply_update_progress(downloaded, total);
+                }
+                UpdaterEvent::VerifyStarted { version } => {
+                    self.log
+                        .write(&format!("verifying update {version} signature"));
+                    self.state.update_verify_started(version);
+                }
+                UpdaterEvent::InstallStarted { version } => {
+                    self.log
+                        .write(&format!("launching update installer {version}"));
+                    self.state.update_install_started(version);
+                }
+                UpdaterEvent::InstallLaunched => {
+                    self.log
+                        .write("update installer launched; exiting for update");
+                    quit_for_install = true;
+                }
+                UpdaterEvent::Failed(message) => {
+                    self.log.write(&format!("update failed: {message}"));
+                    self.state.apply_update_failed(message);
+                }
+            }
+        }
+        self.refresh_diagnostics();
+        self.sync_tray();
+        self.request_redraw();
+        if quit_for_install {
+            self.quit();
+        }
+    }
+
+    fn start_update_check(&mut self) {
+        if let Some(reason) = self.state.update_check_disable_reason() {
+            self.state.error = Some(reason);
+            self.request_redraw();
+            return;
+        }
+        self.log.write("checking for updates");
+        self.state.update_check_started();
+        spawn_check(self.hwnd, Arc::clone(&self.updater_events));
+        self.refresh_diagnostics();
+        self.sync_tray();
+        self.request_redraw();
+    }
+
+    fn start_update_install(&mut self) {
+        if let Some(reason) = self.state.update_install_disable_reason() {
+            self.state.error = Some(reason);
+            self.request_redraw();
+            return;
+        }
+        let Some(manifest) = self.state.update.manifest.clone() else {
+            self.state
+                .apply_update_failed("no update manifest is available");
+            self.request_redraw();
+            return;
+        };
+        let version = manifest.version.clone();
+        let destination = self.paths.updates_dir().join(manifest_file_name(&manifest));
+        self.log.write(&format!(
+            "downloading update {version} from {}",
+            manifest.url
+        ));
+        self.state.update_download_started(version);
+        spawn_install(
+            self.hwnd,
+            Arc::clone(&self.updater_events),
+            manifest,
+            destination,
+        );
+        self.refresh_diagnostics();
+        self.sync_tray();
+        self.request_redraw();
     }
 
     pub fn sync_backend(&mut self) {
@@ -763,11 +862,8 @@ impl NativeApp {
                 let next = !crate::autostart::autostart_enabled();
                 self.set_autostart(next);
             }
-            "updates" => {
-                self.log
-                    .write("tray check for updates: opening releases page");
-                self.open_url(RELEASES_LINK);
-            }
+            "updates" => self.start_update_check(),
+            "updates-install" => self.start_update_install(),
             "quit" => self.quit(),
             other if other.starts_with("tracking:") => {
                 let mode = other["tracking:".len()..].to_string();
@@ -920,6 +1016,8 @@ impl NativeApp {
                 Effect::ImportProfile => self.import_profile(),
                 Effect::SaveCameraCheckReport(json) => self.save_camera_check_report(json),
                 Effect::ExportSupportBundle => self.export_support_bundle(),
+                Effect::CheckForUpdates => self.start_update_check(),
+                Effect::InstallUpdate => self.start_update_install(),
                 Effect::Redraw => self.request_redraw(),
                 Effect::Command(command) => self.send_command(command.clone()),
             }

@@ -1,7 +1,6 @@
 [workspace]
 resolver = "3"
 members = [
-    "app/src-tauri",
     "crates/obsbot-device",
     "crates/obsbot-gates",
     "crates/obsbot-windows",
@@ -12,6 +11,7 @@ members = [
     "crates/obsbot4windows-gui-bridge",
     "crates/obsbot4windows-gui-core",
     "crates/obsbot4windows-gui-native",
+    "crates/obsbot4windows-updater-sign",
 ]
 
 [workspace.package]

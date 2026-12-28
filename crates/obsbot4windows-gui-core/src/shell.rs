@@ -42,6 +42,8 @@ pub struct TrayState {
     pub tracking_modes: Vec<TrayChoice>,
     pub presets: Vec<TrayChoice>,
     pub stop_tracking_enabled: bool,
+    pub update_available: Option<String>,
+    pub update_busy: bool,
     pub icon_state: TrayIconState,
 }
 
@@ -156,6 +158,8 @@ pub fn tray_state(state: &State) -> TrayState {
         tracking_modes,
         presets,
         stop_tracking_enabled,
+        update_available: state.update.available_version().map(str::to_string),
+        update_busy: state.update.busy(),
         icon_state,
     }
 }

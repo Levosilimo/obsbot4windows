@@ -39,6 +39,10 @@ impl AppPaths {
     pub fn support_dir(&self) -> PathBuf {
         self.root.join("support")
     }
+
+    pub fn updates_dir(&self) -> PathBuf {
+        self.root.join("updates")
+    }
 }
 
 pub fn wall_clock_ms() -> u64 {

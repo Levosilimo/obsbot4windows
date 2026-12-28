@@ -171,11 +171,24 @@ fn build_tray_menu(view: &TrayState, autostart: bool) -> Result<Menu, String> {
     );
     let autostart_item =
         CheckMenuItem::with_id("autostart", "Start with Windows", true, autostart, None);
-    let updates = MenuItem::with_id("updates", "Check for updates", true, None);
+    let updates_label = if view.update_busy {
+        "Updating…"
+    } else {
+        "Check for updates"
+    };
+    let updates = MenuItem::with_id("updates", updates_label, !view.update_busy, None);
     let quit = MenuItem::with_id("quit", "Quit", true, None);
     let separator_one = PredefinedMenuItem::separator();
     let separator_two = PredefinedMenuItem::separator();
     let separator_three = PredefinedMenuItem::separator();
+    let install_update = view.update_available.as_ref().map(|version| {
+        MenuItem::with_id(
+            "updates-install",
+            format!("Install update v{version}"),
+            !view.update_busy,
+            None,
+        )
+    });
     for item in [
         &show as &dyn IsMenuItem,
         &status,
@@ -186,10 +199,13 @@ fn build_tray_menu(view: &TrayState, autostart: bool) -> Result<Menu, String> {
         &stop_tracking,
         &separator_two,
         &autostart_item,
-        &updates,
-        &separator_three,
-        &quit,
     ] {
+        menu.append(item).map_err(|error| error.to_string())?;
+    }
+    if let Some(item) = &install_update {
+        menu.append(item).map_err(|error| error.to_string())?;
+    }
+    for item in [&updates as &dyn IsMenuItem, &separator_three, &quit] {
         menu.append(item).map_err(|error| error.to_string())?;
     }
     Ok(menu)

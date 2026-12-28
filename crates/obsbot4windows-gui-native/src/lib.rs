@@ -23,6 +23,8 @@ mod support;
 #[cfg(windows)]
 mod tray;
 #[cfg(windows)]
+mod updater;
+#[cfg(windows)]
 mod window_state;
 
 #[cfg(windows)]

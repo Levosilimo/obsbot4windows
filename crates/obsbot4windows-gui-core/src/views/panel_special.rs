@@ -363,6 +363,22 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
         ),
     ));
     lines.push((
+        "Updates".into(),
+        format!(
+            "{} · current {}",
+            view.state.update.summary(),
+            view.state.update.current_version
+        ),
+    ));
+    if let Some(manifest) = &view.state.update.manifest {
+        if let Some(date) = &manifest.pub_date {
+            lines.push(("Update published".into(), date.clone()));
+        }
+        if let Some(notes) = &manifest.notes {
+            lines.push(("Update notes".into(), abbreviate(notes, 140)));
+        }
+    }
+    lines.push((
         "Log path".into(),
         if data.log_path.is_empty() {
             "—".into()
@@ -457,6 +473,15 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
             150.0,
         ),
         (Hit::DiagnosticsOpenLink(2), "Open releases".into(), 140.0),
+        (Hit::UpdateCheck, "Check for updates".into(), 150.0),
+        (
+            Hit::UpdateInstall,
+            view.state
+                .update
+                .install_label()
+                .unwrap_or_else(|| "Install update".into()),
+            165.0,
+        ),
         (
             Hit::ExportSupportBundle,
             "Export support bundle".into(),

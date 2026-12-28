@@ -3,6 +3,7 @@ use crate::app_log::{AppLog, AppPaths};
 use crate::backend::BACKEND_MESSAGE;
 use crate::preview::PREVIEW_MESSAGE;
 use crate::tray::SHELL_MESSAGE;
+use crate::updater::UPDATER_MESSAGE;
 use crate::window_state::{minimum_track_size, window_startup_bounds};
 use obsbot4windows_gui_core::host::Host;
 use std::ffi::c_void;
@@ -462,6 +463,10 @@ unsafe extern "system" fn wndproc(
             }
             value if value == BACKEND_MESSAGE => {
                 app.sync_backend();
+                LRESULT(0)
+            }
+            value if value == UPDATER_MESSAGE => {
+                app.sync_updater();
                 LRESULT(0)
             }
             WM_DESTROY => {

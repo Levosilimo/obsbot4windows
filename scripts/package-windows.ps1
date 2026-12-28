@@ -28,7 +28,7 @@ if (Test-Path -LiteralPath $stage) {
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
-foreach ($binary in @("obsbot4windows.exe", "obsbot4windowsd.exe")) {
+foreach ($binary in @("obsbot4windows.exe", "obsbot4windowsd.exe", "obsbot4windows-gui.exe")) {
     $from = Join-Path $target $binary
     if (-not (Test-Path -LiteralPath $from -PathType Leaf)) {
         throw "missing built binary: $from"

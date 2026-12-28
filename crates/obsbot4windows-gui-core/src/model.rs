@@ -8,6 +8,7 @@ use crate::preset_cards::{
 };
 use crate::preview::{PreviewData, PreviewSnapshotData, PreviewState};
 use crate::shell::DiagnosticsData;
+use crate::updater::{UpdateData, UpdateManifest};
 use obsbot_proto::values::{number, rounded};
 use obsbot_proto::{Description, Device, State as ProtoState};
 use serde_json::{Value, json};
@@ -39,6 +40,8 @@ pub enum Hit {
     OverlayApply,
     OverlayReset,
     OverlayCancel,
+    UpdateCheck,
+    UpdateInstall,
     ApplyExposure,
     Nav(usize),
     OverviewReset,
@@ -220,6 +223,8 @@ pub enum Effect {
     ImportProfile,
     SaveCameraCheckReport(String),
     ExportSupportBundle,
+    CheckForUpdates,
+    InstallUpdate,
     CaptureCardThumbnail {
         kind: CardKind,
         key: u32,
@@ -358,6 +363,7 @@ pub struct State {
     pub gimbal_pad: RectF,
     pub preview: PreviewData,
     pub overlay: OverlayState,
+    pub update: UpdateData,
     pub panels: Vec<PanelData>,
     pub panel_index: usize,
     pub panel_setting_paths: Vec<String>,
@@ -454,6 +460,7 @@ impl State {
             gimbal_pad: RectF::default(),
             preview: PreviewData::default(),
             overlay: OverlayState::default(),
+            update: UpdateData::default(),
             panels: crate::panels::panel_defs(None),
             panel_index: 0,
             panel_setting_paths: Vec::new(),
@@ -631,6 +638,8 @@ impl State {
             Hit::OverlayGrip(handle) => self.overlay_handle_disable_reason(handle),
             Hit::OverlayApply => self.overlay_apply_disable_reason(),
             Hit::OverlayReset | Hit::OverlayCancel => self.overlay_reset_disable_reason(),
+            Hit::UpdateCheck => self.update_check_disable_reason(),
+            Hit::UpdateInstall => self.update_install_disable_reason(),
             Hit::ExportSupportBundle => None,
             Hit::CopySupportBundlePath => self
                 .support_bundle
@@ -1675,6 +1684,23 @@ impl State {
             }
             Hit::OverlayApply => return self.overlay_apply(),
             Hit::OverlayReset | Hit::OverlayCancel => return self.overlay_reset(),
+            Hit::UpdateCheck => {
+                if let Some(reason) = self.update_check_disable_reason() {
+                    return self.fail_local(reason);
+                }
+                self.update_check_started();
+                return vec![Effect::CheckForUpdates, Effect::Redraw];
+            }
+            Hit::UpdateInstall => {
+                if let Some(reason) = self.update_install_disable_reason() {
+                    return self.fail_local(reason);
+                }
+                let Some(version) = self.update.available_version().map(str::to_string) else {
+                    return self.fail_local("no update available; check for updates first".into());
+                };
+                self.update_download_started(version);
+                return vec![Effect::InstallUpdate, Effect::Redraw];
+            }
             Hit::DiagnosticsAutostart => {
                 let next = !self.diagnostics.autostart;
                 self.last_event = format!("setting Start with Windows to {next}");
@@ -1856,6 +1882,81 @@ impl State {
     pub fn apply_support_bundle_failed(&mut self, message: String) {
         self.error = Some(format!("support bundle export failed: {message}"));
         self.record_event(format!("support bundle failed: {message}"));
+    }
+
+    pub fn update_check_disable_reason(&self) -> Option<String> {
+        self.update
+            .busy()
+            .then(|| "update already in progress".to_string())
+    }
+
+    pub fn update_install_disable_reason(&self) -> Option<String> {
+        if let Some(reason) = self.update_check_disable_reason() {
+            return Some(reason);
+        }
+        self.update
+            .available_version()
+            .is_none()
+            .then(|| "no update available; check for updates first".to_string())
+    }
+
+    pub fn update_check_started(&mut self) {
+        self.error = None;
+        self.update.check_started();
+        self.last_event = "checking for updates".into();
+        self.record_event("update check started");
+    }
+
+    pub fn apply_update_check_finished(&mut self, result: Result<Option<UpdateManifest>, String>) {
+        let event = match &result {
+            Ok(Some(manifest)) => format!("update check result {}", manifest.version),
+            Ok(None) => "update check up to date".into(),
+            Err(message) => format!("update check failed: {message}"),
+        };
+        self.update.check_finished(result);
+        self.last_event = event.clone();
+        self.record_event(event);
+    }
+
+    pub fn update_download_started(&mut self, version: impl Into<String>) {
+        let version = version.into();
+        self.update.download_started(version.clone());
+        self.last_event = format!("downloading update {version}");
+        self.record_event(format!("update download started {version}"));
+    }
+
+    pub fn apply_update_progress(&mut self, downloaded: u64, total: Option<u64>) {
+        self.update.download_progress(downloaded, total);
+        self.last_event = self.update.summary();
+    }
+
+    pub fn update_verify_started(&mut self, version: impl Into<String>) {
+        let version = version.into();
+        self.update.verify_started(version.clone());
+        self.last_event = format!("verifying update {version}");
+        self.record_event(format!("update verify started {version}"));
+    }
+
+    pub fn update_install_started(&mut self, version: impl Into<String>) {
+        let version = version.into();
+        self.update.install_started(version.clone());
+        self.last_event = format!("installing update {version}");
+        self.record_event(format!("update install started {version}"));
+    }
+
+    pub fn apply_update_installed(&mut self, version: impl Into<String>) {
+        let version = version.into();
+        self.update.installed(version.clone());
+        self.last_event = format!("update {version} installed");
+        self.record_event(format!("update installed {version}"));
+    }
+
+    pub fn apply_update_failed(&mut self, message: impl Into<String>) {
+        let message = message.into();
+        self.error = Some(format!("update failed: {message}"));
+        self.update.failed(message.clone());
+        self.last_event = format!("update failed: {message}");
+        self.record_event(format!("update failed: {message}"));
     }
 
     pub fn support_bundle_path(&self) -> Option<&str> {

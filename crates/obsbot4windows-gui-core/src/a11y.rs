@@ -315,6 +315,11 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::DiagnosticsCopyCheckReport => "Copy camera check report".into(),
         Hit::ExportSupportBundle => "Export support bundle".into(),
         Hit::CopySupportBundlePath => "Copy support bundle path".into(),
+        Hit::UpdateCheck => "Check for updates".into(),
+        Hit::UpdateInstall => state
+            .update
+            .install_label()
+            .unwrap_or_else(|| "Install update".into()),
         Hit::CardSaveCurrent(kind) => format!("Save current {}", kind.singular().to_lowercase()),
         Hit::CardRecall(kind, key) => format!(
             "{} {} {}",
@@ -400,6 +405,23 @@ pub fn hit_tooltip(state: &State, hit: Hit) -> String {
         }
         Hit::OverlayReset | Hit::OverlayCancel => {
             lines.push("Discards the draft and restores the current readback".into());
+        }
+        Hit::UpdateCheck => {
+            lines.push(format!("Current version {}", state.update.current_version));
+            lines.push(format!("Endpoint {}", crate::updater::UPDATE_ENDPOINT));
+            if let Some(reason) = state.update_check_disable_reason() {
+                lines.push(reason);
+            }
+        }
+        Hit::UpdateInstall => {
+            if let Some(reason) = state.update_install_disable_reason() {
+                lines.push(reason);
+            } else {
+                lines.push(
+                    "Downloads to a temporary installer, verifies the minisign signature against the bundled public key, then launches the signed installer"
+                        .into(),
+                );
+            }
         }
         Hit::BrightnessSlider => {
             if let Some(field) = state.field("image.brightness") {

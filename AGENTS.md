@@ -18,7 +18,7 @@ Repository: `Levosilimo/obsbot4windows`, a Windows port of `hellwand/obsbot4linu
 - `cargo fmt --check`
 - `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - `cargo test --workspace --locked`
-- On Windows: the same three commands with the MSVC toolchain, plus `npm ci`, `npm run check`, `npm test` and `npm run build` in `app/` before cargo clippy/test so the Tauri context has `app/dist`; build the production desktop app with `npm run tauri build` in `app/` for installers and updater artifacts, or `npm run tauri build -- --no-bundle` for a quick desktop compile (plain `cargo build` embeds the dev URL). The NSIS build expects `scripts/prepare-desktop.ps1` and signing expects `TAURI_SIGNING_PRIVATE_KEY`/`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+- On Windows: the same three commands with the MSVC toolchain. Native release binaries are built with `cargo build --release --locked --bins -p obsbot4windows -p obsbot4windows-gui-native -p obsbot4windows-updater-sign`; `scripts/package-desktop.ps1` stages the payload, builds the NSIS installer with `makensis`, optionally Authenticode-signs binaries/installer, signs the updater `.sig` with `obsbot4windows-updater-sign` (expects `TAURI_SIGNING_PRIVATE_KEY`/`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), verifies it against `UPDATE_PUBLIC_KEY`, and writes `latest.json`.
 - `lefthook` pre-commit runs format, clippy, the doctrine gates and aislop; the full `cargo test --workspace --locked` runs on pre-push and in CI. `bunx @commitlint/cli@21 --edit <file>` checks the message; `bunx block-no-verify` forbids bypasses.
 
 ## Module map
@@ -82,38 +82,14 @@ Port-owned crates:
 - `crates/obsbot4windows/src/bin/obsbot4windowsd.rs` - Windows daemon entry point: arguments, fake mode, console Ctrl handler and clean shutdown.
 - `crates/obsbot4windows/src/bin/obsbot4windows.rs` - Windows CLI entry point dispatching to the shared command-line library.
 - `crates/obsbot4windows/tests/cli.rs` - CLI integration tests over the local IPC endpoint: commands, JSON output, watch events and error paths.
-- `scripts/prepare-desktop.ps1` - stages the desktop sidecar `obsbot4windows.exe` and license for the Tauri NSIS build.
+- `scripts/prepare-desktop.ps1` - stages the native desktop installer payload (`obsbot4windows-gui.exe`, `obsbot4windows.exe`, `obsbot4windowsd.exe` and docs).
 - `scripts/package-desktop.ps1` - collects the NSIS installer, updater signature, `.sig` and `latest.json` into `dist/`.
 - `scripts/sign-windows.ps1` - optional Authenticode signing of binaries before bundling and the installer after bundling, refreshing the updater signature.
 - `scripts/package-windows.ps1` - Windows packaging: version from `cargo metadata`, portable zip with docs and internal `SHA256SUMS.txt`, plus external checksums for all release assets.
-- `.github/workflows/windows.yml` - Windows CI: frontend checks, fmt, clippy, workspace tests, release CLI build, sidecar staging, NSIS/updater build, optional signing, packaging, artifact upload and tag release asset publication.
+- `.github/workflows/windows.yml` - Windows CI: selective path classifier, fmt, clippy, workspace tests, native release build, NSIS packaging, optional Authenticode signing, updater signing/verification, artifact upload and tag release asset publication.
 
 Desktop app (#13):
 
-- `app/src-tauri/Cargo.toml` - Tauri desktop package `obsbot4windows-gui`, Windows-gated Tauri dependencies and workspace members shared with the daemon.
-- `app/src-tauri/build.rs` - runs `tauri-build::build()` on Windows only.
-- `app/src-tauri/tauri.conf.json` - Tauri 2 product, window, CSP, frontend build commands, updater public key/endpoint and NSIS bundle metadata.
-- `app/src-tauri/installer/hooks.nsh` - NSIS hooks that stop the app and daemon before install/uninstall, clear autostart values and refresh shell icons.
-- `app/src-tauri/capabilities/default.json` - main-window capability with core permissions.
-- `app/src-tauri/icons/32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico` - generated application icons.
-- `app/src-tauri/src/lib.rs` - crate root exposing the bridge and Windows `run` entry.
-- `app/src-tauri/src/main.rs` - binary entry point calling the Windows app entry and rejecting other platforms.
-- `app/src-tauri/src/bridge.rs` - re-export of the shared `obsbot4windows-gui-bridge` crate for the frozen Tauri shell.
-- `app/src-tauri/src/desktop.rs` - Windows-only Tauri commands (`bridge_hello`, `bridge_get`, `bridge_set`, `bridge_do`, `preview_status`, `preview_start`, `preview_stop`, `preview_snapshot`, `diagnostics_info`, `check_update`, `install_update`, `set_autostart`, `open_external_link`), single-instance/autostart/window-state/updater plugins, tray icon and menus, close-to-tray, watch-thread state sync, event emission and app lifecycle.
-- `app/src-tauri/src/updater.rs` - updater check/install bridge over `tauri-plugin-updater`, typed update info and shutdown-before-install handling.
-- `app/src-tauri/src/diagnostics.rs` - app version, bounded application log, sanitized devices report, project link allow-list and Windows shell open.
-- `app/src-tauri/src/preview.rs` - Tauri preview controller over the shared manager, mock/real source selection, status events, PNG conversion only for the frozen Tauri data-URL frame event, and typed start/stop/snapshot replies.
-- `app/src-tauri/src/tray_model.rs` - tray status, tooltip, wake/sleep, tracking-mode and preset view model built from bridge events, with unit tests.
-- `app/src-tauri/src/window_fit.rs` - work-area window clamping helper for high DPI and small desktops, with unit tests.
-- `app/package.json`, `app/package-lock.json` - Vite + Svelte 5 + TypeScript frontend dependencies and scripts (`check`, `test`, `build`).
-- `app/vite.config.ts`, `app/svelte.config.js`, `app/tsconfig.json`, `app/index.html` - frontend build, Vitest, type-check and JSON fixture configuration.
-- `app/src/main.ts` - Svelte mount point.
-- `app/src/App.svelte`, `app/src/styles.css` - generated Overview, grouped control panels, Devices, Describe, Preview and Diagnostics views with live state, gating, confirmations, autostart toggle, report/log copy and disconnect handling over the protocol bridge.
-- `app/src/SettingRow.svelte`, `app/src/FieldControl.svelte`, `app/src/ActionCard.svelte`, `app/src/PromptModal.svelte` - setting/action editors, typed controls, validation and confirmation prompts.
-- `app/src/GimbalPad.svelte` - interactive gimbal pad (click/drag release-to-move, arrow-key nudges, hold-to-jog and safety stop) wired to `gimbal.move`/`gimbal.turn`/`gimbal.stop` and the tracking-step prompt.
-- `app/src/labels.ts`, `app/src/logic.ts`, `app/src/gimbal.ts` - Tiny 2 Lite labels, help text, enum value labels, panel generation, validation, gating and display logic; gimbal geometry, bounds, command construction and jog session safety.
-- `app/src/logic.test.ts`, `app/src/gimbal.test.ts` - Vitest tests over the real Tiny 2 Lite description, labels, gating, validation, drafts, action parameters and display formatting, plus gimbal geometry/nudge/command/jog-session tests.
-- `app/src/api.ts`, `app/src/types.ts` - Tauri invoke/listen wrappers and protocol 2 TypeScript types.
 
 Native GUI migration (#28):
 
@@ -176,7 +152,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light`/`--dark` (default follows the Windows theme), `--no-preview` and `--fake` (through the shared bridge parser), plus the daemon endpoint.
 - `crates/obsbot4windows-gui-native/src/app.rs` - native app state, Direct2D paint pass, event dispatch, daemon command sending, Host implementation, clipboard and file dialogs.
 - `crates/obsbot4windows-gui-native/src/backend.rs` - daemon bridge worker thread: attach/embedded daemon, initial hello/state, live watch subscription, command execution and backend event queue.
-- `crates/obsbot4windows-gui-bridge/Cargo.toml` - shared protocol-2 daemon bridge crate used by both the native and frozen Tauri GUIs.
+- `crates/obsbot4windows-gui-bridge/Cargo.toml` - shared protocol-2 daemon bridge crate used by the native GUI.
 - `crates/obsbot4windows-gui-bridge/src/lib.rs` - daemon endpoint attachment or embedded fake/real daemon, hello/get/set/do replies, event watch loop with interruptible receiver, fake CLI argument parser and bridge tests.
 - `crates/obsbot4windows-gui-bridge/tests/native_state.rs` - real fake-daemon integration tests driving the native core `State` through hello/state/live-pose, write/action readback, pending/error and disconnect cleanup.
 - `crates/obsbot4windows-gui-native/src/platform.rs` - Win32 window, DWM dark/light theme, DPI handling, message loop and input dispatch.
@@ -190,6 +166,14 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-native/src/ime.rs` - native Win32 `EDIT` input overlay for modal fields with IME/clipboard/selection support and key interception.
 - `crates/obsbot4windows-gui-native/src/painter.rs` - Direct2D/DirectWrite `Painter` implementation, preview bitmap upload and BGRA conversion.
 - `crates/obsbot4windows-gui-native/src/preview.rs` - `NativePreview` wrapping the shared `PreviewManager` with mock/real source selection, raw RGBA/status sink handoff to `PreviewData`, blocking/conflict notes, explicit snapshot directory, explicit thumbnail PNG capture/load/clear/64-file prune under `%APPDATA%\dev.levosilimo.obsbot4windows\thumbnails` and unit tests.
+- `crates/obsbot4windows-gui-core/tests/updater.rs` - updater manifest, fixture signature/version verification, state lifecycle, a11y, Diagnostics and tray tests.
+- `crates/obsbot4windows-gui-core/src/updater.rs` - platform-neutral updater manifest/version/signature verification and update status state.
+- `crates/obsbot4windows-gui-native/src/updater.rs` - native updater worker over WinHTTP: check `latest.json`, download installer with progress, verify minisign signature/version, launch silent installer and queue events for the app.
+- `crates/obsbot4windows-updater-sign/Cargo.toml` - workspace tool crate for signing and verifying updater installer signatures.
+- `crates/obsbot4windows-updater-sign/src/main.rs` - Tauri-compatible minisign signer (`--app-version` trusted comment, base64 `.sig`) and `--verify` command used by packaging.
+- `packaging/windows/installer.nsi` - per-user NSIS installer script (payload, shortcuts, uninstall entry, autostart preservation/removal, process shutdown hooks).
+- `scripts/package-desktop.ps1` - builds the native installer, signs/verifies updater signature and writes `latest.json`.
+- `scripts/sign-windows.ps1` - optional Authenticode signing for release binaries/installer plus updater `.sig` creation through `obsbot4windows-updater-sign`.
 
 ## Hardware
 

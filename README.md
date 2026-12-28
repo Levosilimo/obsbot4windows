@@ -85,54 +85,55 @@ OBS, Teams or a browser from using the camera. Other OBSBOT cameras are listed a
 
 ### Requirements and download
 
-- Windows 10 or 11, x64, with WebView2 (the installer embeds the bootstrapper when a system WebView2 runtime is missing).
+- Windows 10 or 11, x64. The native Direct2D GUI and the CLI are a single-process native
+  application with no WebView2 or other browser runtime dependency.
 - Download the latest release from the
   [releases](https://github.com/Levosilimo/obsbot4windows/releases) page (or the `windows`
   workflow artifact of the build run):
   - `obsbot4windows-<version>-windows-x86_64-setup.exe` - per-user NSIS installer, no admin
-    required. It installs `obsbot4windows-gui.exe` and `obsbot4windows.exe` into
-    `%LOCALAPPDATA%\OBSBot4Windows`, adds a Start Menu entry and an uninstaller, and offers
-    Start with Windows. The GUI tray and Diagnostics screen can check for updates; the
-    updater downloads a signed installer and runs it passively after confirmation.
+    required. It installs `obsbot4windows-gui.exe`, `obsbot4windows.exe` and
+    `obsbot4windowsd.exe` into `%LOCALAPPDATA%\Programs\OBSBot4Windows`, adds Start Menu
+    entries and an uninstaller, and offers Start with Windows (silent updates preserve the
+    existing autostart choice; uninstall removes it). The tray and Diagnostics screen can
+    check for updates; the native updater downloads the signed installer to `%APPDATA%`, verifies
+    its minisign signature and version binding against the bundled public key, then launches it
+    silently and exits.
   - `obsbot4windows-<version>-windows-x86_64-setup.exe.sig` and `latest.json` - updater
     signature and manifest. Updates are verified with the minisign public key embedded in
-    `app/src-tauri/tauri.conf.json`; the signature also binds the app version.
-  - `obsbot4windows-<version>-windows-x86_64.zip` - portable CLI/headless package with
-    `obsbot4windowsd.exe`, `obsbot4windows.exe`, `README.md`, `LICENSE`, `CHANGELOG.md` and
-    its own `SHA256SUMS.txt`.
+    `crates/obsbot4windows-gui-core/src/updater.rs`; the signature binds the app version.
+  - `obsbot4windows-<version>-windows-x86_64.zip` - portable package with
+    `obsbot4windows-gui.exe`, `obsbot4windowsd.exe`, `obsbot4windows.exe`, `README.md`, `LICENSE`,
+    `CHANGELOG.md` and its own `SHA256SUMS.txt`.
   - `SHA256SUMS.txt` - SHA-256 checksums for every release asset.
 - The installer is unsigned unless the repository Authenticode secrets are configured;
   Windows SmartScreen may warn on first run and Smart App Control may block it. Check
   `SHA256SUMS.txt` before running any downloaded file.
 
-To build and package from source (Rust 1.94 or newer with the MSVC toolchain, Node.js and
-PowerShell):
+To build and package from source (Rust 1.94 or newer with the MSVC toolchain, PowerShell and
+NSIS on the packaging host):
 
 ```powershell
-cargo build --release --locked -p obsbot4windows --bins
-.\scripts\prepare-desktop.ps1
+cargo build --release --locked --bins -p obsbot4windows -p obsbot4windows-gui-native -p obsbot4windows-updater-sign
 $env:TAURI_SIGNING_PRIVATE_KEY = "C:\path\to\private-key"
 $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "<key password>"
-Push-Location app
-npm ci
-npm run tauri build
-Pop-Location
-.\scripts\package-desktop.ps1   # writes dist\...-setup.exe, .sig and latest.json
+.\scripts\package-desktop.ps1   # stages, signs, builds NSIS installer, writes .sig and latest.json
 .\scripts\package-windows.ps1    # writes dist\obsbot4windows-<version>-windows-x86_64.zip
 ```
 
 Optional Authenticode signing reads `WINDOWS_CERTIFICATE_PFX_BASE64` and
-`WINDOWS_CERTIFICATE_PASSWORD`: run `scripts\sign-windows.ps1 -Stage binaries` before
-`npm run tauri build` and `scripts\sign-windows.ps1 -Stage installer` after it. The installer
-step re-signs the installer and refreshes its updater signature. Without those variables both
-steps leave the binaries unsigned.
+`WINDOWS_CERTIFICATE_PASSWORD`: `scripts\package-desktop.ps1` signs the release binaries
+before bundling and the installer after, then creates the updater signature with the bundled
+`obsbot4windows-updater-sign` tool (`--app-version`, trusted-comment version binding, base64
+`.sig`) and verifies it against the embedded public key. Without the certificate variables the
+binaries and installer stay unsigned; the updater signature is always required.
 
-GitHub Actions `.github/workflows/windows.yml` runs the frontend checks, formatting, clippy,
-the workspace tests, release CLI build, sidecar staging, Tauri NSIS and updater build,
-optional Authenticode signing, and both packaging steps on `windows-latest`. It uploads the
-installer, `.sig`, `latest.json`, portable zip and `SHA256SUMS.txt` as an artifact, and on a
-`v*.*.*` tag verifies the tag matches the Cargo version, verifies the checksums and publishes
-those assets to the GitHub release. Configure `TAURI_SIGNING_PRIVATE_KEY` and
+GitHub Actions `.github/workflows/windows.yml` uses a path classifier (docs-only pushes skip
+the native verify and package jobs) and runs formatting, clippy, nextest workspace tests and
+doctests in `verify`; `package` builds the native release binaries, ensures NSIS is installed,
+runs `package-desktop.ps1` and `package-windows.ps1`, and uploads the installer, `.sig`,
+`latest.json`, portable zip and `SHA256SUMS.txt` as an artifact. On a `v*.*.*` tag it verifies
+the tag matches the Cargo version, checks the checksums and publishes those assets to the
+GitHub release. Configure `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` as repository secrets for a signed update build;
 Authenticode signing additionally uses `WINDOWS_CERTIFICATE_PFX_BASE64` and
 `WINDOWS_CERTIFICATE_PASSWORD`.
@@ -179,7 +180,33 @@ protocol on Windows when invoked from a source build.
 
 ### Native desktop GUI
 
-The native Direct2D desktop shell (`obsbot4windows-gui-native`, under migration from the frozen Tauri shell in `app/` until packaging lands in #34) builds its sidebar and panels from the connected camera's `describe` response. Every described setting and action is reachable in grouped panels: settings render as dense rows with typed controls (on/off toggles, enum chips, number steppers with Apply, Clear for nullable leaves, string fields, composite range/pose/point/box editors and read-only values) and show units, constraints, requirements, pending readback and daemon-echo states. Actions render with their described parameters (number/string/bool/enum and composite forms, required markers and Clear), warning/destructive confirmation prompts, asleep/read-only/requirement gating and error messages. **Devices**, **Description** and **Diagnostics** views inspect the daemon and device; Diagnostics includes the current revision, pending/unread/error state and a bounded recent-event trail that records each state revision with the leaves that changed. The preview and gimbal pad from the sections below remain available in the shell. The native shell also lives in the system tray with state-aware icon, tooltip and menu actions (Show, status, Wake/Sleep, tracking mode, preset recall, Stop tracking, Start with Windows, Check for updates, Quit), closes to the tray with a one-time notice, restores saved window bounds with high-DPI work-area clamping, starts minimized with `--minimized` for the current-user Run autostart entry, enforces single-instance focus, writes a bounded log under `%APPDATA%\dev.levosilimo.obsbot4windows\logs\obsbot4windows-gui.log`, and exposes Diagnostics with the version, log path/tail, sanitized device report copy, autostart toggle and allow-listed README/limitations/releases links; tray Quit stops a live preview and an owned embedded daemon. Build it from a Windows checkout with `cargo run --release -p obsbot4windows-gui-native` (add `-- --fake fake-a` for the fake device, `--light` for the light palette, `--no-preview` to disable preview or `--minimized` to start hidden in the tray); it attaches to the daemon pipe or embeds the daemon when none is running.
+The desktop shell is the native Direct2D/DirectWrite application `obsbot4windows-gui.exe`
+(source package `obsbot4windows-gui-native`); the earlier Tauri/Svelte `app/` frontend has been
+removed. It builds its sidebar and panels from the connected camera's `describe` response.
+Every described setting and action is reachable in grouped panels: settings render as dense
+rows with typed controls (on/off toggles, enum chips, number steppers with Apply, Clear for
+nullable leaves, string fields, composite range/pose/point/box editors and read-only values)
+and show units, constraints, requirements, pending readback and daemon-echo states. Actions
+render with their described parameters (number/string/bool/enum and composite forms, required
+markers and Clear), warning/destructive confirmation prompts, asleep/read-only/requirement
+gating and error messages. **Devices**, **Description** and **Diagnostics** views inspect the
+daemon and device; Diagnostics includes the current revision, pending/unread/error state, a
+bounded recent-event trail that records each state revision with the leaves that changed,
+update status/check/install controls, profile export/import and sanitized support-bundle export.
+The preview and gimbal pad from the sections below are part of the shell. The native shell also
+lives in the system tray with state-aware icon, tooltip and menu actions (Show, status,
+Wake/Sleep, tracking mode, preset recall, Stop tracking, Start with Windows, Check for updates,
+Install update when available, Quit), closes to the tray with a one-time notice, restores saved
+window bounds with high-DPI work-area clamping, starts minimized with `--minimized` for the
+current-user Run autostart entry, enforces single-instance focus, writes a bounded log under
+`%APPDATA%\dev.levosilimo.obsbot4windows\logs\obsbot4windows-gui.log`, and exposes
+Diagnostics with the version, log path/tail, sanitized device report copy, autostart toggle,
+allow-listed README/limitations/releases links and the native updater. Tray Quit stops a live
+preview and an owned embedded daemon. Build it from a Windows checkout with
+`cargo run --release -p obsbot4windows-gui-native --bin obsbot4windows-gui` (add
+`-- --fake fake-a` for the fake device, `--light` for the light palette, `--no-preview` to
+disable preview or `--minimized` to start hidden in the tray); it attaches to the daemon pipe
+or embeds the daemon when none is running.
 
 ### Desktop preview
 
