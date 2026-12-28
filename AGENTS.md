@@ -155,7 +155,13 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-native/Cargo.toml` - Windows Direct2D/DirectWrite shell package with the shared preview backend.
 - `crates/obsbot4windows-gui-native/src/lib.rs` - Windows entry export and non-Windows stub.
 - `crates/obsbot4windows-gui-native/src/main.rs` - native GUI binary entry parsing `--light`/`--dark` (default follows the Windows theme), `--no-preview` and `--fake` (through the shared bridge parser), plus the daemon endpoint.
-- `crates/obsbot4windows-gui-native/src/app.rs` - native app state, Direct2D paint pass, event dispatch, daemon command sending, Host implementation, clipboard and file dialogs.
+- `crates/obsbot4windows-gui-native/src/app/mod.rs` - native app state and construction, Direct2D paint pass, backend event sync, window sizing, pointer/keyboard input dispatch, Host implementation, clipboard/file dialog hooks and on-air app filtering.
+- `crates/obsbot4windows-gui-native/src/app/editor.rs` - native EDIT overlay sync, settings search/editor text changes, AccessKit adapter updates, UIA action dispatch and `WM_GETOBJECT` handling.
+- `crates/obsbot4windows-gui-native/src/app/preview.rs` - preview sync, device/asleep reconciliation, minimize handling and preview start/stop/snapshot commands.
+- `crates/obsbot4windows-gui-native/src/app/effects.rs` - effect dispatch for thumbnails/theme/clipboard/URLs/profiles/updates/support bundles, camera-check report persistence and profile open/save dialogs.
+- `crates/obsbot4windows-gui-native/src/app/lifecycle.rs` - tray menu handling, close-to-tray/show/quit/shutdown, autostart changes, window placement persistence and project link launching.
+- `crates/obsbot4windows-gui-native/src/app/shell_actions.rs` - tray sync, diagnostics refresh, tray command queueing and backend command sending.
+- `crates/obsbot4windows-gui-native/src/app/updater.rs` - updater event sync, update check spawning and update download/install spawning.
 - `crates/obsbot4windows-gui-native/src/backend.rs` - daemon bridge worker thread: attach/embedded daemon, initial hello/state, live watch subscription, command execution and backend event queue.
 - `crates/obsbot4windows-gui-bridge/Cargo.toml` - shared protocol-2 daemon bridge crate used by the native GUI.
 - `crates/obsbot4windows-gui-bridge/src/lib.rs` - daemon endpoint attachment or embedded fake/real daemon, hello/get/set/do replies, event watch loop with interruptible receiver, fake CLI argument parser and bridge tests.
