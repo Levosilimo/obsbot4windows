@@ -774,6 +774,7 @@ impl crate::model::State {
 
     pub fn editor_cancel(&mut self) -> Vec<Effect> {
         self.close_editor_modal();
+        self.cancel_card_flows();
         vec![Effect::Redraw]
     }
 }

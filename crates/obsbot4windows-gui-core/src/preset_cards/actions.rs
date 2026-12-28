@@ -510,7 +510,7 @@ impl crate::model::State {
     }
 
     pub fn confirm_card_plan(&mut self, action: &str, params: &Value) -> Option<Vec<Effect>> {
-        let plan = self.pending_card_plan.take()?;
+        let mut plan = self.pending_card_plan.take()?;
         let matches = matches!(
             &plan.command,
             UiCommand::Act { action: pending_action, params: pending_params }
@@ -520,14 +520,27 @@ impl crate::model::State {
             self.pending_card_plan = Some(plan);
             return None;
         }
+        plan.started_ms = self.clock_ms;
+        self.action_drafts.remove(&plan.action);
         let command = plan.command.clone();
         self.card_command_pending = Some(plan);
         Some(self.command_effect(command))
     }
 
     pub fn cancel_card_flows(&mut self) {
-        self.pending_card_editor = None;
-        self.pending_card_plan = None;
+        if let Some(plan) = self.pending_card_plan.take() {
+            self.action_drafts.remove(&plan.action);
+        }
+        if let Some(flow) = self.pending_card_editor.take() {
+            let action = match flow {
+                CardEditorFlow::Save(kind) => Some(kind.save_action()),
+                CardEditorFlow::Rename { kind, .. } => Some(kind.rename_action()),
+                CardEditorFlow::SetMode { kind, .. } => kind.set_mode_action(),
+            };
+            if let Some(action) = action {
+                self.action_drafts.remove(action);
+            }
+        }
     }
 
     pub fn card_command_finished(

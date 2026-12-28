@@ -326,6 +326,64 @@ fn save_preset_project_prefills_live_pose_mode_and_confirms() {
 }
 
 #[test]
+fn card_outcome_elapsed_excludes_confirmation_dialog_wait() {
+    let mut state = default_state();
+    state.set_clock_ms(1000);
+    state.activate_hit(Hit::CardSaveCurrent(CardKind::Preset));
+    state.set_editor_text("Home".into());
+    state.editor_commit();
+    assert!(matches!(state.modal, Some(ModalState::Confirm { .. })));
+    state.set_clock_ms(17_000);
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    let cmd = command(&effects);
+    update_scene(
+        &mut state,
+        vec![
+            preset(0, "Desk", 12.5, -4.0, 1.0),
+            preset(1, "Home", 12.5, -4.0, 1.0),
+            preset(2, "Board", -40.0, 10.0, 2.0),
+        ],
+        vec![],
+        12.5,
+        -4.0,
+        1.0,
+        "normal",
+    );
+    state.set_clock_ms(17_045);
+    state.apply_command_finished(&cmd, Ok(()));
+    let outcome = state.last_card_outcome.as_ref().expect("outcome");
+    assert_eq!(outcome.status, CardOutcomeStatus::Saved);
+    assert_eq!(outcome.elapsed_ms, 45);
+    assert!(state.last_draft_summary().is_none());
+}
+
+#[test]
+fn canceling_card_flows_clears_temporary_action_drafts() {
+    let mut state = default_state();
+    state.activate_hit(Hit::CardSaveCurrent(CardKind::Preset));
+    assert!(
+        state
+            .last_draft_summary()
+            .is_some_and(|draft| draft.contains("preset.save"))
+    );
+    state.editor_cancel();
+    assert!(state.last_draft_summary().is_none());
+
+    state.activate_hit(Hit::CardSaveCurrent(CardKind::Preset));
+    state.set_editor_text("Home".into());
+    state.editor_commit();
+    assert!(matches!(state.modal, Some(ModalState::Confirm { .. })));
+    assert!(
+        state
+            .last_draft_summary()
+            .is_some_and(|draft| draft.contains("preset.save"))
+    );
+    state.activate_hit(Hit::ModalCancel);
+    assert!(state.last_draft_summary().is_none());
+    assert!(state.action_drafts.is_empty());
+}
+
+#[test]
 fn save_view_uses_name_validation_and_new_id_readback() {
     let mut state = default_state();
     state.set_clock_ms(500);
