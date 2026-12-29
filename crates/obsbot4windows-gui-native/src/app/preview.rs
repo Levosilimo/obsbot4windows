@@ -43,9 +43,16 @@ impl NativeApp {
     pub fn on_minimize(&mut self) {
         self.cancel_active_check();
         if self.preview.is_active() {
-            self.preview.stop();
-            self.state.last_event = "preview stopped on minimize".into();
+            self.state.last_event = "stopping preview on minimize".into();
+            self.request_preview_stop(None);
         }
+        self.sync_preview();
+        self.request_redraw();
+    }
+
+    pub(super) fn request_preview_stop(&mut self, after: Option<UiCommand>) {
+        let effects = self.state.request_preview_stop(after);
+        self.dispatch_effects(&effects);
         self.sync_preview();
         self.request_redraw();
     }

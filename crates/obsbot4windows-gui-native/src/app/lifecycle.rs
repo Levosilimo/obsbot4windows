@@ -25,7 +25,7 @@ impl NativeApp {
             CloseStep::Exit => self.quit(),
             CloseStep::Hide { first_notice } => {
                 self.cancel_active_check();
-                self.stop_preview();
+                self.request_preview_stop(None);
                 let saved = persist_window_placement(self.hwnd, &self.paths);
                 self.log
                     .write(&format!("window closed to tray (placement saved {saved})"));
@@ -68,14 +68,18 @@ impl NativeApp {
                     && view.action_enabled
                 {
                     let action = view.wake_action;
-                    if action == "sleep" {
-                        self.stop_preview();
-                    }
-                    self.log.write(&format!("tray {action} for {device}"));
-                    self.send_tray_command(UiCommand::Act {
+                    let command = UiCommand::Act {
                         action: action.into(),
                         params: json!({}),
-                    });
+                    };
+                    self.log.write(&format!("tray {action} for {device}"));
+                    if action == "sleep" && self.state.preview.is_active() {
+                        let effects = self.state.request_preview_stop(Some(command));
+                        self.dispatch_effects(&effects);
+                        self.sync_tray();
+                    } else {
+                        self.send_tray_command(command);
+                    }
                 }
             }
             "stop-tracking" => {
@@ -181,9 +185,24 @@ impl NativeApp {
     }
 
     pub fn quit(&mut self) {
+        if self.quit_pending {
+            return;
+        }
         self.lifecycle.begin_quit();
         self.log.write("quit");
-        self.stop_preview();
+        self.cancel_active_check();
+        let effects = self.state.request_preview_stop(None);
+        self.dispatch_effects(&effects);
+        if self.state.preview_stop_pending() {
+            self.quit_pending = true;
+            self.log
+                .write("quit waiting for tracking pause and preview stop");
+            return;
+        }
+        self.finish_quit();
+    }
+
+    pub(super) fn finish_quit(&mut self) {
         let saved = persist_window_placement(self.hwnd, &self.paths);
         self.log.write(&format!("placement saved on quit: {saved}"));
         if let Some(tray) = self.tray.take() {

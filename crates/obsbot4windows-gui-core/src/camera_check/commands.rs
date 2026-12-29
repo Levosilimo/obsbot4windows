@@ -14,6 +14,24 @@ impl State {
         run.awaiting = None;
         let before = effects.len();
         match (run.phase, command) {
+            (CheckPhase::PreviewStopTrackingWait, UiCommand::Set { path, .. })
+                if path == "tracking.mode" =>
+            {
+                if let Err(error) = result {
+                    self.record_event(format!(
+                        "camera check #{} could not pause tracking before stopping preview: {error}",
+                        run.check_id
+                    ));
+                }
+                if run.stop_preview_cleanup {
+                    run.phase = CheckPhase::CleanupPreviewWait;
+                } else {
+                    run.phase = CheckPhase::PreviewStopWait;
+                }
+                run.step_started_ms = now;
+                effects.push(Effect::PreviewStop);
+                effects.push(Effect::Redraw);
+            }
             (CheckPhase::TrackingStopWait, UiCommand::Set { path, .. })
                 if path == "tracking.mode" =>
             {

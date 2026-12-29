@@ -176,9 +176,7 @@ impl State {
                 run.rows[FPS_ROW].detail = "preview did not start".into();
                 run.rows[CLEANUP_ROW].status = CheckStatus::Running;
                 run.rows[CLEANUP_ROW].detail = "Stopping failed preview".into();
-                run.phase = CheckPhase::PreviewStopWait;
-                run.step_started_ms = now;
-                effects.push(Effect::PreviewStop);
+                self.camera_check_request_preview_stop(run, now, effects, false);
             }
             PreviewState::Conflict | PreviewState::Asleep | PreviewState::Unavailable => {
                 let msg = self
@@ -203,9 +201,7 @@ impl State {
                     run.rows[FPS_ROW].detail = "no frame to measure".into();
                     run.rows[CLEANUP_ROW].status = CheckStatus::Running;
                     run.rows[CLEANUP_ROW].detail = "Stopping timed-out preview".into();
-                    run.phase = CheckPhase::PreviewStopWait;
-                    run.step_started_ms = now;
-                    effects.push(Effect::PreviewStop);
+                    self.camera_check_request_preview_stop(run, now, effects, false);
                 }
             }
         }
@@ -229,9 +225,7 @@ impl State {
             run.rows[FPS_ROW].duration_ms = now.saturating_sub(run.row_started[FPS_ROW]);
             run.rows[CLEANUP_ROW].status = CheckStatus::Running;
             run.rows[CLEANUP_ROW].detail = "Stopping preview after failure".into();
-            run.phase = CheckPhase::PreviewStopWait;
-            run.step_started_ms = now;
-            effects.push(Effect::PreviewStop);
+            self.camera_check_request_preview_stop(run, now, effects, false);
             return;
         }
         if now.saturating_sub(run.step_started_ms) < PREVIEW_MEASURE_MS {
@@ -263,9 +257,7 @@ impl State {
         run.rows[CLEANUP_ROW].status = CheckStatus::Running;
         run.rows[CLEANUP_ROW].detail = "Stopping preview".into();
         run.row_started[CLEANUP_ROW] = now;
-        run.phase = CheckPhase::PreviewStopWait;
-        run.step_started_ms = now;
-        effects.push(Effect::PreviewStop);
+        self.camera_check_request_preview_stop(run, now, effects, false);
     }
 }
 

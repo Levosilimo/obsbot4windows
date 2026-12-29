@@ -658,6 +658,7 @@ impl State {
         self.field_drafts.clear();
         self.action_drafts.clear();
         self.clear_session_undo();
+        self.preview_stop_plan = None;
         self.pending_effects = preserved_effects;
         self.modal = None;
         self.scroll = 0.0;
@@ -685,6 +686,7 @@ impl State {
             self.last_command = None;
             self.command_in_flight = None;
             self.restart_wait = None;
+            self.preview_stop_plan = None;
             self.overlay.reset_for_device();
         }
         self.device_id = Some(device.id.clone());

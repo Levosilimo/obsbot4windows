@@ -54,6 +54,7 @@ impl State {
             started_pose: self.current_pose(),
             saved_tracking_mode: self.current_tracking_mode(),
             tracking_touched: false,
+            stop_preview_cleanup: false,
             tracking_restored: None,
             preview_used: false,
             preview_first_frame_at_ms: None,
@@ -149,6 +150,7 @@ impl State {
                     self.camera_check_tick_cleanup_restore_settle(&mut run, now, &mut effects)
                 }
                 CheckPhase::TrackingStopWait
+                | CheckPhase::PreviewStopTrackingWait
                 | CheckPhase::GimbalCenterWait
                 | CheckPhase::GimbalStopWait
                 | CheckPhase::RestoreMoveWait
@@ -241,9 +243,7 @@ impl State {
         run.row_started[CLEANUP_ROW] = now;
         self.record_event(format!("camera check #{} cancelled", run.check_id));
         if run.preview_used && self.preview.is_active() {
-            run.phase = CheckPhase::CleanupPreviewWait;
-            run.step_started_ms = now;
-            effects.push(Effect::PreviewStop);
+            self.camera_check_request_preview_stop(&mut run, now, &mut effects, true);
             self.camera_check = Some(run);
             return effects;
         }

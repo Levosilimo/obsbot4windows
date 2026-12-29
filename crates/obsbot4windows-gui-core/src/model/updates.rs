@@ -267,6 +267,7 @@ impl State {
             ok,
             message,
         });
+        self.preview_stop_command_finished(command, &result);
         self.overlay_command_finished(command, &result);
         let profile_handled = self.profile_command_finished(command, &result);
         if profile_handled {
@@ -319,6 +320,104 @@ impl State {
                 self.record_event(format!("failed {label}: {message}"));
                 self.pending_undo = None;
                 self.undo_in_flight = false;
+            }
+        }
+    }
+
+    pub fn request_preview_stop(&mut self, after: Option<UiCommand>) -> Vec<Effect> {
+        if self.preview_stop_plan.is_some() {
+            if let Some(command) = after
+                && let Some(plan) = self.preview_stop_plan.as_mut()
+            {
+                plan.after = Some(command);
+            }
+            return vec![Effect::Redraw];
+        }
+        if self.preview.is_active()
+            && let Some(mode) = self.tracking_mode_for_stop()
+            && mode != "static"
+            && self.field("tracking.mode").is_some()
+            && self.field_disable_reason("tracking.mode").is_none()
+        {
+            self.error = None;
+            self.last_event = format!("pausing tracking mode {mode} before stopping preview");
+            self.preview_stop_plan = Some(PreviewStopPlan {
+                original_tracking: mode,
+                stage: PreviewStopStage::PausingTracking,
+                after,
+            });
+            return vec![
+                Effect::Command(UiCommand::Set {
+                    path: "tracking.mode".into(),
+                    value: json!("static"),
+                }),
+                Effect::Redraw,
+            ];
+        }
+        let mut effects = vec![Effect::PreviewStop];
+        if let Some(command) = after {
+            effects.push(Effect::Command(command));
+        }
+        effects.push(Effect::Redraw);
+        effects
+    }
+
+    pub fn preview_stop_pending(&self) -> bool {
+        self.preview_stop_plan.is_some()
+    }
+
+    fn tracking_mode_for_stop(&self) -> Option<String> {
+        self.tracking.clone().or_else(|| {
+            self.raw_state
+                .as_ref()
+                .and_then(|raw| raw.at("tracking.mode"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+    }
+
+    fn preview_stop_command_finished(&mut self, command: &UiCommand, result: &Result<(), String>) {
+        let Some(plan) = self.preview_stop_plan.clone() else {
+            return;
+        };
+        let UiCommand::Set { path, value } = command else {
+            return;
+        };
+        if path != "tracking.mode" {
+            return;
+        }
+        match plan.stage {
+            PreviewStopStage::PausingTracking => {
+                if value != &json!("static") {
+                    return;
+                }
+                self.pending_effects.push(Effect::PreviewStop);
+                if result.is_ok()
+                    && plan.after.is_none()
+                    && self.field("tracking.mode").is_some()
+                    && self.field_disable_reason("tracking.mode").is_none()
+                {
+                    self.preview_stop_plan = Some(PreviewStopPlan {
+                        original_tracking: plan.original_tracking.clone(),
+                        stage: PreviewStopStage::RestoringTracking,
+                        after: None,
+                    });
+                    self.pending_effects.push(Effect::Command(UiCommand::Set {
+                        path: "tracking.mode".into(),
+                        value: json!(plan.original_tracking),
+                    }));
+                } else {
+                    self.preview_stop_plan = None;
+                    if let Some(after) = plan.after {
+                        self.pending_effects.push(Effect::Command(after));
+                    }
+                }
+            }
+            PreviewStopStage::RestoringTracking => {
+                if value != &json!(plan.original_tracking) {
+                    return;
+                }
+                self.preview_stop_plan = None;
             }
         }
     }

@@ -70,7 +70,17 @@ impl State {
             }
             Hit::Sleep => {
                 let action = if self.asleep { "wake" } else { "sleep" };
-                return self.action_command(action, json!({}));
+                let effects = self.action_command(action, json!({}));
+                if action == "sleep"
+                    && self.preview.is_active()
+                    && let Some(Effect::Command(command)) = effects
+                        .iter()
+                        .find(|effect| matches!(effect, Effect::Command(_)))
+                        .cloned()
+                {
+                    return self.request_preview_stop(Some(command));
+                }
+                return effects;
             }
             Hit::StopTracking => {
                 return self.command_effect(UiCommand::Set {
@@ -190,7 +200,7 @@ impl State {
                 } else {
                     "stopping preview".into()
                 };
-                return vec![Effect::PreviewStop, Effect::Redraw];
+                return self.request_preview_stop(None);
             }
             Hit::PreviewSnapshot => {
                 self.last_event = "saving preview snapshot".into();

@@ -120,6 +120,7 @@ pub struct NativeApp {
     tray_events: Option<ShellQueue>,
     tray_commands: Vec<UiCommand>,
     updater_events: UpdaterQueue,
+    quit_pending: bool,
 }
 
 impl NativeApp {
@@ -176,6 +177,7 @@ impl NativeApp {
             tray_events: None,
             tray_commands: Vec::new(),
             updater_events: Arc::new(Mutex::new(Vec::new())),
+            quit_pending: false,
         }
     }
 
@@ -274,6 +276,11 @@ impl NativeApp {
             self.dispatch_effects(&pending);
         }
         self.reconcile_preview();
+        if self.quit_pending && !self.state.preview_stop_pending() {
+            self.quit_pending = false;
+            self.finish_quit();
+            return;
+        }
         if command_finished || self.diagnostics_visible() {
             self.refresh_diagnostics();
         }

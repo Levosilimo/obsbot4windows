@@ -23,7 +23,7 @@ impl State {
             return self.camera_check_cleanup_after_gimbal(run, now, effects);
         }
         if let Some(mode) = run.saved_tracking_mode.clone()
-            && mode != "static"
+            && self.current_tracking_mode().as_deref() != Some("static")
             && self.can_write_tracking_mode()
         {
             run.tracking_touched = true;
@@ -274,6 +274,38 @@ impl State {
         }
     }
 
+    pub(super) fn camera_check_request_preview_stop(
+        &mut self,
+        run: &mut CameraCheckRun,
+        now: u64,
+        effects: &mut Vec<Effect>,
+        cleanup: bool,
+    ) {
+        let current = self.current_tracking_mode();
+        if current.as_deref() != Some("static") && self.can_write_tracking_mode() {
+            run.tracking_touched = true;
+            run.stop_preview_cleanup = cleanup;
+            run.phase = CheckPhase::PreviewStopTrackingWait;
+            let command = UiCommand::Set {
+                path: "tracking.mode".into(),
+                value: json!("static"),
+            };
+            run.awaiting = Some(command.clone());
+            run.step_started_ms = now;
+            effects.push(Effect::Command(command));
+            effects.push(Effect::Redraw);
+            return;
+        }
+        run.phase = if cleanup {
+            CheckPhase::CleanupPreviewWait
+        } else {
+            CheckPhase::PreviewStopWait
+        };
+        run.step_started_ms = now;
+        effects.push(Effect::PreviewStop);
+        effects.push(Effect::Redraw);
+    }
+
     pub(super) fn camera_check_start_cleanup(
         &mut self,
         run: &mut CameraCheckRun,
@@ -307,8 +339,7 @@ impl State {
         run.awaiting = None;
         run.step_started_ms = now;
         if run.preview_used && self.preview.is_active() {
-            run.phase = CheckPhase::CleanupPreviewWait;
-            effects.push(Effect::PreviewStop);
+            self.camera_check_request_preview_stop(run, now, effects, true);
             effects.push(Effect::Redraw);
             return;
         }

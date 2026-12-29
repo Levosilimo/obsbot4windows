@@ -120,6 +120,19 @@ impl UiCommand {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewStopStage {
+    PausingTracking,
+    RestoringTracking,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreviewStopPlan {
+    pub original_tracking: String,
+    pub stage: PreviewStopStage,
+    pub after: Option<UiCommand>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TooltipView {
     pub text: String,

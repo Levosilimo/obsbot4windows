@@ -712,5 +712,106 @@ fn native_gui_scrolls_panels_and_edits_composite_pose_params() {
     }
 }
 
+#[test]
+fn stopping_preview_pauses_tracking_first_and_restores_it_after_stop() {
+    let mut state = connected_state();
+    state.preview.state = obsbot4windows_gui_core::preview::PreviewState::Running;
+    let effects = state.activate_hit(Hit::PreviewStop);
+    let pause = command(&effects).expect("tracking pause command");
+    assert_eq!(
+        pause,
+        UiCommand::Set {
+            path: "tracking.mode".into(),
+            value: json!("static")
+        }
+    );
+    assert!(!effects.contains(&Effect::PreviewStop));
+    assert!(state.preview_stop_pending());
+
+    state.apply_command_finished(&pause, Ok(()));
+    let pending = state.take_pending_effects();
+    let stop = pending
+        .iter()
+        .position(|effect| *effect == Effect::PreviewStop)
+        .expect("preview stop after tracking pause");
+    let (restore_index, restore) = pending
+        .iter()
+        .enumerate()
+        .find_map(|(index, effect)| match effect {
+            Effect::Command(command) => Some((index, command.clone())),
+            _ => None,
+        })
+        .expect("tracking restore command");
+    assert_eq!(
+        restore,
+        UiCommand::Set {
+            path: "tracking.mode".into(),
+            value: json!("normal")
+        }
+    );
+    assert!(stop < restore_index);
+    assert!(state.preview_stop_pending());
+
+    state.apply_command_finished(&restore, Ok(()));
+    assert!(!state.preview_stop_pending());
+}
+
+#[test]
+fn stopping_preview_with_static_tracking_does_not_pause_or_restore() {
+    let mut state = connected_state();
+    state.tracking = Some("static".into());
+    state.preview.state = obsbot4windows_gui_core::preview::PreviewState::Running;
+    let effects = state.activate_hit(Hit::PreviewStop);
+    assert!(effects.contains(&Effect::PreviewStop));
+    assert!(command(&effects).is_none());
+    assert!(!state.preview_stop_pending());
+}
+
+#[test]
+fn sleeping_with_live_preview_pauses_tracking_before_preview_stop_and_sleep() {
+    let mut state = connected_state();
+    state.preview.state = obsbot4windows_gui_core::preview::PreviewState::Running;
+    let effects = state.activate_hit(Hit::Sleep);
+    let pause = command(&effects).expect("tracking pause command");
+    assert_eq!(
+        pause,
+        UiCommand::Set {
+            path: "tracking.mode".into(),
+            value: json!("static")
+        }
+    );
+    state.apply_command_finished(&pause, Ok(()));
+    let pending = state.take_pending_effects();
+    assert!(pending.contains(&Effect::PreviewStop));
+    let sleep = pending
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Command(command) => Some(command.clone()),
+            _ => None,
+        })
+        .expect("sleep command after preview stop");
+    assert_eq!(
+        sleep,
+        UiCommand::Act {
+            action: "sleep".into(),
+            params: json!({})
+        }
+    );
+    assert!(!state.preview_stop_pending());
+}
+
+#[test]
+fn failed_tracking_pause_still_stops_preview_without_restore() {
+    let mut state = connected_state();
+    state.preview.state = obsbot4windows_gui_core::preview::PreviewState::Running;
+    let effects = state.activate_hit(Hit::PreviewStop);
+    let pause = command(&effects).unwrap();
+    state.apply_command_finished(&pause, Err("camera busy".into()));
+    let pending = state.take_pending_effects();
+    assert!(pending.contains(&Effect::PreviewStop));
+    assert!(command(&pending).is_none());
+    assert!(!state.preview_stop_pending());
+}
+
 #[path = "controls/settings_and_a11y.rs"]
 mod settings_and_a11y;

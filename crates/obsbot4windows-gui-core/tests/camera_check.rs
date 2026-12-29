@@ -171,6 +171,22 @@ fn finish_command(
     state.take_pending_effects()
 }
 
+fn pause_tracking_for_preview_stop(state: &mut State, now: u64, effects: &[Effect]) -> Vec<Effect> {
+    let pause = command(effects).expect("tracking pause before preview stop");
+    assert_eq!(
+        pause,
+        UiCommand::Set {
+            path: "tracking.mode".into(),
+            value: json!("static")
+        }
+    );
+    let effects = finish_command(state, now, &pause, Ok(()));
+    state.tracking = Some("static".into());
+    assert!(effects.contains(&Effect::PreviewStop));
+    state.preview.state = PreviewState::Idle;
+    effects
+}
+
 #[test]
 fn gate_confirm_start_and_confirmation_modal_copy() {
     let mut state = connected_state();
@@ -243,7 +259,8 @@ fn full_check_runs_in_order_restores_pose_and_tracking_and_serializes_report() {
 
     now += PREVIEW_MEASURE_MS;
     let effects = state.camera_check_tick(now);
-    assert!(effects.contains(&Effect::PreviewStop));
+    let stop_effects = pause_tracking_for_preview_stop(&mut state, now, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let run = state.camera_check_run().unwrap();
     assert!(run.rows[4].detail.contains("640×480"));
     assert!(run.rows[4].detail.contains("first frame 180 ms"));
@@ -253,23 +270,8 @@ fn full_check_runs_in_order_restores_pose_and_tracking_and_serializes_report() {
         obsbot4windows_gui_core::camera_check::CheckPhase::PreviewStopWait
     );
 
-    state.preview.state = PreviewState::Idle;
     now += 100;
     let effects = state.camera_check_tick(now);
-    let pause = command(&effects).expect("tracking pause command");
-    assert_eq!(
-        pause,
-        UiCommand::Set {
-            path: "tracking.mode".into(),
-            value: json!("static")
-        }
-    );
-    assert_eq!(
-        state.camera_check_run().unwrap().phase,
-        obsbot4windows_gui_core::camera_check::CheckPhase::TrackingStopWait
-    );
-
-    let effects = finish_command(&mut state, now, &pause, Ok(()));
     let center = command(&effects).expect("center command");
     assert_eq!(
         center,
@@ -412,7 +414,8 @@ fn preview_unavailable_and_timeout_fail_clearly_and_stop_preview() {
     let mut timeout = connected_state();
     let _ = start_check(&mut timeout, 0);
     let effects = timeout.camera_check_tick(5_000);
-    assert!(effects.contains(&Effect::PreviewStop));
+    let stop_effects = pause_tracking_for_preview_stop(&mut timeout, 5_000, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let run = timeout.camera_check_run().unwrap();
     assert_eq!(
         run.rows[4].status,
@@ -437,11 +440,9 @@ fn gimbal_center_failure_reports_fail_still_stops_and_restores() {
     state.preview = finishing_preview();
     state.camera_check_tick(200);
     let effects = state.camera_check_tick(1_200);
-    assert!(effects.contains(&Effect::PreviewStop));
-    state.preview.state = PreviewState::Idle;
+    let stop_effects = pause_tracking_for_preview_stop(&mut state, 1_200, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let effects = state.camera_check_tick(1_300);
-    let pause = command(&effects).unwrap();
-    let effects = finish_command(&mut state, 1_300, &pause, Ok(()));
     let center = command(&effects).unwrap();
     let effects = finish_command(&mut state, 1_300, &center, Err("gimbal refused".into()));
     let cleanup_stop = command(&effects).expect("cleanup stop");
@@ -480,11 +481,9 @@ fn cancel_after_gimbal_move_restores_pose_stops_gimbal_and_restores_tracking() {
     state.preview = finishing_preview();
     state.camera_check_tick(200);
     let effects = state.camera_check_tick(1_200);
-    assert!(effects.contains(&Effect::PreviewStop));
-    state.preview.state = PreviewState::Idle;
+    let stop_effects = pause_tracking_for_preview_stop(&mut state, 1_200, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let effects = state.camera_check_tick(1_300);
-    let pause = command(&effects).unwrap();
-    let effects = finish_command(&mut state, 1_300, &pause, Ok(()));
     let center = command(&effects).unwrap();
     let _ = finish_command(&mut state, 1_300, &center, Ok(()));
     state.pan = Some(2.0);
@@ -532,11 +531,9 @@ fn command_timeout_is_bounded_and_triggers_cleanup() {
     state.preview = finishing_preview();
     state.camera_check_tick(200);
     let effects = state.camera_check_tick(1_200);
-    assert!(effects.contains(&Effect::PreviewStop));
-    state.preview.state = PreviewState::Idle;
+    let stop_effects = pause_tracking_for_preview_stop(&mut state, 1_200, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let effects = state.camera_check_tick(1_300);
-    let pause = command(&effects).unwrap();
-    let effects = finish_command(&mut state, 1_300, &pause, Ok(()));
     let center = command(&effects).unwrap();
     let _ = finish_command(&mut state, 1_300, &center, Ok(()));
     assert!(state.camera_check_run().unwrap().awaiting.is_none());
@@ -562,12 +559,10 @@ fn command_timeout_is_bounded_and_triggers_cleanup() {
     state.preview = finishing_preview();
     state.camera_check_tick(200);
     let effects = state.camera_check_tick(1_200);
-    assert!(effects.contains(&Effect::PreviewStop));
-    state.preview.state = PreviewState::Idle;
+    let stop_effects = pause_tracking_for_preview_stop(&mut state, 1_200, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let effects = state.camera_check_tick(1_300);
-    let pause = command(&effects).unwrap();
-    let _ = finish_command(&mut state, 1_300, &pause, Ok(()));
-    assert!(state.camera_check_active());
+    assert!(command(&effects).is_some());
     let effects = state.camera_check_tick(1_300 + COMMAND_TIMEOUT_MS + 1);
     let cleanup_stop = command(&effects).expect("timed-out command triggers cleanup stop");
     assert_eq!(
@@ -592,11 +587,9 @@ fn restore_timeout_warns_and_reports_final_pose() {
     state.preview = finishing_preview();
     state.camera_check_tick(200);
     let effects = state.camera_check_tick(1_200);
-    assert!(effects.contains(&Effect::PreviewStop));
-    state.preview.state = PreviewState::Idle;
+    let stop_effects = pause_tracking_for_preview_stop(&mut state, 1_200, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let effects = state.camera_check_tick(1_300);
-    let pause = command(&effects).unwrap();
-    let effects = finish_command(&mut state, 1_300, &pause, Ok(()));
     let center = command(&effects).unwrap();
     let _ = finish_command(&mut state, 1_300, &center, Ok(()));
     state.pan = Some(0.0);
@@ -799,12 +792,10 @@ fn disconnect_aborts_active_check_with_failure_report_and_save_effect() {
     state.preview = finishing_preview();
     state.camera_check_tick(200);
     let effects = state.camera_check_tick(1_200);
-    assert!(effects.contains(&Effect::PreviewStop));
-    state.preview.state = PreviewState::Idle;
+    let stop_effects = pause_tracking_for_preview_stop(&mut state, 1_200, &effects);
+    assert!(stop_effects.contains(&Effect::PreviewStop));
     let effects = state.camera_check_tick(1_300);
-    let pause = command(&effects).unwrap();
-    let _ = finish_command(&mut state, 1_300, &pause, Ok(()));
-    assert!(state.camera_check_active());
+    assert!(command(&effects).is_some());
     state.set_clock_ms(1_400);
     state.disconnected("daemon socket closed");
     assert!(!state.camera_check_active());
