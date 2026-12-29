@@ -68,6 +68,8 @@ _obsbot4linux_params() {
         'preset.rename') REPLY='name= slot=' ;;
         'preset.save') REPLY='mode= name= pose= slot=' ;;
         'preset.set_mode') REPLY='mode= slot=' ;;
+        'sleep.background.download') REPLY='path= slot=' ;;
+        'sleep.background.upload') REPLY='path= slot=' ;;
         'view.delete') REPLY='id=' ;;
         'view.go') REPLY='id=' ;;
         'view.rename') REPLY='id= name=' ;;
@@ -124,11 +126,11 @@ _obsbot4linux_describe_names='
     power_on.settings.tracking.profile power_on.start.mode power_on.start.pose
     power_on.start.source power_on.use_current power_on.use_preset preset.delete preset.recall
     preset.rename preset.save preset.set_mode presets sleep sleep.auto.enabled
-    sleep.auto.seconds sleep.background sleep.background_mirror sleep.wake_zoom tracking.mode
-    tracking.profile tracking.speed tracking.target.box tracking.target.detected usb.name
-    view.delete view.go view.rename view.save views wake zone.area.pan zone.area.tilt
-    zone.enabled zone.follow zone.go_return zone.return zone.return_here zoom.factor
-    zoom.field_of_view zoom.move zoom.stop
+    sleep.auto.seconds sleep.background sleep.background.download sleep.background.upload
+    sleep.background_mirror sleep.wake_zoom tracking.mode tracking.profile tracking.speed
+    tracking.target.box tracking.target.detected usb.name view.delete view.go view.rename
+    view.save views wake zone.area.pan zone.area.tilt zone.enabled zone.follow zone.go_return
+    zone.return zone.return_here zoom.factor zoom.field_of_view zoom.move zoom.stop
 '
 
 _obsbot4linux_set_paths='
@@ -156,8 +158,8 @@ _obsbot4linux_actions='
     factory_reset gimbal.move gimbal.stop gimbal.turn hand.area_reset hand.go_return
     hand.return_clear hand.return_here power_on.go power_on.set_pose power_on.use_current
     power_on.use_preset preset.delete preset.recall preset.rename preset.save preset.set_mode
-    sleep view.delete view.go view.rename view.save wake zone.go_return zone.return_here
-    zoom.move zoom.stop
+    sleep sleep.background.download sleep.background.upload view.delete view.go view.rename
+    view.save wake zone.go_return zone.return_here zoom.move zoom.stop
 '
 
 # Completes the value after `=` in $1 from the words in $2.

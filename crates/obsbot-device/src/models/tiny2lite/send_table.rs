@@ -6,7 +6,8 @@
 
 use crate::contract::{Frame, SendEntry, SendTable};
 use crate::models::tiny2lite::plan::{
-    FRAMED, GIMBAL, IDENTITY, POWER, PRESET_LIST, SHORT, TRACKING,
+    FRAMED, GIMBAL, IDENTITY, POWER, PRESET_LIST, SHORT, TRACKING, TRANSFER_DOWNLOAD,
+    TRANSFER_UPLOAD,
 };
 
 const fn short(command: u8, evidence: &'static str) -> SendEntry {
@@ -53,6 +54,14 @@ const fn identity(command: u16, evidence: &'static str) -> SendEntry {
         },
         evidence,
         identity: true,
+    }
+}
+
+const fn block(selector: u8, evidence: &'static str) -> SendEntry {
+    SendEntry {
+        frame: Frame::Block { selector },
+        evidence,
+        identity: false,
     }
 }
 
@@ -122,6 +131,9 @@ pub const ENTRIES: &[SendEntry] = &[
     framed(POWER, 0x3442, "capture 12; measured 2026-10-31 (#97)"),
     framed(POWER, 0x3602, "capture 12"),
     framed(POWER, 0x8102, "measured 2026-10-31 (#97)"),
+    // file transfer for the sleep-background image (#36)
+    block(TRANSFER_DOWNLOAD, "measured 2026-12-29 (#36)"),
+    block(TRANSFER_UPLOAD, "measured 2026-12-29 (#36)"),
     // framed actions
     framed(TRACKING, 0x6444, "capture 18"),
     framed(TRACKING, 0x6544, "measured 2026-10-31 (#98); limits U-9"),

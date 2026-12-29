@@ -43,6 +43,10 @@ pub const MAX_REQUEST_LINE: usize = 64 * 1024;
 pub const REQUEST_DEADLINE: Duration = Duration::from_secs(15);
 /// The client library reports a lost daemon after this time without a reply (5.8).
 pub const CLIENT_REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+/// The reply timeout of a sleep-background file transfer: the upload sends one 51-byte chunk
+/// per USB control transfer, so a large image can take minutes; it matches the daemon's
+/// ten-minute transfer deadline.
+pub const CLIENT_TRANSFER_REPLY_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// The socket path: `$OBSBOT4LINUX_SOCKET` if set and not empty, else
 /// `$XDG_RUNTIME_DIR/obsbot4linux.sock`; `None` when neither variable is set. On Windows it is

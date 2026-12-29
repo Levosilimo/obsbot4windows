@@ -103,7 +103,15 @@ impl Client {
             action: action.to_string(),
             params: params_of(params)?,
         };
-        match self.call(verb)? {
+        let response = if matches!(
+            action,
+            "sleep.background.upload" | "sleep.background.download"
+        ) {
+            self.call_with_timeout(verb, crate::CLIENT_TRANSFER_REPLY_TIMEOUT)?
+        } else {
+            self.call(verb)?
+        };
+        match response {
             OkBody::Rev(r) => Ok((r.rev, r.result)),
             _ => Err(ClientError::Malformed(
                 "the reply to do holds no rev".into(),
@@ -140,8 +148,13 @@ impl Client {
     /// Sends one request and waits for its reply. Events are skipped; a reply without an id
     /// (an error the daemon could not tie to a request) is taken as this request's.
     fn call(&mut self, verb: Verb) -> Result<OkBody, ClientError> {
+        let timeout = self.conn.reply_timeout();
+        self.call_with_timeout(verb, timeout)
+    }
+
+    fn call_with_timeout(&mut self, verb: Verb, timeout: Duration) -> Result<OkBody, ClientError> {
         let id = self.conn.send(verb)?;
-        let deadline = Instant::now() + self.conn.reply_timeout();
+        let deadline = Instant::now() + timeout;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
             let line = self.conn.read_line(Some(left))?;

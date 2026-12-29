@@ -516,6 +516,16 @@ pub const LEVELS: &[Row] = &[
         "capture 13; measured 2026-10-24",
     ),
     row(
+        "do:sleep.background.upload",
+        Level::Measured,
+        "measured 2026-12-29 (#36)",
+    ),
+    row(
+        "do:sleep.background.download",
+        Level::Measured,
+        "measured 2026-12-29 (#36)",
+    ),
+    row(
         "do:factory_reset",
         Level::Captured,
         "capture 16; measured 2026-10-24",

@@ -15,7 +15,7 @@ use crate::models::tiny2lite::decode;
 use crate::models::tiny2lite::model::Memory;
 use crate::models::tiny2lite::plan::{FRAMED, GIMBAL, SHORT, TRACKING};
 use crate::models::tiny2lite::presets::{self, MAX_ZOOM, Pose};
-use crate::models::tiny2lite::write;
+use crate::models::tiny2lite::{transfer, write};
 use obsbot_proto::validate::Refusal;
 use obsbot_proto::{ErrorCode, Params, State};
 use serde_json::{Value, json};
@@ -488,6 +488,26 @@ pub fn act(
             start_pose(link, memory, u32::from(slot), pose, ctx)?;
         }
         "power_on.go" => link.short(SHORT, &cmd::startup_go(), ctx)?,
+        "sleep.background.upload" => {
+            let slot = match params.get("slot") {
+                Some(_) => u8_param(action, params, "slot")?,
+                None => 0,
+            };
+            let path = str_param(action, params, "path")?;
+            let data = std::fs::read(path)
+                .map_err(|e| CameraError::Io(format!("not sent: {action}: {path}: {e}")))?;
+            transfer::upload(link, slot, &data, ctx)?;
+        }
+        "sleep.background.download" => {
+            let slot = match params.get("slot") {
+                Some(_) => u8_param(action, params, "slot")?,
+                None => 0,
+            };
+            let path = str_param(action, params, "path")?;
+            let data = transfer::download(link, slot, ctx)?;
+            std::fs::write(path, &data)
+                .map_err(|e| CameraError::Io(format!("not sent: {action}: {path}: {e}")))?;
+        }
         "sleep" | "wake" => {
             // A sleep sent soon after a wake is dropped by the camera, which stays awake
             // (measured 2026-11-26, a sleep sent after the reply to a wake: dropped 4 of 4

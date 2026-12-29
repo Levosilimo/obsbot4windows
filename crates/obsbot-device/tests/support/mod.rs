@@ -81,6 +81,34 @@ fn floats(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 
+/// An upload status answer for the file-transfer test fixture (#36).
+pub fn upload_block(state: u8, done: u32, len: u32) -> [u8; 60] {
+    let mut b = [0u8; 60];
+    b[0] = state;
+    b[1..5].copy_from_slice(&done.to_le_bytes());
+    b[5..9].copy_from_slice(&len.to_le_bytes());
+    b
+}
+
+/// A download header for a file of `len` bytes (#36).
+pub fn download_info(len: u32) -> [u8; 60] {
+    let mut b = [0u8; 60];
+    b[0] = 1;
+    b[1] = 1;
+    b[6..10].copy_from_slice(&len.to_le_bytes());
+    b
+}
+
+/// One download data packet (#36).
+pub fn download_packet(seq: u32, data: &[u8]) -> [u8; 60] {
+    let mut b = [0u8; 60];
+    b[0] = 2;
+    b[1..5].copy_from_slice(&seq.to_le_bytes());
+    b[7..9].copy_from_slice(&(data.len() as u16).to_le_bytes());
+    b[9..9 + data.len()].copy_from_slice(data);
+    b
+}
+
 /// The recorded camera: one preset in slot 0, one view, no target (static).
 pub fn recorded() -> Replay {
     let mut focus = 1u32.to_le_bytes().to_vec();
@@ -160,6 +188,16 @@ pub fn recorded() -> Replay {
         // one preset in slot 0 (measured 2026-10-31, #104)
         .buffer(0x0c, block("0100"))
         .buffer(0x0d, preset_entry(0))
+        // file transfer for the sleep-background image (#36): a 4-byte upload state and one
+        // download packet
+        .reads(5, &[upload_block(1, 0, 4), upload_block(2, 1, 4)])
+        .reads(
+            4,
+            &[
+                download_info(4),
+                download_packet(1, &[0xff, 0xd8, 0xff, 0xd9]),
+            ],
+        )
         // UVC controls
         .ctrl(0x009a_0901, 3)
         .ctrl(0x009a_0902, 330)

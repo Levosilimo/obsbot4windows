@@ -15,7 +15,21 @@ use obsbot_proto::validate::{Refusal, leaves, validate_do, validate_get, validat
 use obsbot_proto::{Asleep, ErrorBody, ErrorCode, OkBody, Params, RevOk, RevState, State, Warning};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// A file-transfer action can run for minutes on a large sleep-background image (a 51-byte
+/// chunk per USB control transfer, about 5 ms each); it gets 10 minutes instead of the 15 s
+/// request deadline.
+const TRANSFER_DEADLINE: Duration = Duration::from_secs(600);
+
+fn job_deadline(job: &Job, default: Duration) -> Duration {
+    if let Work::Do { action, .. } = &job.work
+        && matches!(action.as_str(), "sleep.background.upload" | "sleep.background.download")
+    {
+        return TRANSFER_DEADLINE;
+    }
+    default
+}
 
 /// What became of one request of a batch.
 enum Outcome {
@@ -66,13 +80,14 @@ impl Worker {
                 outcomes.push(Outcome::Skip);
                 continue;
             }
-            if Instant::now() >= job.arrived + deadline {
-                job.fail(ErrorCode::Camera, "the request was not started within 15 s");
+            let job_deadline = job_deadline(job, deadline);
+            if Instant::now() >= job.arrived + job_deadline {
+                job.fail(ErrorCode::Camera, "the request was not started within its deadline");
                 outcomes.push(Outcome::Skip);
                 continue;
             }
             if self.names_ignored(&job.work) {
-                let ctx = Ctx::new(Some(job.arrived + deadline), Some(self.queue.ended.clone()));
+                let ctx = Ctx::new(Some(job.arrived + job_deadline), Some(self.queue.ended.clone()));
                 self.read_asleep(&ctx, &mut working);
             }
             match &job.work {
@@ -97,9 +112,9 @@ impl Worker {
                         outcomes.push(Outcome::Coalesced);
                         continue;
                     }
-                    deadlines.push(job.arrived + deadline);
+                    deadlines.push(job.arrived + job_deadline);
                     let ctx =
-                        Ctx::new(Some(job.arrived + deadline), Some(self.queue.ended.clone()));
+                        Ctx::new(Some(job.arrived + job_deadline), Some(self.queue.ended.clone()));
                     let named: Vec<&str> = leaves.iter().map(|(leaf, _)| leaf.as_str()).collect();
                     let order = self.cam.order(&named);
                     let values: BTreeMap<&str, &Value> =
@@ -165,7 +180,7 @@ impl Worker {
                         outcomes.push(Outcome::Refused(r));
                         continue;
                     }
-                    deadlines.push(job.arrived + deadline);
+                    deadlines.push(job.arrived + job_deadline);
                     let spec = &self.desc.actions[action];
                     let p: Params = params
                         .iter()
@@ -178,7 +193,7 @@ impl Worker {
                         })
                         .collect();
                     let ctx =
-                        Ctx::new(Some(job.arrived + deadline), Some(self.queue.ended.clone()));
+                        Ctx::new(Some(job.arrived + job_deadline), Some(self.queue.ended.clone()));
                     match self.cam.act(action, &p, &working, &ctx) {
                         Ok(result) => {
                             touched.extend(self.cam.touched(Target::Action(action)));
@@ -397,5 +412,28 @@ fn failure_body(
         applied: Some(applied.to_vec()),
         failed: Some(failed.to_string()),
         ..ErrorBody::new(code, &error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(action: &str) -> Job {
+        Job::own_stop(action, Instant::now())
+    }
+
+    #[test]
+    fn transfer_actions_get_the_long_deadline() {
+        let default = Duration::from_secs(15);
+        assert_eq!(
+            job_deadline(&job("sleep.background.upload"), default),
+            TRANSFER_DEADLINE
+        );
+        assert_eq!(
+            job_deadline(&job("sleep.background.download"), default),
+            TRANSFER_DEADLINE
+        );
+        assert_eq!(job_deadline(&job("sleep"), default), default);
     }
 }

@@ -156,6 +156,209 @@ fn main() {
         Some(value)
     }
 
+    fn crc16(data: &[u8]) -> u16 {
+        let mut crc = 0xffffu16;
+        for byte in data {
+            crc ^= u16::from(*byte);
+            for _ in 0..8 {
+                if crc & 1 != 0 {
+                    crc = (crc >> 1) ^ 0xa001;
+                } else {
+                    crc >>= 1;
+                }
+            }
+        }
+        !crc
+    }
+
+    fn xu_read<T: obsbot_device::contract::Transport>(
+        xu: &mut T,
+        selector: u8,
+        label: &str,
+    ) -> Result<[u8; 60], String> {
+        let mut buf = [0u8; 60];
+        unsafe { std::ptr::write_volatile(&mut buf, [0u8; 60]) };
+        let ptr = buf.as_mut_ptr();
+        let slice = unsafe { std::slice::from_raw_parts_mut(ptr, 60) };
+        xu.xu_get(selector, slice)
+            .map_err(|error| format!("{label} selector={selector:#04x} get: {error:?}"))?;
+        Ok(buf)
+    }
+
+    fn transfer_download<T: obsbot_device::contract::Transport>(
+        xu: &mut T,
+        selector: u8,
+        filename: &str,
+        out: &str,
+    ) -> Result<(), String> {
+        let reset = [1u8; 60];
+        xu.xu_set(selector, &reset)
+            .map_err(|error| format!("reset: {error:?}"))?;
+        sleep(Duration::from_millis(50));
+        let mut meta = [0u8; 60];
+        meta[1..5].copy_from_slice(&0x0360_0600u32.to_le_bytes());
+        let name = filename.as_bytes();
+        let n = name.len().min(52);
+        meta[7..7 + n].copy_from_slice(&name[..n]);
+        xu.xu_set(selector, &meta)
+            .map_err(|error| format!("meta: {error:?}"))?;
+        sleep(Duration::from_millis(150));
+        let status = xu_read(xu, selector, "info")?;
+        println!("download info={}", hex(&status));
+        if status[0] != 1 || status[1] != 1 {
+            let _ = xu.xu_set(selector, &reset);
+            return Err(format!(
+                "no image: info_state={} image_state={}",
+                status[0], status[1]
+            ));
+        }
+        let total = u32::from_le_bytes([status[6], status[7], status[8], status[9]]);
+        println!("download total={total} tail={}", hex(&status[10..16]));
+        let mut data = Vec::new();
+        let mut seq: u32 = 1;
+        let mut errors = 0u32;
+        while data.len() < total as usize {
+            sleep(Duration::from_millis(20));
+            let packet = match xu_read(xu, selector, "packet") {
+                Ok(packet) => packet,
+                Err(error) => {
+                    errors += 1;
+                    println!("download read_error={error} errors={errors}");
+                    if errors >= 7 {
+                        let _ = xu.xu_set(selector, &reset);
+                        return Err("too many read errors".into());
+                    }
+                    continue;
+                }
+            };
+            if packet[0] != 2 {
+                if packet[0] == 3 {
+                    sleep(Duration::from_millis(5));
+                    continue;
+                }
+                errors += 1;
+                println!("download packet_type={} hex={}", packet[0], hex(&packet));
+                if errors >= 7 {
+                    let _ = xu.xu_set(selector, &reset);
+                    return Err("unexpected packet type".into());
+                }
+                continue;
+            }
+            errors = 0;
+            let packet_seq = u32::from_le_bytes([packet[1], packet[2], packet[3], packet[4]]);
+            let crc = u16::from_le_bytes([packet[5], packet[6]]);
+            let len = u16::from_le_bytes([packet[7], packet[8]]) as usize;
+            if len > 51 {
+                println!("download bad_len={len}");
+                break;
+            }
+            if packet_seq != seq {
+                let mut ack = [0u8; 60];
+                ack[0] = 3;
+                ack[1..5].copy_from_slice(&seq.to_le_bytes());
+                let _ = xu.xu_set(selector, &ack);
+                sleep(Duration::from_millis(20));
+                continue;
+            }
+            let body = &packet[..9 + len];
+            let calc = crc16(body);
+            if crc != calc {
+                println!("download crc device={crc:#06x} calc={calc:#06x}");
+            }
+            data.extend_from_slice(&packet[9..9 + len]);
+            seq += 1;
+        }
+        let _ = xu.xu_set(selector, &reset);
+        std::fs::write(out, &data).map_err(|error| format!("write {out}: {error}"))?;
+        println!("download wrote={} bytes to {out}", data.len());
+        Ok(())
+    }
+
+    fn transfer_upload<T: obsbot_device::contract::Transport>(
+        xu: &mut T,
+        selector: u8,
+        filename: &str,
+        path: &str,
+    ) -> Result<(), String> {
+        let data = std::fs::read(path).map_err(|error| format!("read {path}: {error}"))?;
+        let reset = [1u8; 60];
+        xu.xu_set(selector, &reset)
+            .map_err(|error| format!("reset: {error:?}"))?;
+        sleep(Duration::from_millis(50));
+        let mut meta = [0u8; 60];
+        meta[0] = 0;
+        meta[1..5].copy_from_slice(&(data.len() as u32).to_le_bytes());
+        meta[5..7].copy_from_slice(&0x33u16.to_le_bytes());
+        let name = filename.as_bytes();
+        let n = name.len().min(52);
+        meta[7..7 + n].copy_from_slice(&name[..n]);
+        xu.xu_set(selector, &meta)
+            .map_err(|error| format!("meta: {error:?}"))?;
+        sleep(Duration::from_millis(150));
+        println!("upload meta_state={}", hex(&xu_read(xu, selector, "meta")?));
+        let mut seq = 1u32;
+        for chunk in data.chunks(0x33) {
+            let mut frame = [0u8; 60];
+            frame[0] = 4;
+            frame[1..5].copy_from_slice(&seq.to_le_bytes());
+            frame[7..9].copy_from_slice(&(chunk.len() as u16).to_le_bytes());
+            frame[9..9 + chunk.len()].copy_from_slice(chunk);
+            let crc = crc16(&frame[1..9 + chunk.len()]);
+            frame[5..7].copy_from_slice(&crc.to_le_bytes());
+            xu.xu_set(selector, &frame)
+                .map_err(|error| format!("data seq={seq}: {error:?}"))?;
+            if seq.is_multiple_of(50) {
+                sleep(Duration::from_millis(2));
+            }
+            seq += 1;
+        }
+        println!("upload queued seq={}", seq - 1);
+        let mut done = false;
+        for _ in 0..100 {
+            sleep(Duration::from_millis(20));
+            let status = match xu_read(xu, selector, "status") {
+                Ok(status) => status,
+                Err(error) => {
+                    println!("upload poll_error={error}");
+                    continue;
+                }
+            };
+            let state = status[0];
+            let done_seq = u32::from_le_bytes([status[1], status[2], status[3], status[4]]);
+            let file_len = u32::from_le_bytes([status[5], status[6], status[7], status[8]]);
+            println!(
+                "upload poll state={state} done_seq={done_seq} file_len={file_len} hex={}",
+                hex(&status)
+            );
+            if state == 2 {
+                done = true;
+                break;
+            }
+            if state == 1 && done_seq + 1 < seq {
+                let resend = done_seq + 1;
+                let offset = ((resend - 1) as usize) * 0x33;
+                if offset < data.len() {
+                    let chunk = &data[offset..(offset + 0x33).min(data.len())];
+                    let mut frame = [0u8; 60];
+                    frame[0] = 4;
+                    frame[1..5].copy_from_slice(&resend.to_le_bytes());
+                    frame[7..9].copy_from_slice(&(chunk.len() as u16).to_le_bytes());
+                    frame[9..9 + chunk.len()].copy_from_slice(chunk);
+                    let crc = crc16(&frame[1..9 + chunk.len()]);
+                    frame[5..7].copy_from_slice(&crc.to_le_bytes());
+                    let _ = xu.xu_set(selector, &frame);
+                    sleep(Duration::from_millis(30));
+                }
+            }
+        }
+        let _ = xu.xu_set(selector, &reset);
+        if done {
+            Ok(())
+        } else {
+            Err("upload did not report complete".into())
+        }
+    }
+
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         if let Err(error) = MFStartup(MF_VERSION, MFSTARTUP_FULL) {
@@ -208,6 +411,157 @@ fn main() {
         xu.node_id(),
         xu.property_set()
     );
+
+    if args.first().map(String::as_str) == Some("short") {
+        let selector = args
+            .get(1)
+            .and_then(|value| parse_hex_arg(value))
+            .unwrap_or(6);
+        let payload = args.get(2).map(|value| bytes(value)).unwrap_or_default();
+        if payload.is_empty() {
+            println!("short needs selector and hex payload");
+        } else {
+            let result = Transport::xu_set(&mut xu, selector, &payload);
+            println!(
+                "short selector={selector:#04x} payload={} result={result:?}",
+                hex(&payload)
+            );
+            sleep(Duration::from_millis(150));
+            let mut data = [0u8; 60];
+            match Transport::xu_get(&mut xu, selector, &mut data) {
+                Ok(()) => println!("short selector={selector:#04x} cur={}", hex(&data)),
+                Err(error) => println!("short selector={selector:#04x} get={error:?}"),
+            }
+        }
+        unsafe {
+            let _ = MFShutdown();
+        }
+        return;
+    }
+
+    if args.first().map(String::as_str) == Some("transfer") {
+        let sub = args.get(1).map(String::as_str).unwrap_or("state");
+        for selector in [3u8, 4u8, 5u8] {
+            match Transport::xu_len(&mut xu, selector) {
+                Ok(length) => {
+                    println!("transfer selector={selector:#04x} len={length}");
+                    if length == 60 {
+                        let mut data = [0u8; 60];
+                        match Transport::xu_get(&mut xu, selector, &mut data) {
+                            Ok(()) => {
+                                println!("transfer selector={selector:#04x} cur={}", hex(&data))
+                            }
+                            Err(error) => {
+                                println!("transfer selector={selector:#04x} get={error:?}")
+                            }
+                        }
+                    }
+                }
+                Err(error) => println!("transfer selector={selector:#04x} len_error={error:?}"),
+            }
+            sleep(Duration::from_millis(40));
+        }
+        if sub == "init" || sub == "reset" {
+            let selector = args
+                .get(2)
+                .and_then(|value| parse_hex_arg(value))
+                .unwrap_or(3);
+            let frame = [0u8; 60];
+            let mut frame = frame;
+            frame[0] = 1;
+            let result = Transport::xu_set(&mut xu, selector, &frame);
+            println!("transfer selector={selector:#04x} set_state1={result:?}");
+            if result.is_ok() {
+                sleep(Duration::from_millis(100));
+                let mut data = [0u8; 60];
+                match Transport::xu_get(&mut xu, selector, &mut data) {
+                    Ok(()) => println!("transfer selector={selector:#04x} after={}", hex(&data)),
+                    Err(error) => {
+                        println!("transfer selector={selector:#04x} after_error={error:?}")
+                    }
+                }
+            }
+        }
+        if sub == "download" {
+            let selector = args
+                .get(2)
+                .and_then(|value| parse_hex_arg(value))
+                .unwrap_or(4);
+            let filename = args
+                .get(3)
+                .map(String::as_str)
+                .unwrap_or("/app/private/mask0.jpg");
+            let out = args
+                .get(4)
+                .cloned()
+                .unwrap_or_else(|| "download.bin".to_string());
+            match transfer_download(&mut xu, selector, filename, &out) {
+                Ok(()) => println!("download result=ok out={out}"),
+                Err(error) => println!("download result=error {error}"),
+            }
+        }
+        if sub == "upload" {
+            let selector = args
+                .get(2)
+                .and_then(|value| parse_hex_arg(value))
+                .unwrap_or(5);
+            let filename = args
+                .get(3)
+                .map(String::as_str)
+                .unwrap_or("/app/private/mask0.jpg");
+            let path = args
+                .get(4)
+                .cloned()
+                .unwrap_or_else(|| "upload.jpg".to_string());
+            match transfer_upload(&mut xu, selector, filename, &path) {
+                Ok(()) => println!("upload result=ok path={path}"),
+                Err(error) => println!("upload result=error {error}"),
+            }
+        }
+        if sub == "meta" {
+            let selector = args
+                .get(2)
+                .and_then(|value| parse_hex_arg(value))
+                .unwrap_or(3);
+            let length: u32 = args
+                .get(3)
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(0);
+            let name = args
+                .get(4)
+                .map(String::as_str)
+                .unwrap_or("/app/private/mask0.jpg");
+            let mut frame = [0u8; 60];
+            frame[0] = 0;
+            frame[1..5].copy_from_slice(&length.to_le_bytes());
+            frame[5..7].copy_from_slice(&0x33u16.to_le_bytes());
+            let name_bytes = name.as_bytes();
+            let copy_len = name_bytes.len().min(frame.len() - 7);
+            frame[7..7 + copy_len].copy_from_slice(&name_bytes[..copy_len]);
+            let result = Transport::xu_set(&mut xu, selector, &frame);
+            println!(
+                "transfer selector={selector:#04x} meta length={length} name={name} set={result:?}"
+            );
+            sleep(Duration::from_millis(200));
+            let mut data = [0u8; 60];
+            match Transport::xu_get(&mut xu, selector, &mut data) {
+                Ok(()) => println!(
+                    "transfer selector={selector:#04x} meta_state={}",
+                    hex(&data)
+                ),
+                Err(error) => println!("transfer selector={selector:#04x} meta_error={error:?}"),
+            }
+            let reset = [1u8];
+            let mut frame = [0u8; 60];
+            frame[0] = reset[0];
+            let reset_result = Transport::xu_set(&mut xu, selector, &frame);
+            println!("transfer selector={selector:#04x} reset={reset_result:?}");
+        }
+        unsafe {
+            let _ = MFShutdown();
+        }
+        return;
+    }
 
     if args.first().map(String::as_str) == Some("getwith") {
         let receiver = args.get(1).and_then(|value| parse_hex_arg(value));

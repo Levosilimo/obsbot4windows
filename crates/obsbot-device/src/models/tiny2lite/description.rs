@@ -767,6 +767,24 @@ pub fn description() -> Description {
             "power_on.go",
             Action::new("Go to the initial pose", Asleep::Ignored),
         )
+        .action(
+            "sleep.background.upload",
+            Action::new("Upload a sleep background image", Asleep::Unknown)
+                .param("path", Setting::string("Image file", 1024, false))
+                .param(
+                    "slot",
+                    Setting::number("Image slot", 0.0, 3.0).step(1.0).optional(),
+                ),
+        )
+        .action(
+            "sleep.background.download",
+            Action::new("Download a sleep background image", Asleep::Unknown)
+                .param("path", Setting::string("Save to", 1024, false))
+                .param(
+                    "slot",
+                    Setting::number("Image slot", 0.0, 3.0).step(1.0).optional(),
+                ),
+        )
         .action("sleep", Action::new("Sleep", Asleep::Unknown))
         .action("wake", Action::new("Wake", Asleep::Accepted))
         .action(

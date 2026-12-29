@@ -1897,6 +1897,60 @@
       "params": {},
       "asleep": "unknown"
     },
+    "sleep.background.download": {
+      "label": "Download a sleep background image",
+      "params": {
+        "path": {
+          "type": "string",
+          "label": "Save to",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "max_len": 1024
+        },
+        "slot": {
+          "type": "number",
+          "label": "Image slot",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 3,
+          "step": 1,
+          "optional": true
+        }
+      },
+      "asleep": "unknown"
+    },
+    "sleep.background.upload": {
+      "label": "Upload a sleep background image",
+      "params": {
+        "path": {
+          "type": "string",
+          "label": "Image file",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "max_len": 1024
+        },
+        "slot": {
+          "type": "number",
+          "label": "Image slot",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 3,
+          "step": 1,
+          "optional": true
+        }
+      },
+      "asleep": "unknown"
+    },
     "view.delete": {
       "label": "Delete a view",
       "params": {

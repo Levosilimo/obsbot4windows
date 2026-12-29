@@ -15,6 +15,10 @@ pub const SHORT: u8 = 6;
 pub const PRESET_LIST: u8 = 0x0c;
 /// The selector of the preset list's entries.
 pub const PRESET_ENTRY: u8 = 0x0d;
+/// The selector of the file-download channel (sleep-background image).
+pub const TRANSFER_DOWNLOAD: u8 = 4;
+/// The selector of the file-upload channel (sleep-background image).
+pub const TRANSFER_UPLOAD: u8 = 5;
 
 /// Receivers of framed commands and queries (field ledger: receiver 4 unless named).
 pub const TRACKING: u8 = 0x04;
@@ -40,7 +44,14 @@ pub const ENTRY: ModelEntry = ModelEntry {
     firmware_query: true,
     identity_tier: Tier::FiveSeconds,
     xu_guid: Some(XU_GUID),
-    selectors: &[FRAMED, SHORT, PRESET_LIST, PRESET_ENTRY],
+    selectors: &[
+        FRAMED,
+        SHORT,
+        PRESET_LIST,
+        PRESET_ENTRY,
+        TRANSFER_DOWNLOAD,
+        TRANSFER_UPLOAD,
+    ],
     v4l2_menus: crate::models::tiny2lite::v4l2::menus,
     v4l2_selector: SHORT,
 };
@@ -556,7 +567,7 @@ mod tests {
         let firmware_query = ENTRY.firmware_query;
         assert!(firmware_query, "the firmware query of 8.8");
         assert_eq!(ENTRY.identity_tier, Tier::FiveSeconds);
-        assert_eq!(ENTRY.selectors, [2, 6, 0x0c, 0x0d]);
+        assert_eq!(ENTRY.selectors, [2, 6, 0x0c, 0x0d, 4, 5]);
         assert_eq!(
             ENTRY.v4l2_selector, 6,
             "the V4L2 menus are short commands (1.1 plan 2)"

@@ -129,6 +129,21 @@ fn values_of(s: &Setting) -> Vec<Value> {
     }
 }
 
+fn transfer_paths() -> (String, String) {
+    let dir = std::env::temp_dir();
+    let src = dir.join(format!("obsbot-sleep-bg-{}.jpg", std::process::id()));
+    let dst = dir.join(format!("obsbot-sleep-bg-{}-out.jpg", std::process::id()));
+    std::fs::write(&src, [0xff, 0xd8, 0xff, 0xd9]).unwrap();
+    (
+        src.to_string_lossy().into_owned(),
+        dst.to_string_lossy().into_owned(),
+    )
+}
+
+fn block_frame(selector: u8) -> Frame {
+    Frame::Block { selector }
+}
+
 /// A published state with presets in slots 0 and 2 (slot 1 empty) and view 0.
 fn full_state() -> State {
     let mut s = State::new(true);
@@ -273,6 +288,21 @@ fn action_rows() -> Vec<(&'static str, Value, Vec<Frame>)> {
         ("power_on.go", json!({}), vec![short(0x00)]),
         ("sleep", json!({}), vec![framed_to(0x02, 0xa0c2)]),
         ("wake", json!({}), vec![framed_to(0x02, 0xa0c2)]),
+        (
+            "sleep.background.upload",
+            json!({"path": transfer_paths().0, "slot": 0}),
+            vec![
+                block_frame(5),
+                block_frame(5),
+                block_frame(5),
+                block_frame(5),
+            ],
+        ),
+        (
+            "sleep.background.download",
+            json!({"path": transfer_paths().1, "slot": 0}),
+            vec![block_frame(4), block_frame(4), block_frame(4)],
+        ),
         (
             "factory_reset",
             json!({"confirm": true}),

@@ -98,7 +98,7 @@ fn it_has_exactly_the_paths_and_actions_of_the_spec() {
         "zoom.factor",
         "zoom.field_of_view",
     ];
-    const ACTIONS: [&str; 27] = [
+    const ACTIONS: [&str; 29] = [
         "factory_reset",
         "gimbal.move",
         "gimbal.stop",
@@ -117,6 +117,8 @@ fn it_has_exactly_the_paths_and_actions_of_the_spec() {
         "preset.save",
         "preset.set_mode",
         "sleep",
+        "sleep.background.download",
+        "sleep.background.upload",
         "view.delete",
         "view.go",
         "view.rename",
