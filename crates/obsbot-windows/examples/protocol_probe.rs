@@ -1,6 +1,8 @@
 #[cfg(windows)]
 fn main() {
     use obsbot_device::contract::Transport;
+    use obsbot_device::family::frame::{parse_answer, query_frame, query_frame_with};
+    use obsbot_device::family::link::{Timing, process_sequence};
     use obsbot_windows::xu::TINY2LITE_XU_GUID;
     use std::ffi::c_void;
     use std::thread::sleep;
@@ -124,6 +126,27 @@ fn main() {
         Ok(buffer[12..total].to_vec())
     }
 
+    fn bytes(text: &str) -> Vec<u8> {
+        let text = text.strip_prefix("0x").unwrap_or(text);
+        let mut out = Vec::new();
+        let mut index = 0;
+        while index + 1 < text.len() {
+            if let Ok(value) = u8::from_str_radix(&text[index..index + 2], 16) {
+                out.push(value);
+            }
+            index += 2;
+        }
+        out
+    }
+
+    fn parse_u16(text: &str) -> Option<u16> {
+        if let Some(hex) = text.strip_prefix("0x") {
+            u16::from_str_radix(hex, 16).ok()
+        } else {
+            text.parse::<u16>().ok()
+        }
+    }
+
     fn parse_hex_arg(text: &str) -> Option<u8> {
         let value = if let Some(hex) = text.strip_prefix("0x") {
             u8::from_str_radix(hex, 16).ok()?
@@ -185,6 +208,130 @@ fn main() {
         xu.node_id(),
         xu.property_set()
     );
+
+    if args.first().map(String::as_str) == Some("getwith") {
+        let receiver = args.get(1).and_then(|value| parse_hex_arg(value));
+        let command = args.get(2).and_then(|value| parse_u16(value));
+        let payload = args.get(3).map(|value| bytes(value)).unwrap_or_default();
+        if let (Some(receiver), Some(command)) = (receiver, command) {
+            let seq = process_sequence().next();
+            let query = query_frame_with(receiver, command, &payload, seq);
+            let sent = Transport::xu_set(&mut xu, 2, &query);
+            println!(
+                "getwith receiver={receiver:#04x} cmd={command:#06x} payload={} seq={seq:#06x} sent={sent:?}",
+                hex(&payload)
+            );
+            if sent.is_ok() {
+                let mut last = [0u8; 60];
+                let mut answered = false;
+                for attempt in 0..20u8 {
+                    sleep(Timing::CAMERA.reply_gap);
+                    if let Err(error) = Transport::xu_get(&mut xu, 2, &mut last) {
+                        println!("getwith read_failed={error}");
+                        break;
+                    }
+                    if let Some(answer) = parse_answer(&last, seq, command) {
+                        match answer {
+                            obsbot_device::family::frame::Answer::Value(data) => println!(
+                                "getwith answer=value attempt={attempt} len={} hex={}",
+                                data.len(),
+                                hex(data)
+                            ),
+                            obsbot_device::family::frame::Answer::Rejected(code) => {
+                                println!("getwith answer=rejected attempt={attempt} code={code}")
+                            }
+                            obsbot_device::family::frame::Answer::Empty => {
+                                println!("getwith answer=empty attempt={attempt}")
+                            }
+                        }
+                        answered = true;
+                        break;
+                    }
+                }
+                if !answered {
+                    println!("getwith answer=none raw={}", hex(&last));
+                }
+            }
+        } else {
+            println!("getwith needs receiver, command and payload hex");
+        }
+        unsafe {
+            let _ = MFShutdown();
+        }
+        return;
+    }
+
+    if args.first().map(String::as_str) == Some("framed") {
+        let receiver = args.get(1).and_then(|value| parse_hex_arg(value));
+        let commands: Vec<u16> = args
+            .iter()
+            .skip(2)
+            .filter_map(|value| parse_u16(value))
+            .collect();
+        if let Some(receiver) = receiver {
+            let mut aborted = false;
+            for command in commands {
+                let seq = process_sequence().next();
+                let query = query_frame(receiver, command, seq);
+                let sent = Transport::xu_set(&mut xu, 2, &query);
+                println!(
+                    "framed receiver={receiver:#04x} cmd={command:#06x} seq={seq:#06x} sent={sent:?}"
+                );
+                if sent.is_err() {
+                    break;
+                }
+                let mut last = [0u8; 60];
+                let mut answered = false;
+                for attempt in 0..20u8 {
+                    sleep(Timing::CAMERA.reply_gap);
+                    match Transport::xu_get(&mut xu, 2, &mut last) {
+                        Ok(()) => {}
+                        Err(error) => {
+                            println!("framed read_failed={error}");
+                            aborted = true;
+                            break;
+                        }
+                    }
+                    if let Some(answer) = parse_answer(&last, seq, command) {
+                        match answer {
+                            obsbot_device::family::frame::Answer::Value(data) => println!(
+                                "framed answer=value attempt={attempt} len={} hex={}",
+                                data.len(),
+                                hex(data)
+                            ),
+                            obsbot_device::family::frame::Answer::Rejected(code) => println!(
+                                "framed answer=rejected attempt={attempt} code={code} raw={}",
+                                hex(&last)
+                            ),
+                            obsbot_device::family::frame::Answer::Empty => {
+                                println!("framed answer=empty attempt={attempt} raw={}", hex(&last))
+                            }
+                        }
+                        answered = true;
+                        break;
+                    }
+                }
+                if aborted {
+                    break;
+                }
+                if !answered {
+                    println!("framed answer=none raw={}", hex(&last));
+                }
+                let mut status = [0u8; 60];
+                if let Err(error) = Transport::xu_get(&mut xu, 6, &mut status) {
+                    println!("liveness_failed={error}");
+                    break;
+                }
+                sleep(Duration::from_millis(100));
+            }
+        } else {
+            println!("framed mode needs a receiver hex byte");
+        }
+        unsafe {
+            let _ = MFShutdown();
+        }
+        return;
+    }
 
     let mut sweep_from = None;
     let mut sweep_to = None;
