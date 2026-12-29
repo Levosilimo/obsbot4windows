@@ -4,7 +4,7 @@ use crate::model::{ConnectionState, Hit, RectF, State, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
 use crate::preview::PreviewState;
 use crate::status::StatusSeverity;
-use crate::theme::{CONTENT_X, Color};
+use crate::theme::{CONTENT_X, Color, RADIUS_CARD, RADIUS_CONTROL};
 use crate::view::View;
 
 pub struct Overview;
@@ -28,12 +28,12 @@ impl Overview {
         let strip = layout.strip;
         view.fill_round(
             RectF::new(strip.x, strip.y, strip.w, strip.h),
-            10.0,
+            RADIUS_CARD,
             view.pal.card,
         );
         view.stroke_round(
             RectF::new(strip.x, strip.y, strip.w, strip.h),
-            10.0,
+            RADIUS_CARD,
             view.pal.border,
             1.0,
         );
@@ -314,8 +314,8 @@ impl Overview {
                 };
                 let chip = RectF::new(cursor, row_y, width, 23.0);
                 chip_bottom = chip_bottom.max(chip.y + chip.h);
-                view.fill_round(chip, 7.0, bg);
-                view.stroke_round(chip, 7.0, border, if active { 1.5 } else { 1.0 });
+                view.fill_round(chip, RADIUS_CONTROL, bg);
+                view.stroke_round(chip, RADIUS_CONTROL, border, if active { 1.5 } else { 1.0 });
                 view.text(
                     RectF::new(chip.x, chip.y + 4.0, chip.w, 18.0),
                     &label,

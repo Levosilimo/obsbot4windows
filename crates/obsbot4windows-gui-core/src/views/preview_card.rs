@@ -2,7 +2,7 @@ use crate::model::{Hit, RectF, abbreviate};
 use crate::overlay::{self, DegRect, FrameMapping, NormRect, OverlayHandle, OverlayTarget};
 use crate::painter::{TextAlign, TextStyle};
 use crate::preview::{PreviewData, PreviewState};
-use crate::theme::Color;
+use crate::theme::{Color, RADIUS_CONTROL};
 use crate::view::View;
 
 pub struct PreviewCard;
@@ -51,7 +51,7 @@ impl PreviewCard {
         Self::toolbar(view, rect);
 
         let frame = RectF::new(rect.x + 16.0, rect.y + 96.0, rect.w - 32.0, 148.0);
-        view.fill_round(frame, 9.0, view.pal.pad);
+        view.fill_round(frame, RADIUS_CONTROL, view.pal.pad);
         let preview = view.state.preview.clone();
         let overlay = view.state.overlay.clone();
         let mapping = view.state.overlay_mapping();
@@ -266,7 +266,7 @@ impl PreviewCard {
     ) {
         if let Some(target_box) = target_box {
             let rect = overlay::norm_to_px(target_box, layer);
-            view.stroke_round(rect, 2.0, view.pal.amber, 1.5);
+            view.stroke_round(rect, RADIUS_CONTROL, view.pal.amber, 1.5);
         }
         if let Some((pan, tilt)) = pose {
             let (nx, ny) = mapping.point_norm_from_deg(pan, tilt);
@@ -292,7 +292,7 @@ impl PreviewCard {
             } else {
                 view.pal.green
             };
-            view.stroke_round(px, 3.0, color, if active { 2.0 } else { 1.0 });
+            view.stroke_round(px, RADIUS_CONTROL, color, if active { 2.0 } else { 1.0 });
         }
         if let Some((_, rect, _)) = displays
             .iter()
@@ -301,8 +301,8 @@ impl PreviewCard {
             let px = overlay::norm_to_px(mapping.norm_from_deg(*rect), layer);
             for (handle, hit) in overlay::handle_hit_rects(px, 12.0) {
                 let visible = RectF::new(hit.x + 1.5, hit.y + 1.5, 9.0, 9.0);
-                view.fill_round(visible, 2.0, view.pal.white);
-                view.stroke_round(visible, 2.0, view.pal.accent, 1.5);
+                view.fill_round(visible, RADIUS_CONTROL, view.pal.white);
+                view.stroke_round(visible, RADIUS_CONTROL, view.pal.accent, 1.5);
                 view.register_hit(Hit::OverlayGrip(handle), hit);
             }
             view.register_hit(Hit::OverlayGrip(OverlayHandle::Move), px);
@@ -315,7 +315,7 @@ impl PreviewCard {
         }
         if let Some(zoom_text) = zoom_text {
             let chip = RectF::new(layer.x + layer.w - 56.0, layer.y + 4.0, 52.0, 18.0);
-            view.fill_round(chip, 6.0, view.pal.sidebar);
+            view.fill_round(chip, RADIUS_CONTROL, view.pal.sidebar);
             view.text(
                 RectF::new(chip.x + 4.0, chip.y + 2.0, chip.w - 8.0, 14.0),
                 &abbreviate(&format!("Zoom {zoom_text}"), 12),
@@ -333,7 +333,7 @@ impl PreviewCard {
         } else {
             (view.pal.green_soft, view.pal.green, "LIVE")
         };
-        view.fill_round(live, 11.0, bg);
+        view.fill_round(live, RADIUS_CONTROL, bg);
         view.circle((live.x + 12.0, live.y + 11.0), 3.0, color);
         view.text(
             RectF::new(live.x + 20.0, live.y + 4.0, live.w - 24.0, 16.0),
@@ -346,7 +346,7 @@ impl PreviewCard {
 
     fn format_badge(view: &mut View<'_>, frame: RectF, format: &str) {
         let info = RectF::new(frame.x + 10.0, frame.y + frame.h - 32.0, 196.0, 22.0);
-        view.fill_round(info, 6.0, view.pal.sidebar);
+        view.fill_round(info, RADIUS_CONTROL, view.pal.sidebar);
         view.text(
             RectF::new(info.x + 8.0, info.y + 4.0, info.w - 16.0, 16.0),
             &abbreviate(format, 34),

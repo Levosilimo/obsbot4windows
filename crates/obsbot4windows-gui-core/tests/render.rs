@@ -5,7 +5,7 @@ use obsbot4windows_gui_core::layout::Layout;
 use obsbot4windows_gui_core::model::{Effect, Hit, RectF, State, UiCommand};
 use obsbot4windows_gui_core::painter::{Painter, TextAlign, TextStyle};
 use obsbot4windows_gui_core::preview::{PreviewData, PreviewFormatData, PreviewState};
-use obsbot4windows_gui_core::theme::Color;
+use obsbot4windows_gui_core::theme::{Color, RADIUS_DIALOG, TOGGLE_RADIUS};
 use obsbot4windows_gui_core::view::View;
 use obsbot4windows_gui_core::views::draw_views;
 use serde_json::json;
@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 struct MockPainter {
     shapes: usize,
+    radii: Vec<f32>,
     labels: Vec<String>,
     texts: Vec<(RectF, String, TextStyle, TextAlign)>,
     frames: usize,
@@ -24,6 +25,7 @@ impl MockPainter {
     fn new() -> Self {
         Self {
             shapes: 0,
+            radii: Vec::new(),
             labels: Vec::new(),
             texts: Vec::new(),
             frames: 0,
@@ -33,12 +35,14 @@ impl MockPainter {
 }
 
 impl Painter for MockPainter {
-    fn fill_round(&mut self, _rect: RectF, _radius: f32, _color: Color) {
+    fn fill_round(&mut self, _rect: RectF, radius: f32, _color: Color) {
         self.shapes += 1;
+        self.radii.push(radius);
     }
 
-    fn stroke_round(&mut self, _rect: RectF, _radius: f32, _color: Color, _width: f32) {
+    fn stroke_round(&mut self, _rect: RectF, radius: f32, _color: Color, _width: f32) {
         self.shapes += 1;
+        self.radii.push(radius);
     }
 
     fn circle(&mut self, _center: (f32, f32), _radius: f32, _color: Color) {
@@ -272,6 +276,13 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
             draw_views(&mut view, &layout);
         }
         assert!(painter.shapes > 50);
+        assert!(!painter.radii.is_empty());
+        for radius in &painter.radii {
+            assert!(
+                *radius <= RADIUS_DIALOG || (*radius - TOGGLE_RADIUS).abs() < 0.01,
+                "unexpected geometry radius {radius}"
+            );
+        }
         assert!(painter.labels.iter().any(|label| label == "Overview"));
         assert!(painter.labels.iter().any(|label| label == "Camera health"));
         assert!(

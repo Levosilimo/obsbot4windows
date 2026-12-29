@@ -1,5 +1,6 @@
 use crate::model::{Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
+use crate::theme::{RADIUS_CONTROL, RADIUS_OVERLAY};
 use crate::view::View;
 
 pub struct ContextMenuView;
@@ -30,8 +31,8 @@ impl ContextMenuView {
             .min((view.state.client_h - height - 8.0).max(8.0))
             .max(8.0);
         let panel = RectF::new(x, y, width, height);
-        view.fill_round(panel, 8.0, view.pal.card);
-        view.stroke_round(panel, 8.0, view.pal.border, 1.0);
+        view.fill_round(panel, RADIUS_OVERLAY, view.pal.card);
+        view.stroke_round(panel, RADIUS_OVERLAY, view.pal.border, 1.0);
         let focus_visible = view.state.focus_visible;
         for (index, entry) in menu.entries.iter().enumerate() {
             let row = RectF::new(
@@ -43,7 +44,7 @@ impl ContextMenuView {
             let hit = Hit::ContextMenuItem(index);
             let focused = view.state.focus == Some(hit) && focus_visible;
             if focused || view.state.hover == Some(hit) {
-                view.fill_round(row, 5.0, view.pal.hover);
+                view.fill_round(row, RADIUS_CONTROL, view.pal.hover);
             }
             view.text(
                 RectF::new(row.x + 9.0, row.y + 7.0, row.w - 18.0, row.h - 14.0),

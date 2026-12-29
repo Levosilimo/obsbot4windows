@@ -1,6 +1,8 @@
 use crate::model::{Hit, RectF, State};
 use crate::painter::{Painter, TextAlign, TextStyle};
-use crate::theme::{Color, Palette};
+use crate::theme::{
+    Color, FOCUS_RING_EXPAND, FOCUS_RING_WIDTH, Palette, RADIUS_CARD, RADIUS_CONTROL,
+};
 
 pub struct View<'a> {
     pub painter: &'a mut dyn Painter,
@@ -80,7 +82,7 @@ impl<'a> View<'a> {
     pub fn register_hit(&mut self, hit: Hit, rect: RectF) {
         let disabled = self.state.hit_disabled_reason(hit).is_some();
         self.record_a11y(hit, rect, disabled);
-        self.focus_ring(hit, rect, 6.0);
+        self.focus_ring(hit, rect, RADIUS_CONTROL);
         if !disabled {
             self.hit(hit, rect);
         }
@@ -96,8 +98,13 @@ impl<'a> View<'a> {
 
     pub fn focus_ring(&mut self, hit: Hit, rect: RectF, radius: f32) {
         if self.state.focus == Some(hit) && self.state.focus_visible {
-            let ring = RectF::new(rect.x - 3.0, rect.y - 3.0, rect.w + 6.0, rect.h + 6.0);
-            self.stroke_round(ring, radius + 2.0, self.pal.focus, 2.5);
+            let ring = RectF::new(
+                rect.x - FOCUS_RING_EXPAND,
+                rect.y - FOCUS_RING_EXPAND,
+                rect.w + FOCUS_RING_EXPAND * 2.0,
+                rect.h + FOCUS_RING_EXPAND * 2.0,
+            );
+            self.stroke_round(ring, radius + 1.0, self.pal.focus, FOCUS_RING_WIDTH);
         }
     }
 
@@ -135,9 +142,9 @@ impl<'a> View<'a> {
                 self.pal.text,
             )
         };
-        self.fill_round(rect, 8.0, bg);
+        self.fill_round(rect, RADIUS_CONTROL, bg);
         if !primary {
-            self.stroke_round(rect, 8.0, border, 1.0);
+            self.stroke_round(rect, RADIUS_CONTROL, border, 1.0);
         }
         let size = if rect.h <= 26.0 { 11.5 } else { 12.5 };
         let top = rect.y + (rect.h - size * 1.45) * 0.5;
@@ -150,7 +157,7 @@ impl<'a> View<'a> {
             TextAlign::Center,
         );
         self.record_a11y(hit, rect, disabled.is_some());
-        self.focus_ring(hit, rect, 8.0);
+        self.focus_ring(hit, rect, RADIUS_CONTROL);
         if disabled.is_none() {
             self.hit(hit, rect);
         }
@@ -174,7 +181,7 @@ impl<'a> View<'a> {
     }
 
     pub fn pill(&mut self, rect: RectF, label: &str, color: Color, dot: Option<Color>) {
-        self.fill_round(rect, rect.h * 0.5, self.pal.chip);
+        self.fill_round(rect, RADIUS_CONTROL, self.pal.chip);
         let mut tx = rect.x + 10.0;
         if let Some(dot_color) = dot {
             self.circle((tx + 3.0, rect.y + rect.h * 0.5), 3.0, dot_color);
@@ -193,8 +200,8 @@ impl<'a> View<'a> {
     }
 
     pub fn card(&mut self, rect: RectF, title: &str, badge: Option<&str>) {
-        self.fill_round(rect, crate::theme::CARD_RADIUS, self.pal.card);
-        self.stroke_round(rect, crate::theme::CARD_RADIUS, self.pal.border, 1.0);
+        self.fill_round(rect, RADIUS_CARD, self.pal.card);
+        self.stroke_round(rect, RADIUS_CARD, self.pal.border, 1.0);
         self.text(
             RectF::new(rect.x + 16.0, rect.y + 12.0, rect.w - 90.0, 24.0),
             title,
@@ -206,7 +213,7 @@ impl<'a> View<'a> {
             let (measured, _) = self.measure_text(text, TextStyle::new(10.0, 650));
             let bw = (measured + 20.0).max(48.0);
             let badge_rect = RectF::new(rect.x + rect.w - bw - 14.0, rect.y + 13.0, bw, 20.0);
-            self.fill_round(badge_rect, 10.0, self.pal.subtle);
+            self.fill_round(badge_rect, RADIUS_CONTROL, self.pal.subtle);
             let hit_rect = RectF::new(badge_rect.x, rect.y + 16.0, bw, 18.0);
             self.text(
                 hit_rect,

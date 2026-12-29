@@ -1,5 +1,6 @@
 use crate::model::RectF;
 use crate::painter::{TextAlign, TextStyle};
+use crate::theme::RADIUS_OVERLAY;
 use crate::view::View;
 
 pub struct TooltipView;
@@ -29,8 +30,8 @@ impl TooltipView {
             .min((view.state.client_h - height - 8.0).max(8.0))
             .max(8.0);
         let rect = RectF::new(x, y, width, height);
-        view.fill_round(rect, 6.0, view.pal.card);
-        view.stroke_round(rect, 6.0, view.pal.border, 1.0);
+        view.fill_round(rect, RADIUS_OVERLAY, view.pal.card);
+        view.stroke_round(rect, RADIUS_OVERLAY, view.pal.border, 1.0);
         for (index, line) in lines.iter().enumerate() {
             view.text(
                 RectF::new(

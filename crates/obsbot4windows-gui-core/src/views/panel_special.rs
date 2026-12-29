@@ -1,5 +1,6 @@
 use crate::model::{Hit, RectF, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
+use crate::theme::RADIUS_CARD;
 use crate::view::View;
 
 pub fn devices(view: &mut View<'_>, inner: RectF) {
@@ -33,7 +34,7 @@ pub fn devices(view: &mut View<'_>, inner: RectF) {
         let row = RectF::new(inner.x + 6.0, y, inner.w - 12.0, 66.0);
         view.fill_round(
             row,
-            10.0,
+            RADIUS_CARD,
             if active {
                 view.pal.accent_soft
             } else {
@@ -42,7 +43,7 @@ pub fn devices(view: &mut View<'_>, inner: RectF) {
         );
         view.stroke_round(
             row,
-            10.0,
+            RADIUS_CARD,
             if active {
                 view.pal.accent
             } else {

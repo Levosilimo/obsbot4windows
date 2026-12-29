@@ -5,6 +5,10 @@ All notable changes to OBSBot4Linux. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Native GUI geometry uses square Windows-like tokens in `theme.rs`: 2 px controls/inputs/chips, 4 px cards/overlay surfaces, 6 px modal dialogs, pill toggles and semantic circles unchanged, with 2 px focus rings. All view radius literals were replaced, and the render test asserts every painted radius stays in the token set.
+
 ### Added
 
 - Tiny 2 Lite gains the `desk` and `whiteboard` tracking modes (`tracking.mode` and `power_on.mode`): UVC short command pairs `16 02 05 00` and `16 02 04 00`, decoded from status bytes `0x18`/`0x1c` (`power_on.mode` nibble pair too), added to the model enum, description, generated descriptions/completions, V4L2 Tracking Mode menu and byte-guard fixture. Firmware `app/bin/camera` (`FUN_0007cf54`) maps UVC main 4 to aisdk `WorkModeEnum` 5 (`WHITEBOARD`) and 5 to enum 4 (`DESKTOP`); the public Tiny4Linux/obsbotd specs agree (UVC `4 00` whiteboard, `5 00` desk).

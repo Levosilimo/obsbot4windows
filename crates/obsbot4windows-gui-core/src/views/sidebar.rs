@@ -1,6 +1,6 @@
 use crate::model::{ConnectionState, Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
-use crate::theme::SIDEBAR_WIDTH;
+use crate::theme::{RADIUS_CARD, RADIUS_CONTROL, RADIUS_NONE, SIDEBAR_WIDTH};
 use crate::view::View;
 
 pub struct Sidebar;
@@ -9,7 +9,7 @@ impl Sidebar {
     pub fn draw(view: &mut View<'_>, height: f32) {
         view.fill_round(
             RectF::new(0.0, 0.0, SIDEBAR_WIDTH, height),
-            0.0,
+            RADIUS_NONE,
             view.pal.sidebar,
         );
         view.line(
@@ -107,13 +107,13 @@ impl Sidebar {
                 3.0,
                 (viewport.h - 4.0).max(0.0),
             );
-            view.fill_round(track, 1.5, view.pal.subtle);
+            view.fill_round(track, RADIUS_NONE, view.pal.subtle);
             let ratio = (viewport.h / (viewport.h + max_scroll)).clamp(0.1, 1.0);
             let thumb_h = (track.h * ratio).max(20.0).min(track.h);
             let thumb_y = track.y + (track.h - thumb_h) * (scroll / max_scroll).clamp(0.0, 1.0);
             view.fill_round(
                 RectF::new(track.x, thumb_y, 3.0, thumb_h),
-                1.5,
+                RADIUS_NONE,
                 view.pal.accent,
             );
         }
@@ -133,9 +133,9 @@ impl Sidebar {
         let rect = RectF::new(10.0, y, 200.0, row_h);
         let hovered = view.is_hover(Hit::Nav(index));
         if active {
-            view.fill_round(rect, 7.0, view.pal.accent_soft);
+            view.fill_round(rect, RADIUS_CONTROL, view.pal.accent_soft);
         } else if hovered {
-            view.fill_round(rect, 7.0, view.pal.hover);
+            view.fill_round(rect, RADIUS_CONTROL, view.pal.hover);
         }
         let size = (row_h * 0.5).clamp(10.0, 12.0);
         if visible {
@@ -155,7 +155,11 @@ impl Sidebar {
     }
 
     fn brand(view: &mut View<'_>) {
-        view.fill_round(RectF::new(18.0, 20.0, 30.0, 30.0), 9.0, view.pal.accent);
+        view.fill_round(
+            RectF::new(18.0, 20.0, 30.0, 30.0),
+            RADIUS_CARD,
+            view.pal.accent,
+        );
         view.text(
             RectF::new(18.0, 24.0, 30.0, 24.0),
             "O",
@@ -185,10 +189,14 @@ impl Sidebar {
 
     fn device_card(view: &mut View<'_>, height: f32) {
         let top = height - 108.0;
-        view.fill_round(RectF::new(12.0, top, 196.0, 64.0), 10.0, view.pal.card);
+        view.fill_round(
+            RectF::new(12.0, top, 196.0, 64.0),
+            RADIUS_CARD,
+            view.pal.card,
+        );
         view.stroke_round(
             RectF::new(12.0, top, 196.0, 64.0),
-            10.0,
+            RADIUS_CARD,
             view.pal.border,
             1.0,
         );
@@ -246,7 +254,11 @@ impl Sidebar {
         } else {
             view.pal.subtle
         };
-        view.fill_round(RectF::new(rect.x, rect.y, rect.w, rect.h), 8.0, bg);
+        view.fill_round(
+            RectF::new(rect.x, rect.y, rect.w, rect.h),
+            RADIUS_CONTROL,
+            bg,
+        );
         let label = if view.state.dark {
             "Theme: Dark"
         } else {
@@ -267,7 +279,7 @@ impl Sidebar {
             TextAlign::Right,
         );
         view.a11y_hit(Hit::Theme, rect, false);
-        view.focus_ring(Hit::Theme, rect, 8.0);
+        view.focus_ring(Hit::Theme, rect, RADIUS_CONTROL);
         view.hit(Hit::Theme, rect);
     }
 }

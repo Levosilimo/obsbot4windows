@@ -2,7 +2,7 @@ use crate::editor::{EditorState, ModalState};
 use crate::layout::Layout;
 use crate::model::{Hit, RectF, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
-use crate::theme::{CARD_RADIUS, Color};
+use crate::theme::{Color, RADIUS_CONTROL, RADIUS_DIALOG, RADIUS_NONE};
 use crate::view::View;
 
 pub struct ModalView;
@@ -19,7 +19,7 @@ impl ModalView {
         };
         view.fill_round(
             RectF::new(0.0, 0.0, layout.content_w + 244.0, layout.client_h),
-            0.0,
+            RADIUS_NONE,
             scrim,
         );
         let screen_w = view.state.client_w;
@@ -95,8 +95,8 @@ impl ModalView {
     }
 
     fn card(view: &mut View<'_>, rect: RectF) {
-        view.fill_round(rect, CARD_RADIUS, view.pal.card);
-        view.stroke_round(rect, CARD_RADIUS, view.pal.border, 1.5);
+        view.fill_round(rect, RADIUS_DIALOG, view.pal.card);
+        view.stroke_round(rect, RADIUS_DIALOG, view.pal.border, 1.5);
     }
 
     fn editor(view: &mut View<'_>, editor: &EditorState, screen_w: f32, screen_h: f32) {
@@ -156,10 +156,10 @@ impl ModalView {
                 TextAlign::Left,
             );
             let input = RectF::new(rect.x + 22.0, y + 20.0, rect.w - 44.0, 30.0);
-            view.fill_round(input, 7.0, view.pal.subtle);
+            view.fill_round(input, RADIUS_CONTROL, view.pal.subtle);
             view.stroke_round(
                 input,
-                7.0,
+                RADIUS_CONTROL,
                 if focused {
                     view.pal.accent
                 } else {
@@ -185,7 +185,7 @@ impl ModalView {
                     input.h - 6.0,
                 ));
                 view.state.editor_focus_index = Some(index);
-                view.focus_ring(Hit::ModalField(index), input, 7.0);
+                view.focus_ring(Hit::ModalField(index), input, RADIUS_CONTROL);
             } else {
                 view.text(
                     RectF::new(input.x + 10.0, input.y + 6.0, input.w - 60.0, 18.0),

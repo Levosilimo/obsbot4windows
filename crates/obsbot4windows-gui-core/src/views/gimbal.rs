@@ -1,5 +1,6 @@
 use crate::model::{GimbalMapping, Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
+use crate::theme::{RADIUS_CARD, RADIUS_CONTROL};
 use crate::view::View;
 
 pub struct GimbalCard;
@@ -46,10 +47,14 @@ impl GimbalCard {
         view.state.gimbal_pad = pad;
         let pad_disabled = view.hit_disabled_reason(Hit::GimbalPad).is_some();
         view.a11y_hit(Hit::GimbalPad, pad, pad_disabled);
-        view.fill_round(RectF::new(pad.x, pad.y, pad.w, pad.h), 14.0, view.pal.pad);
+        view.fill_round(
+            RectF::new(pad.x, pad.y, pad.w, pad.h),
+            RADIUS_CARD,
+            view.pal.pad,
+        );
         view.stroke_round(
             RectF::new(pad.x, pad.y, pad.w, pad.h),
-            14.0,
+            RADIUS_CARD,
             view.pal.border,
             1.0,
         );
@@ -98,7 +103,7 @@ impl GimbalCard {
                 );
             }
         }
-        view.focus_ring(Hit::GimbalPad, pad, 14.0);
+        view.focus_ring(Hit::GimbalPad, pad, RADIUS_CARD);
         Self::buttons(view, rect, pad, range_available);
     }
 
@@ -126,7 +131,7 @@ impl GimbalCard {
         let hint = RectF::new(rect.x + 246.0, button_y, rect.w - 262.0, 28.0);
         view.fill_round(
             RectF::new(hint.x, hint.y, hint.w, hint.h),
-            7.0,
+            RADIUS_CONTROL,
             view.pal.subtle,
         );
         let hint_text = if !range_available {

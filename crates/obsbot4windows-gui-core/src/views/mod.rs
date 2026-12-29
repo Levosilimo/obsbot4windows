@@ -71,14 +71,14 @@ fn draw_scroll_bar(view: &mut View<'_>, viewport: crate::model::RectF, max: f32,
         4.0,
         (viewport.h - 4.0).max(0.0),
     );
-    view.fill_round(track, 2.0, view.pal.subtle);
+    view.fill_round(track, crate::theme::RADIUS_CONTROL, view.pal.subtle);
     let ratio = (viewport.h / (viewport.h + max)).clamp(0.1, 1.0);
     let thumb_h = (track.h * ratio).max(24.0).min(track.h);
     let progress = (scroll / max).clamp(0.0, 1.0);
     let thumb_y = track.y + (track.h - thumb_h) * progress;
     view.fill_round(
         crate::model::RectF::new(track.x, thumb_y, 4.0, thumb_h),
-        2.0,
+        crate::theme::RADIUS_CONTROL,
         view.pal.accent,
     );
 }

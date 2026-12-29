@@ -1,6 +1,7 @@
 use crate::binding::{ActionView, FieldKind, FieldValue, FieldView, format_json_value};
 use crate::model::{Hit, RectF, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
+use crate::theme::{RADIUS_CARD, RADIUS_CONTROL, TOGGLE_RADIUS};
 use crate::view::View;
 use serde_json::Value;
 
@@ -267,7 +268,7 @@ fn draw_bool_field(
     } else {
         view.pal.border
     };
-    view.fill_round(toggle, 12.0, bg);
+    view.fill_round(toggle, TOGGLE_RADIUS, bg);
     let knob_x = toggle.x + if current { 32.0 } else { 12.0 };
     view.circle((knob_x, toggle.y + 12.0), 8.0, view.pal.white);
     view.text(
@@ -340,8 +341,13 @@ fn draw_enum_field(
             (view.pal.subtle, view.pal.border, view.pal.text)
         };
         let chip = RectF::new(cursor_x, cursor_y, chip_w, 23.0);
-        view.fill_round(chip, 7.0, bg);
-        view.stroke_round(chip, 7.0, border, if selected { 1.5 } else { 1.0 });
+        view.fill_round(chip, RADIUS_CONTROL, bg);
+        view.stroke_round(
+            chip,
+            RADIUS_CONTROL,
+            border,
+            if selected { 1.5 } else { 1.0 },
+        );
         view.text(
             RectF::new(chip.x, chip.y + 3.0, chip.w, 18.0),
             &label,
@@ -422,8 +428,8 @@ fn draw_apply_button(
 }
 
 fn draw_value_box(view: &mut View<'_>, rect: RectF, text: &str) {
-    view.fill_round(rect, 7.0, view.pal.subtle);
-    view.stroke_round(rect, 7.0, view.pal.border, 1.0);
+    view.fill_round(rect, RADIUS_CONTROL, view.pal.subtle);
+    view.stroke_round(rect, RADIUS_CONTROL, view.pal.border, 1.0);
     view.text(
         RectF::new(rect.x + 9.0, rect.y + 5.0, rect.w - 18.0, 18.0),
         &abbreviate(text, 30),
@@ -554,8 +560,17 @@ pub fn draw_action_card(
     width: f32,
     height: f32,
 ) {
-    view.fill_round(RectF::new(x, y, width, height), 10.0, view.pal.subtle);
-    view.stroke_round(RectF::new(x, y, width, height), 10.0, view.pal.border, 1.0);
+    view.fill_round(
+        RectF::new(x, y, width, height),
+        RADIUS_CARD,
+        view.pal.subtle,
+    );
+    view.stroke_round(
+        RectF::new(x, y, width, height),
+        RADIUS_CARD,
+        view.pal.border,
+        1.0,
+    );
     view.text(
         RectF::new(x + 14.0, y + 12.0, width - 28.0, 22.0),
         &abbreviate(&action.label, 60),
@@ -581,7 +596,7 @@ pub fn draw_action_card(
             let danger = warning == "destructive";
             view.fill_round(
                 chip,
-                10.0,
+                RADIUS_CONTROL,
                 if danger {
                     view.pal.red_soft
                 } else {
@@ -787,8 +802,13 @@ fn draw_action_param(
                 (view.pal.card, view.pal.border, view.pal.text)
             };
             let chip = RectF::new(cursor_x, y + 6.0, chip_w, 24.0);
-            view.fill_round(chip, 7.0, bg);
-            view.stroke_round(chip, 7.0, border, if selected { 1.5 } else { 1.0 });
+            view.fill_round(chip, RADIUS_CONTROL, bg);
+            view.stroke_round(
+                chip,
+                RADIUS_CONTROL,
+                border,
+                if selected { 1.5 } else { 1.0 },
+            );
             view.text(
                 RectF::new(chip.x, chip.y + 4.0, chip.w, 18.0),
                 &label,

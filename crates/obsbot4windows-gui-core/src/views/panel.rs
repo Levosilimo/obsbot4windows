@@ -3,7 +3,7 @@ use crate::layout::Layout;
 use crate::model::{Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
 use crate::panels::{PanelData, PanelKind};
-use crate::theme::{CARD_RADIUS, CONTENT_RIGHT_MARGIN, CONTENT_X, Color};
+use crate::theme::{CARD_RADIUS, CONTENT_RIGHT_MARGIN, CONTENT_X, Color, RADIUS_CONTROL};
 use crate::view::View;
 use crate::views::panel_fields;
 
@@ -135,10 +135,10 @@ impl PanelView {
         };
         let search = RectF::new(rect.x, rect.y, search_w, 30.0);
         let focused = view.state.focus == Some(Hit::SettingsSearch) && view.state.focus_visible;
-        view.fill_round(search, 8.0, view.pal.subtle);
+        view.fill_round(search, RADIUS_CONTROL, view.pal.subtle);
         view.stroke_round(
             search,
-            8.0,
+            RADIUS_CONTROL,
             if focused {
                 view.pal.focus
             } else {
@@ -349,7 +349,7 @@ impl PanelView {
                     let header = RectF::new(heading_x, y, row_width, 26.0);
                     let hovered = view.state.hover == Some(Hit::SectionToggle(*section_index));
                     if hovered {
-                        view.fill_round(header, 5.0, view.pal.hover);
+                        view.fill_round(header, RADIUS_CONTROL, view.pal.hover);
                     }
                     let chevron = if *collapsed { "▸" } else { "▾" };
                     view.text(
@@ -458,7 +458,7 @@ impl PanelView {
         y += 24.0;
         for (index, entry) in dirty.iter().enumerate() {
             let row = RectF::new(x, y + 2.0, width, 26.0);
-            view.fill_round(row, 5.0, view.pal.subtle);
+            view.fill_round(row, RADIUS_CONTROL, view.pal.subtle);
             let reset_w = 54.0;
             let focus_w = 54.0;
             let buttons_x = x + width - reset_w - focus_w - 10.0;
@@ -626,7 +626,7 @@ impl PanelView {
             return;
         }
         let track = RectF::new(card.x + card.w - 10.0, inner.y, 4.0, inner.h);
-        view.fill_round(track, 2.0, view.pal.subtle);
+        view.fill_round(track, RADIUS_CONTROL, view.pal.subtle);
         let ratio = (inner.h / (inner.h + view.state.scroll_max)).clamp(0.1, 1.0);
         let thumb_h = (inner.h * ratio).max(24.0);
         let progress = if view.state.scroll_max > 0.0 {
@@ -637,7 +637,7 @@ impl PanelView {
         let thumb_y = inner.y + (inner.h - thumb_h) * progress;
         view.fill_round(
             RectF::new(track.x, thumb_y, 4.0, thumb_h),
-            2.0,
+            RADIUS_CONTROL,
             view.pal.accent,
         );
     }

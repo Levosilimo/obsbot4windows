@@ -162,11 +162,33 @@ pub const CONTENT_RIGHT_MARGIN: f32 = 20.0;
 pub const CARD_GAP: f32 = 12.0;
 pub const RIGHT_COLUMN_WIDTH: f32 = 340.0;
 pub const CONTENT_TOP: f32 = 104.0;
-pub const CARD_RADIUS: f32 = 12.0;
+pub const RADIUS_NONE: f32 = 0.0;
+pub const RADIUS_CONTROL: f32 = 2.0;
+pub const RADIUS_CARD: f32 = 4.0;
+pub const RADIUS_OVERLAY: f32 = 4.0;
+pub const RADIUS_DIALOG: f32 = 6.0;
+pub const TOGGLE_RADIUS: f32 = 12.0;
+pub const FOCUS_RING_WIDTH: f32 = 2.0;
+pub const FOCUS_RING_EXPAND: f32 = 2.0;
+pub const CARD_RADIUS: f32 = RADIUS_CARD;
 
 #[cfg(test)]
 mod tests {
-    use super::Palette;
+    use super::{
+        CARD_RADIUS, Palette, RADIUS_CARD, RADIUS_CONTROL, RADIUS_DIALOG, RADIUS_OVERLAY,
+        TOGGLE_RADIUS,
+    };
+
+    #[test]
+    fn geometry_tokens_use_square_windows_scale() {
+        const { assert!(RADIUS_CONTROL <= 2.0) };
+        const { assert!(RADIUS_CARD <= 4.0) };
+        const { assert!(CARD_RADIUS == RADIUS_CARD) };
+        const { assert!(RADIUS_OVERLAY == RADIUS_CARD) };
+        const { assert!(RADIUS_DIALOG > RADIUS_CARD) };
+        const { assert!(RADIUS_DIALOG <= 6.0) };
+        const { assert!(TOGGLE_RADIUS >= 12.0) };
+    }
 
     #[test]
     fn native_ui_palettes_meet_contrast_thresholds() {

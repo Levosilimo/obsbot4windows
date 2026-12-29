@@ -96,7 +96,7 @@ Native GUI migration (#28):
 
 - `crates/obsbot4windows-gui-core/Cargo.toml` - platform-neutral GUI model, layout, views, preview data, theme and painter/host contracts with no Windows dependency.
 - `crates/obsbot4windows-gui-core/src/lib.rs` - core UI module exports.
-- `crates/obsbot4windows-gui-core/src/theme.rs` - dark/light color palettes, WCAG contrast helper and layout constants.
+- `crates/obsbot4windows-gui-core/src/theme.rs` - dark/light color palettes, WCAG contrast helper, layout constants and radius/focus geometry tokens.
 - `crates/obsbot4windows-gui-core/src/layout.rs` - responsive card layout for the status-first shell.
 - `crates/obsbot4windows-gui-core/src/model/mod.rs` - UI state container, basic field/screen accessors, preview gates, number/formatting helpers and unit tests.
 - `crates/obsbot4windows-gui-core/src/model/types.rs` - shared view/model types: hits, drag/command/effects, tooltip/context/activity structures, undo/restart/support records, `RectF` and `GimbalMapping`.

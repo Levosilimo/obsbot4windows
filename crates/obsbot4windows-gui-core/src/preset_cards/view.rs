@@ -3,6 +3,7 @@ use crate::painter::{TextAlign, TextStyle};
 use crate::preset_cards::actions::card_mode_target;
 use crate::preset_cards::data::{CARD_THUMBNAIL_LIMIT, CardKind, StoredCard, parse_cards};
 use crate::preset_cards::types::{CardOutcome, CardOutcomeStatus};
+use crate::theme::{RADIUS_CARD, RADIUS_CONTROL};
 use crate::view::View;
 use crate::views::panel_fields;
 
@@ -152,7 +153,7 @@ fn draw_toolbar(view: &mut View<'_>, rect: RectF, kind: CardKind, cards: &[Store
 
 fn draw_outcome_banner(view: &mut View<'_>, rect: RectF, outcome: &CardOutcome) {
     let (bg, color) = outcome_colors(view, outcome.status);
-    view.fill_round(rect, 6.0, bg);
+    view.fill_round(rect, RADIUS_CONTROL, bg);
     let title = format!(
         "{} · {} ({} ms)",
         outcome.title(),
@@ -176,14 +177,14 @@ fn draw_outcome_banner(view: &mut View<'_>, rect: RectF, outcome: &CardOutcome) 
 }
 
 fn draw_card(view: &mut View<'_>, rect: RectF, kind: CardKind, card: &StoredCard) {
-    view.fill_round(rect, 10.0, view.pal.card);
-    view.stroke_round(rect, 10.0, view.pal.border, 1.0);
+    view.fill_round(rect, RADIUS_CARD, view.pal.card);
+    view.stroke_round(rect, RADIUS_CARD, view.pal.border, 1.0);
     let thumb = RectF::new(rect.x + 12.0, rect.y + 12.0, THUMB_W, THUMB_H);
-    view.fill_round(thumb, 8.0, view.pal.subtle);
+    view.fill_round(thumb, RADIUS_CONTROL, view.pal.subtle);
     if let Some(path) = view.state.card_thumbnail(card).map(str::to_string) {
         view.thumbnail(&path, thumb);
     } else {
-        view.stroke_round(thumb, 8.0, view.pal.border, 1.0);
+        view.stroke_round(thumb, RADIUS_CONTROL, view.pal.border, 1.0);
         let message = if let Some(error) = view.state.card_thumbnail_error(card) {
             crate::model::abbreviate(&format!("Thumbnail failed: {error}"), 30)
         } else if view.state.card_thumbnail_gate().is_some() {
@@ -326,7 +327,7 @@ fn draw_advanced(view: &mut View<'_>, rect: RectF, open: bool) {
     let label = format!("{chevron}  Advanced actions (raw forms)");
     let hovered = view.state.hover == Some(Hit::CardAdvancedToggle);
     if hovered {
-        view.fill_round(rect, 5.0, view.pal.hover);
+        view.fill_round(rect, RADIUS_CONTROL, view.pal.hover);
     }
     view.text(
         RectF::new(rect.x + 2.0, rect.y + 6.0, rect.w, 20.0),

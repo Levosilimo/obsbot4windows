@@ -1,6 +1,7 @@
 use crate::binding::FieldView;
 use crate::model::{Hit, RectF, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
+use crate::theme::{RADIUS_CONTROL, TOGGLE_RADIUS};
 use crate::view::View;
 
 pub struct SettingsView;
@@ -99,10 +100,14 @@ impl SettingsView {
         };
         let track = RectF::new(x + 160.0, y + 18.0, 130.0, 18.0);
         let ty = track.y + 7.0;
-        view.fill_round(RectF::new(track.x, ty, 130.0, 4.0), 2.0, view.pal.border);
+        view.fill_round(
+            RectF::new(track.x, ty, 130.0, 4.0),
+            RADIUS_CONTROL,
+            view.pal.border,
+        );
         view.fill_round(
             RectF::new(track.x, ty, 130.0 * fraction, 4.0),
-            2.0,
+            RADIUS_CONTROL,
             view.pal.accent,
         );
         let marker_x = track.x + 130.0 * fraction;
@@ -111,12 +116,12 @@ impl SettingsView {
         let value_rect = RectF::new(x + 306.0, y + 13.0, 58.0, 24.0);
         view.fill_round(
             RectF::new(value_rect.x, value_rect.y, value_rect.w, value_rect.h),
-            6.0,
+            RADIUS_CONTROL,
             view.pal.subtle,
         );
         view.stroke_round(
             RectF::new(value_rect.x, value_rect.y, value_rect.w, value_rect.h),
-            6.0,
+            RADIUS_CONTROL,
             view.pal.border,
             1.0,
         );
@@ -144,7 +149,7 @@ impl SettingsView {
         view.state.brightness_slider = slider_rect;
         let slider_disabled = view.hit_disabled_reason(Hit::BrightnessSlider).is_some();
         view.a11y_hit(Hit::BrightnessSlider, slider_rect, slider_disabled);
-        view.focus_ring(Hit::BrightnessSlider, track, 8.0);
+        view.focus_ring(Hit::BrightnessSlider, track, RADIUS_CONTROL);
     }
 
     fn frame_rate_row(view: &mut View<'_>, x: f32, y: f32, label_w: f32, show_detail: bool) {
@@ -176,10 +181,14 @@ impl SettingsView {
         } else {
             (view.pal.subtle, view.pal.border, view.pal.muted)
         };
-        view.fill_round(RectF::new(rect.x, rect.y, rect.w, rect.h), 7.0, bg);
+        view.fill_round(
+            RectF::new(rect.x, rect.y, rect.w, rect.h),
+            RADIUS_CONTROL,
+            bg,
+        );
         view.stroke_round(
             RectF::new(rect.x, rect.y, rect.w, rect.h),
-            7.0,
+            RADIUS_CONTROL,
             border,
             if selected { 1.5 } else { 1.0 },
         );
@@ -218,7 +227,11 @@ impl SettingsView {
         } else {
             view.pal.border
         };
-        view.fill_round(RectF::new(toggle.x, toggle.y, toggle.w, toggle.h), 12.0, bg);
+        view.fill_round(
+            RectF::new(toggle.x, toggle.y, toggle.w, toggle.h),
+            TOGGLE_RADIUS,
+            bg,
+        );
         let knob_x = toggle.x + if on { 34.0 } else { 12.0 };
         view.circle((knob_x, toggle.y + 12.0), 8.0, view.pal.white);
         let state_text = match field.as_ref() {
@@ -258,12 +271,12 @@ impl SettingsView {
         let field_rect = RectF::new(x + 196.0, y + 13.0, 110.0, 28.0);
         view.fill_round(
             RectF::new(field_rect.x, field_rect.y, field_rect.w, field_rect.h),
-            7.0,
+            RADIUS_CONTROL,
             view.pal.subtle,
         );
         view.stroke_round(
             RectF::new(field_rect.x, field_rect.y, field_rect.w, field_rect.h),
-            7.0,
+            RADIUS_CONTROL,
             view.pal.border,
             1.0,
         );
