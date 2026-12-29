@@ -45,5 +45,11 @@ hex = "0.4"
 tree-sitter = "0.27"
 tree-sitter-rust = "0.24"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 strip = true

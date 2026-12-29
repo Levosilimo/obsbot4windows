@@ -1,0 +1,10 @@
+[Unit]
+Description=Prune the obsbot4windows target directory every six hours
+
+[Timer]
+OnCalendar=04,10,16,22:41
+Persistent=true
+Unit=obsbot4windows-target-budget.service
+
+[Install]
+WantedBy=timers.target

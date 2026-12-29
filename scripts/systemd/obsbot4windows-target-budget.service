@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep the obsbot4windows target directory under its budget
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/levosilimo/code/obsbot4windows
+Environment=OBSBOT_TARGET_BUDGET=6GB
+Environment=PATH=%h/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/home/levosilimo/code/obsbot4windows/scripts/target-budget.sh
