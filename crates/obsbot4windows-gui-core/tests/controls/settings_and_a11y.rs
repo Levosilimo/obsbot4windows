@@ -574,13 +574,17 @@ fn switching_views_clears_stale_gimbal_pad_and_brightness_slider_hit_areas() {
     let overview = panel_id(&state, "overview");
     state.apply_panel_hit(Hit::Nav(overview));
     let _ = render(&mut state);
-    assert!(state.gimbal_pad.w > 0.0 && state.gimbal_pad.h > 0.0);
+    assert_eq!(state.gimbal_pad, RectF::default());
     assert!(
         state.brightness_slider.w > 0.0 && state.brightness_slider.h > 0.0,
         "overview quick brightness control is drawn"
     );
-    let pad = state.gimbal_pad;
     let slider = state.brightness_slider;
+    let gimbal = panel_id(&state, "gimbal");
+    state.apply_panel_hit(Hit::Nav(gimbal));
+    let _ = render(&mut state);
+    assert!(state.gimbal_pad.w > 0.0 && state.gimbal_pad.h > 0.0);
+    let pad = state.gimbal_pad;
 
     let diagnostics = panel_id(&state, "diagnostics");
     state.apply_panel_hit(Hit::Nav(diagnostics));

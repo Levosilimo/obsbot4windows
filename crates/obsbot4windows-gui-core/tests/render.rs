@@ -246,6 +246,72 @@ pub fn connected_state(light: bool) -> State {
     state
 }
 
+fn select_panel(state: &mut State, id: &str) {
+    let index = state
+        .panels
+        .iter()
+        .position(|panel| panel.id == id)
+        .unwrap_or_else(|| panic!("missing panel {id}"));
+    state.apply_panel_hit(Hit::Nav(index));
+}
+
+#[test]
+fn overview_actions_open_live_preview_and_gimbal_workspaces() {
+    let mut state = connected_state(false);
+    let layout = Layout::for_client(1180.0, 820.0);
+    assert_eq!(
+        state.panel().map(|panel| panel.id.as_str()),
+        Some("overview")
+    );
+    let effects = state.activate_hit(Hit::OpenPreview);
+    assert!(effects.contains(&Effect::Redraw));
+    assert_eq!(
+        state.panel().map(|panel| panel.id.as_str()),
+        Some("preview")
+    );
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(painter.labels.iter().any(|label| label == "Live Preview"));
+    assert!(painter.labels.iter().any(|label| label == "Camera preview"));
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStart));
+    assert!(!state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStop));
+    assert!(
+        !state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::PreviewSnapshot)
+    );
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::OverlayToggle));
+    assert!(state.hits.iter().any(|(hit, _)| *hit
+        == Hit::OverlaySelect(obsbot4windows_gui_core::overlay::OverlayTarget::Zone)));
+    let overview = state
+        .panels
+        .iter()
+        .position(|panel| panel.id == "overview")
+        .expect("overview");
+    state.apply_panel_hit(Hit::Nav(overview));
+    let effects = state.activate_hit(Hit::OpenGimbal);
+    assert!(effects.contains(&Effect::Redraw));
+    assert_eq!(state.panel().map(|panel| panel.id.as_str()), Some("gimbal"));
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(painter.labels.iter().any(|label| label == "Gimbal pad"));
+    assert!(state.gimbal_pad.w > 0.0 && state.gimbal_pad.h > 0.0);
+    assert!(
+        state
+            .a11y_hits
+            .iter()
+            .any(|(hit, _, _)| *hit == Hit::GimbalPad)
+    );
+    assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Center));
+}
+
 #[test]
 fn native_ui_mock_backend_renders_all_views_in_both_themes() {
     for light in [false, true] {
@@ -298,10 +364,9 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
                 .any(|label| label.contains("render activity"))
         );
         assert!(painter.labels.iter().any(|label| label == "Support bundle"));
-        assert!(painter.labels.iter().any(|label| label == "Camera preview"));
-        assert!(painter.labels.iter().any(|label| label == "Gimbal pad"));
+        assert!(!painter.labels.iter().any(|label| label == "Camera preview"));
+        assert!(!painter.labels.iter().any(|label| label == "Gimbal pad"));
         assert!(painter.labels.iter().any(|label| label.contains("55")));
-        assert!(painter.labels.iter().any(|label| label.contains("37.2")));
         assert!(painter.labels.iter().any(|label| label.contains("6.2.5.3")));
         assert!(
             painter
@@ -309,8 +374,7 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
                 .iter()
                 .any(|label| label.contains("3564:fef9"))
         );
-        assert_eq!(painter.frames, 1);
-        assert_eq!(painter.last_frame, Some((1, 1, 7)));
+        assert_eq!(painter.frames, 0);
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Sleep));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Refresh));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::Theme));
@@ -320,6 +384,33 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
                 .iter()
                 .any(|(hit, _)| *hit == Hit::ExportSupportBundle)
         );
+        assert!(!state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStop));
+        assert!(!state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStart));
+        assert!(
+            !state
+                .hits
+                .iter()
+                .any(|(hit, _)| *hit == Hit::PreviewSnapshot)
+        );
+        assert_eq!(state.gimbal_pad.w, 0.0);
+        assert!(state.brightness_slider.w > 0.0);
+
+        select_panel(&mut state, "preview");
+        let mut painter = MockPainter::new();
+        {
+            let mut view = View::new(&mut painter, &mut state);
+            draw_views(&mut view, &layout);
+        }
+        assert!(painter.labels.iter().any(|label| label == "Live Preview"));
+        assert!(painter.labels.iter().any(|label| label == "Camera preview"));
+        assert!(
+            painter
+                .labels
+                .iter()
+                .any(|label| label.contains("640×480 · 30 fps · YUY2"))
+        );
+        assert_eq!(painter.frames, 1);
+        assert_eq!(painter.last_frame, Some((1, 1, 7)));
         assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStop));
         assert!(
             state
@@ -328,8 +419,16 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
                 .any(|(hit, _)| *hit == Hit::PreviewSnapshot)
         );
         assert!(!state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStart));
+
+        select_panel(&mut state, "gimbal");
+        let mut painter = MockPainter::new();
+        {
+            let mut view = View::new(&mut painter, &mut state);
+            draw_views(&mut view, &layout);
+        }
+        assert!(painter.labels.iter().any(|label| label == "Gimbal pad"));
+        assert!(painter.labels.iter().any(|label| label.contains("37.2")));
         assert!(state.gimbal_pad.w > 0.0);
-        assert!(state.brightness_slider.w > 0.0);
     }
 }
 
@@ -375,14 +474,21 @@ fn native_ui_protocol_values_drive_display_and_units() {
             .any(|label| label.contains("Firmware 6.2.5.3"))
     );
     assert!(labels.iter().any(|label| label.contains("rev 13")));
-    assert!(labels.iter().any(|label| label.contains("37.2 deg")));
-    assert!(labels.iter().any(|label| label.contains("-12.4 deg")));
     assert!(labels.iter().any(|label| label.contains("7800 µs")));
     assert!(labels.iter().any(|label| label.contains("30 fps")));
     assert!(labels.iter().any(|label| label == "Camera controls"));
     assert!(labels.iter().any(|label| label == "Brightness"));
     assert!(labels.iter().any(|label| label == "55"));
     assert!(labels.iter().any(|label| label.contains("Normal")));
+    select_panel(&mut state, "gimbal");
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    let labels = &painter.labels;
+    assert!(labels.iter().any(|label| label.contains("37.2 deg")));
+    assert!(labels.iter().any(|label| label.contains("-12.4 deg")));
 }
 
 #[test]
@@ -391,6 +497,7 @@ fn native_ui_preview_card_reports_states_conflict_stalls_and_snapshot() {
 
     let mut painter = MockPainter::new();
     let mut state = connected_state(false);
+    select_panel(&mut state, "preview");
     state.preview.state = PreviewState::Conflict;
     state.preview.conflict_apps = vec!["obs64.exe".into(), "chrome.exe".into()];
     state.preview.message = Some("another application is using the camera".into());
@@ -416,6 +523,7 @@ fn native_ui_preview_card_reports_states_conflict_stalls_and_snapshot() {
 
     let mut painter = MockPainter::new();
     let mut state = connected_state(false);
+    select_panel(&mut state, "preview");
     state.preview.state = PreviewState::Running;
     state.preview.stalled = true;
     state.preview.frames = 57;
@@ -471,6 +579,7 @@ fn native_ui_preview_card_reports_states_conflict_stalls_and_snapshot() {
 
     let mut painter = MockPainter::new();
     let mut state = connected_state(false);
+    select_panel(&mut state, "preview");
     state.preview.state = PreviewState::Error;
     state.preview.message = Some("the camera did not deliver a frame within 5000 ms".into());
     {
@@ -545,6 +654,7 @@ fn preview_overlays_and_visual_zone_editor_drag_apply_readback() {
         Some((20.0, -10.0))
     );
 
+    select_panel(&mut state, "preview");
     let layout = Layout::for_client(1180.0, 820.0);
     let mut painter = MockPainter::new();
     {
@@ -553,12 +663,13 @@ fn preview_overlays_and_visual_zone_editor_drag_apply_readback() {
     }
     assert!(painter.frames == 1);
     let layer = state.overlay.layer;
-    let frame = RectF::new(
-        layout.preview.x + 16.0,
-        layout.preview.y + 96.0,
-        layout.preview.w - 32.0,
-        148.0,
+    let card = RectF::new(
+        layout.content.x,
+        86.0,
+        layout.content_w,
+        (layout.client_h - 86.0 - obsbot4windows_gui_core::theme::CONTENT_RIGHT_MARGIN).max(160.0),
     );
+    let frame = obsbot4windows_gui_core::views::preview_card::PreviewCard::frame_rect(card);
     assert!(layer.x > frame.x && layer.x + layer.w < frame.x + frame.w);
     assert!((layer.h - frame.h).abs() < 0.01);
     assert!(

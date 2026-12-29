@@ -25,8 +25,6 @@ pub struct Layout {
     pub health: RectF,
     pub quick: RectF,
     pub settings: RectF,
-    pub preview: RectF,
-    pub gimbal: RectF,
     pub strip: RectF,
     pub content: RectF,
     pub header_actions: [RectF; 4],
@@ -65,46 +63,24 @@ impl Layout {
         };
         let health_h = 216.0;
         let settings_h = 226.0;
-        let preview_h = 336.0;
-        let gimbal_h = 344.0;
-        let content_viewport_h = (client_h - content_top - CONTENT_RIGHT_MARGIN).max(0.0);
         let quick_rows = estimate_mode_rows(modes, content_w);
-        let quick_h = 146.0 + quick_rows.saturating_sub(2) as f32 * 28.0;
+        let quick_base = if content_w < 560.0 { 180.0 } else { 146.0 };
+        let quick_h = quick_base + quick_rows.saturating_sub(2) as f32 * 28.0;
         let quick_y = content_top + health_h + CARD_GAP;
         let settings_y = quick_y + quick_h + CARD_GAP;
-        let lower_y = settings_y + settings_h + CARD_GAP;
-        let lower_two_columns = content_w >= 700.0;
-        let (preview, gimbal, content_h) = if lower_two_columns {
-            let column_w = (content_w - CARD_GAP) * 0.5;
-            let preview = RectF::new(CONTENT_X, lower_y, column_w, preview_h);
-            let gimbal = RectF::new(
-                CONTENT_X + column_w + CARD_GAP,
-                lower_y,
-                content_w - column_w - CARD_GAP,
-                gimbal_h,
-            );
-            let content_h = (lower_y - content_top) + preview_h.max(gimbal_h);
-            (preview, gimbal, content_h)
-        } else {
-            let preview = RectF::new(CONTENT_X, lower_y, content_w, preview_h);
-            let gimbal_y = lower_y + preview_h + CARD_GAP;
-            let gimbal = RectF::new(CONTENT_X, gimbal_y, content_w, gimbal_h);
-            let content_h = (gimbal_y - content_top) + gimbal_h;
-            (preview, gimbal, content_h)
-        };
+        let content_h = (settings_y + settings_h - content_top) + CONTENT_RIGHT_MARGIN;
+        let content_viewport_h = (client_h - content_top - CONTENT_RIGHT_MARGIN).max(0.0);
         Self {
             health: RectF::new(CONTENT_X, content_top, content_w, health_h),
             quick: RectF::new(CONTENT_X, quick_y, content_w, quick_h),
             settings: RectF::new(CONTENT_X, settings_y, content_w, settings_h),
-            preview,
-            gimbal,
             strip,
             content: RectF::new(CONTENT_X, content_top, content_w, content_viewport_h),
             header_actions,
             content_w,
             client_h,
             content_h,
-            stacked: !lower_two_columns,
+            stacked: !single_row,
         }
     }
 
@@ -117,8 +93,6 @@ impl Layout {
         next.health.y -= scroll;
         next.quick.y -= scroll;
         next.settings.y -= scroll;
-        next.preview.y -= scroll;
-        next.gimbal.y -= scroll;
         next
     }
 }
@@ -128,7 +102,7 @@ mod tests {
     use super::Layout;
 
     #[test]
-    fn native_ui_layout_puts_status_first_and_preview_below() {
+    fn native_ui_layout_puts_status_first_and_settings_below() {
         let layout = Layout::for_client(1180.0, 820.0);
         assert_eq!(layout.content_w, 1180.0 - 244.0 - 20.0);
         assert_eq!(layout.health.x, 244.0);
@@ -139,38 +113,25 @@ mod tests {
         assert_eq!(layout.settings.w, layout.content_w);
         assert!(layout.quick.y > layout.health.y + layout.health.h);
         assert!(layout.settings.y > layout.quick.y + layout.quick.h);
-        assert!(layout.preview.y > layout.settings.y + layout.settings.h);
-        assert!(layout.gimbal.y == layout.preview.y);
-        assert!(layout.preview.w > 340.0);
-        assert!(layout.preview.x + layout.preview.w < layout.gimbal.x);
-        assert!(layout.gimbal.x + layout.gimbal.w <= 1180.0 - 20.0);
         assert_eq!(layout.content.y, layout.health.y);
         assert!(!layout.stacked);
         assert!(layout.content_h > 0.0);
     }
 
     #[test]
-    fn native_ui_layout_stacks_and_wraps_header_when_narrow() {
-        let layout = Layout::for_client(720.0, 520.0);
+    fn native_ui_layout_assumes_two_action_rows_when_narrow() {
+        let layout = Layout::for_client(640.0, 420.0);
         assert!(layout.stacked);
-        assert_eq!(layout.health.x, layout.preview.x);
-        assert_eq!(layout.health.w, layout.preview.w);
-        assert!(layout.preview.y > layout.settings.y + layout.settings.h);
-        assert!(layout.gimbal.y > layout.preview.y + layout.preview.h);
-        assert!(layout.content_h > layout.content.h);
+        assert!(layout.health.y > 104.0);
+        assert!(layout.quick.h >= 180.0);
         for action in layout.header_actions {
             assert!(action.x >= crate::theme::CONTENT_X);
-            assert!(action.x + action.w <= crate::theme::CONTENT_X + layout.content_w + 0.8);
+            assert!(action.x + action.w <= crate::theme::CONTENT_X + layout.content_w + 0.5);
             assert!(action.y + action.h <= layout.strip.y);
         }
-        let narrow = Layout::for_client(640.0, 420.0);
-        assert!(narrow.stacked);
-        assert!(narrow.health.y > 104.0);
-        for action in narrow.header_actions {
-            assert!(action.x >= crate::theme::CONTENT_X);
-            assert!(action.x + action.w <= crate::theme::CONTENT_X + narrow.content_w + 0.5);
-            assert!(action.y + action.h <= narrow.strip.y);
-        }
-        assert!(narrow.content_h > narrow.content.h);
+        assert!(layout.content_h > layout.content.h);
+        let wide = Layout::for_client(960.0, 680.0);
+        assert!(!wide.stacked);
+        assert!(wide.quick.h < layout.quick.h);
     }
 }

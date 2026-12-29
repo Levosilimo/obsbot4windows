@@ -49,11 +49,10 @@ pub fn draw_views(view: &mut View<'_>, layout: &Layout) {
             let scrolled = layout.scrolled(scroll);
             overview::Overview::draw_cards(view, &scrolled);
             settings::SettingsView::draw(view, scrolled.settings);
-            preview_card::PreviewCard::draw(view, scrolled.preview);
-            gimbal::GimbalCard::draw(view, scrolled.gimbal);
             view.pop_clip();
             draw_scroll_bar(view, layout.content, scroll_max, scroll);
         }
+        PanelKind::Preview => preview_card::PreviewWorkspace::draw(view, layout),
         _ => panel::PanelView::draw(view, layout),
     }
     modal::ModalView::draw(view, layout);

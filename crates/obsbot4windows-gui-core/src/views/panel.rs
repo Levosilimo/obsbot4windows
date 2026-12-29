@@ -11,6 +11,7 @@ pub struct PanelView;
 
 #[derive(Clone, Debug)]
 enum PanelItem {
+    Gimbal,
     Section {
         label: &'static str,
         section_index: usize,
@@ -104,6 +105,7 @@ impl PanelView {
             PanelKind::Overview | PanelKind::Settings => {
                 Self::draw_panel_content(view, content_inner)
             }
+            PanelKind::Preview => {}
             PanelKind::Presets => crate::preset_cards::view::draw(
                 view,
                 content_inner,
@@ -223,6 +225,9 @@ impl PanelView {
     ) -> Vec<PanelItem> {
         let sections = filter::filtered_sections(filtered);
         let mut items = Vec::new();
+        if panel.id == "gimbal" {
+            items.push(PanelItem::Gimbal);
+        }
         let mut last_section: Option<&'static str> = None;
         let mut current_collapsed = false;
         for setting in &filtered.settings {
@@ -258,6 +263,7 @@ impl PanelView {
         let mut total = 0.0_f32;
         for item in items {
             let height = match item {
+                PanelItem::Gimbal => 354.0,
                 PanelItem::Section { .. } => 30.0,
                 PanelItem::Field(path, _) => view
                     .state
@@ -341,6 +347,12 @@ impl PanelView {
             let before_hits = view.state.hits.len();
             let before_a11y = view.state.a11y_hits.len();
             match item {
+                PanelItem::Gimbal => {
+                    crate::views::gimbal::GimbalCard::draw(
+                        view,
+                        RectF::new(heading_x, y, row_width, 344.0),
+                    );
+                }
                 PanelItem::Section {
                     label,
                     section_index,
@@ -522,6 +534,9 @@ impl PanelView {
             let message = if panel.settings.is_empty() && panel.actions.is_empty() {
                 match panel.kind {
                     PanelKind::Overview => "Overview actions are available on the overview screen.",
+                    PanelKind::Preview => {
+                        "Preview controls are available on the Live Preview screen."
+                    }
                     _ => "This panel has no described settings or actions.",
                 }
             } else {

@@ -389,6 +389,7 @@ impl Sidebar {
 fn panel_glyph(id: &str) -> Option<&'static str> {
     match id {
         "overview" => Some("◉"),
+        "preview" => Some("▶"),
         "diagnostics" => Some("⚙"),
         _ => None,
     }

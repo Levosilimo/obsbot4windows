@@ -8,7 +8,8 @@ All notable changes to OBSBot4Linux. The format follows
 ### Changed
 
 - Native GUI geometry uses square Windows-like tokens in `theme.rs`: 2 px controls/inputs/chips, 4 px cards/overlay surfaces, 6 px modal dialogs, pill toggles and semantic circles unchanged, with 2 px focus rings. All view radius literals were replaced, and the render test asserts every painted radius stays in the token set.
-- Native GUI Overview is status-first: a readiness banner with the next action leads, followed by quick actions and camera controls, with recent activity kept compact and preview/gimbal cards moved below the first-screen hierarchy. The sidebar now pins Overview and Diagnostics and uses collapsible Camera, Tracking, Setup and Tools groups (no count badges); selecting a panel opens its group and group toggles expose AccessKit Expand/Collapse labels.
+- Native GUI Overview is status-first: a readiness banner with the next action leads, followed by quick actions and camera controls, with recent activity kept compact. The sidebar pins Overview, Live Preview and Diagnostics and uses collapsible Camera, Tracking, Setup and Tools groups (no count badges); selecting a panel opens its group and group toggles expose AccessKit Expand/Collapse labels.
+- Added the Live Preview workspace, which owns the height-responsive preview frame, Start/Stop/Snapshot, overlay targets and the visual zone/hand editor; Overview no longer embeds preview or gimbal cards, and the gimbal pad now sits at the top of the Gimbal panel. Overview quick actions and status actions navigate to those workspaces.
 
 ### Added
 

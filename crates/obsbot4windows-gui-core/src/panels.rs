@@ -25,11 +25,12 @@ pub const NAV_GROUPS: [NavGroup; 4] = [
     },
 ];
 
-pub const PINNED_PANELS: [&str; 2] = ["overview", "diagnostics"];
+pub const PINNED_PANELS: [&str; 3] = ["overview", "preview", "diagnostics"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelKind {
     Overview,
+    Preview,
     Settings,
     Presets,
     Views,
@@ -71,6 +72,17 @@ const PANEL_DEFINITIONS: &[PanelDefinition] = &[
         settings: &["asleep", "on_air.active", "on_air.apps"],
         prefixes: &[],
         actions: &["factory_reset"],
+        action_prefixes: &[],
+    },
+    PanelDefinition {
+        id: "preview",
+        label: "Live Preview",
+        help: "Full preview, snapshot, overlay targets and the visual zone and hand area editor.",
+        group: "PINNED",
+        kind: PanelKind::Preview,
+        settings: &[],
+        prefixes: &[],
+        actions: &[],
         action_prefixes: &[],
     },
     PanelDefinition {
@@ -540,6 +552,7 @@ mod tests {
         let ids: BTreeSet<_> = panels.iter().map(|panel| panel.id.as_str()).collect();
         for id in [
             "overview",
+            "preview",
             "image",
             "exposure",
             "focus",

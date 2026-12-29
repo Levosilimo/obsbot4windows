@@ -143,19 +143,17 @@ impl Overview {
                 StatusSeverity::Info => view.pal.accent,
                 StatusSeverity::Ok => view.pal.green,
             };
-            let action = primary.action.clone().or_else(|| {
-                if primary.severity == StatusSeverity::Ok
-                    && view.state.preview.state == PreviewState::Idle
-                    && view.state.preview_start_gate().is_none()
-                {
-                    Some(crate::status::StatusAction {
-                        label: "Start preview".into(),
-                        hit: Hit::PreviewStart,
-                    })
-                } else {
-                    None
-                }
-            });
+            let action = match primary.severity {
+                StatusSeverity::Info => primary
+                    .action
+                    .clone()
+                    .filter(|action| action.hit == Hit::OpenPreview),
+                StatusSeverity::Ok => Some(crate::status::StatusAction {
+                    label: "Open preview".into(),
+                    hit: Hit::OpenPreview,
+                }),
+                _ => primary.action.clone(),
+            };
             let row_y = rect.y + 46.0;
             let action_w = action.as_ref().map_or(0.0, |_| 124.0);
             let text_w = (rect.w - 48.0 - action_w).max(80.0);
@@ -270,48 +268,39 @@ impl Overview {
 
     fn quick(view: &mut View<'_>, rect: RectF) {
         view.card(rect, "Quick actions", None);
-        let mut x = rect.x + 16.0;
-        let y = rect.y + 44.0;
+        let compact = rect.w < 560.0;
+        let gap = 8.0;
+        let button_w = if compact {
+            ((rect.w - 32.0 - gap) * 0.5).max(80.0)
+        } else {
+            ((rect.w - 32.0 - gap * 3.0) * 0.25).max(100.0)
+        };
         let asleep = view.state.asleep;
         let sleep_label = if asleep {
             "Wake camera"
         } else {
             "Sleep camera"
         };
-        view.button(
-            Hit::Sleep,
-            RectF::new(x, y, if asleep { 112.0 } else { 110.0 }, 30.0),
-            sleep_label,
-            asleep,
-        );
-        x += 118.0;
         let stop_label = if view.state.tracking.as_deref() == Some("static") {
             "Tracking off"
         } else {
             "Stop tracking"
         };
-        view.button(
-            Hit::StopTracking,
-            RectF::new(x, y, 110.0, 30.0),
-            stop_label,
-            false,
-        );
-        x += 118.0;
-        view.button(
-            Hit::OpenPreview,
-            RectF::new(x, y, 110.0, 30.0),
-            "Open preview",
-            false,
-        );
-        x += 118.0;
-        view.button(
-            Hit::OpenGimbal,
-            RectF::new(x, y, 122.0, 30.0),
-            "Open gimbal pad",
-            false,
-        );
+        let actions = [
+            (Hit::Sleep, sleep_label, asleep),
+            (Hit::StopTracking, stop_label, false),
+            (Hit::OpenPreview, "Open preview", false),
+            (Hit::OpenGimbal, "Open gimbal pad", false),
+        ];
+        for (index, (hit, label, primary)) in actions.into_iter().enumerate() {
+            let column = if compact { index % 2 } else { index };
+            let row = if compact { index / 2 } else { 0 };
+            let x = rect.x + 16.0 + column as f32 * (button_w + gap);
+            let y = rect.y + 44.0 + row as f32 * 34.0;
+            view.button(hit, RectF::new(x, y, button_w, 30.0), label, primary);
+        }
 
-        let cy = rect.y + 88.0;
+        let cy = rect.y + 88.0 + if compact { 34.0 } else { 0.0 };
         view.text(
             RectF::new(rect.x + 16.0, cy + 5.0, 92.0, 18.0),
             "Tracking mode",

@@ -1,9 +1,48 @@
+use crate::layout::Layout;
 use crate::model::{Hit, RectF, abbreviate};
 use crate::overlay::{self, DegRect, FrameMapping, NormRect, OverlayHandle, OverlayTarget};
 use crate::painter::{TextAlign, TextStyle};
 use crate::preview::{PreviewData, PreviewState};
-use crate::theme::{Color, RADIUS_CONTROL};
+use crate::theme::{CONTENT_RIGHT_MARGIN, CONTENT_X, Color, RADIUS_CONTROL};
 use crate::view::View;
+
+pub struct PreviewWorkspace;
+
+impl PreviewWorkspace {
+    pub fn draw(view: &mut View<'_>, layout: &Layout) {
+        let x = CONTENT_X;
+        let content_w = layout.content_w;
+        view.state.scroll_rect = RectF::default();
+        view.state.scroll_max = 0.0;
+        view.text(
+            RectF::new(x, 12.0, (content_w - 140.0).max(120.0), 30.0),
+            "Live Preview",
+            TextStyle::new(21.0, 700),
+            view.pal.text,
+            TextAlign::Left,
+        );
+        view.text(
+            RectF::new(x, 42.0, (content_w - 120.0).max(120.0), 18.0),
+            "Preview, snapshot and the visual zone and hand editor.",
+            TextStyle::new(10.5, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        view.button(
+            Hit::Refresh,
+            RectF::new(x + content_w - 94.0, 12.0, 94.0, 28.0),
+            "Refresh",
+            false,
+        );
+        let card = RectF::new(
+            x,
+            86.0,
+            content_w,
+            (layout.client_h - 86.0 - CONTENT_RIGHT_MARGIN).max(160.0),
+        );
+        PreviewCard::draw(view, card);
+    }
+}
 
 pub struct PreviewCard;
 
@@ -50,7 +89,7 @@ impl PreviewCard {
         );
         Self::toolbar(view, rect);
 
-        let frame = RectF::new(rect.x + 16.0, rect.y + 96.0, rect.w - 32.0, 148.0);
+        let frame = Self::frame_rect(rect);
         view.fill_round(frame, RADIUS_CONTROL, view.pal.pad);
         let preview = view.state.preview.clone();
         let overlay = view.state.overlay.clone();
@@ -103,9 +142,14 @@ impl PreviewCard {
             &return_markers,
             zoom_text,
         );
-        Self::status(view, rect, &preview, legend.as_deref());
-        Self::stats(view, rect, &preview);
-        Self::snapshot(view, rect, &preview);
+        Self::status(view, frame, &preview, legend.as_deref());
+        Self::stats(view, frame, &preview);
+        Self::snapshot(view, frame, &preview);
+    }
+
+    pub fn frame_rect(rect: RectF) -> RectF {
+        let frame_h = (rect.h - 96.0 - 82.0).max(148.0);
+        RectF::new(rect.x + 16.0, rect.y + 96.0, rect.w - 32.0, frame_h)
     }
 
     fn toolbar(view: &mut View<'_>, rect: RectF) {
@@ -358,7 +402,7 @@ impl PreviewCard {
 
     fn status(
         view: &mut View<'_>,
-        rect: RectF,
+        frame: RectF,
         preview: &PreviewData,
         overlay_legend: Option<&str>,
     ) {
@@ -399,7 +443,7 @@ impl PreviewCard {
             (preview.state.label().into(), muted)
         };
         view.text(
-            RectF::new(rect.x + 16.0, rect.y + 250.0, rect.w - 32.0, 16.0),
+            RectF::new(frame.x, frame.y + frame.h + 10.0, frame.w, 16.0),
             &text,
             TextStyle::new(9.5, 550),
             color,
@@ -407,7 +451,7 @@ impl PreviewCard {
         );
     }
 
-    fn stats(view: &mut View<'_>, rect: RectF, preview: &PreviewData) {
+    fn stats(view: &mut View<'_>, frame: RectF, preview: &PreviewData) {
         let age = preview
             .last_frame_age_ms
             .map(|value| format!("{value} ms"))
@@ -428,7 +472,7 @@ impl PreviewCard {
             )
         };
         view.text(
-            RectF::new(rect.x + 16.0, rect.y + 266.0, rect.w - 32.0, 16.0),
+            RectF::new(frame.x, frame.y + frame.h + 26.0, frame.w, 16.0),
             &stats,
             TextStyle::new(9.0, 450),
             view.pal.muted,
@@ -436,7 +480,7 @@ impl PreviewCard {
         );
     }
 
-    fn snapshot(view: &mut View<'_>, rect: RectF, preview: &PreviewData) {
+    fn snapshot(view: &mut View<'_>, frame: RectF, preview: &PreviewData) {
         let (text, color) = if let Some(error) = &preview.snapshot_error {
             (format!("Snapshot failed: {error}"), view.pal.red)
         } else if let Some(snapshot) = &preview.snapshot {
@@ -453,7 +497,7 @@ impl PreviewCard {
             return;
         };
         view.text(
-            RectF::new(rect.x + 16.0, rect.y + 284.0, rect.w - 32.0, 16.0),
+            RectF::new(frame.x, frame.y + frame.h + 42.0, frame.w, 16.0),
             &text,
             TextStyle::new(9.0, 450),
             color,

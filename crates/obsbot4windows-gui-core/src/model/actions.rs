@@ -184,8 +184,8 @@ impl State {
             Hit::Refresh => {
                 return self.command_effect(UiCommand::GetState);
             }
-            Hit::OpenPreview => self.last_event = "open preview".into(),
-            Hit::OpenGimbal => self.last_event = "open gimbal pad".into(),
+            Hit::OpenPreview => return self.open_panel("preview"),
+            Hit::OpenGimbal => return self.open_panel("gimbal"),
             Hit::PreviewStart => {
                 let confirmed = self.preview.state == PreviewState::Conflict;
                 self.last_event = if confirmed {
@@ -311,6 +311,15 @@ impl State {
             | Hit::CardThumbnail(_, _)
             | Hit::CardClearThumbnails
             | Hit::CardAdvancedToggle => return self.apply_panel_hit(hit),
+        }
+        vec![Effect::Redraw]
+    }
+
+    fn open_panel(&mut self, id: &str) -> Vec<Effect> {
+        if let Some(index) = self.panels.iter().position(|panel| panel.id == id)
+            && index != self.panel_index
+        {
+            return self.apply_panel_hit(Hit::Nav(index));
         }
         vec![Effect::Redraw]
     }
