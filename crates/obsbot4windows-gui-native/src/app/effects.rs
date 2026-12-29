@@ -38,6 +38,7 @@ impl NativeApp {
                 Effect::OpenUrl(url) => self.open_url(url),
                 Effect::ExportProfile => self.export_profile(),
                 Effect::ImportProfile => self.import_profile(),
+                Effect::ChooseSleepBackground { upload } => self.choose_sleep_background(*upload),
                 Effect::SaveCameraCheckReport(json) => self.save_camera_check_report(json),
                 Effect::ExportSupportBundle => self.export_support_bundle(),
                 Effect::CheckForUpdates => self.spawn_update_check(),
@@ -167,6 +168,106 @@ impl NativeApp {
                 self.request_redraw();
             }
         }
+    }
+
+    fn choose_sleep_background(&mut self, upload: bool) {
+        let Some(path) = self.sleep_image_dialog(!upload) else {
+            self.state.record_shell_event(if upload {
+                "sleep background upload cancelled"
+            } else {
+                "sleep background download cancelled"
+            });
+            self.request_redraw();
+            return;
+        };
+        if upload {
+            let extension = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            if !matches!(extension.as_str(), "jpg" | "jpeg" | "png" | "bmp") {
+                let message = "sleep background image must be JPG, PNG or BMP".to_string();
+                self.log.write(&message);
+                self.state.record_shell_event(message.clone());
+                self.state.error = Some(message);
+                self.request_redraw();
+                return;
+            }
+            match std::fs::metadata(&path) {
+                Ok(metadata) if metadata.len() == 0 => {
+                    let message = "sleep background image is empty".to_string();
+                    self.log.write(&message);
+                    self.state.record_shell_event(message.clone());
+                    self.state.error = Some(message);
+                    self.request_redraw();
+                    return;
+                }
+                Ok(metadata) if metadata.len() > 512 * 1024 => {
+                    let message = "sleep background image is larger than 512 KiB".to_string();
+                    self.log.write(&message);
+                    self.state.record_shell_event(message.clone());
+                    self.state.error = Some(message);
+                    self.request_redraw();
+                    return;
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    let message = format!("sleep background image read failed: {error}");
+                    self.log.write(&message);
+                    self.state.record_shell_event(message.clone());
+                    self.state.error = Some(message);
+                    self.request_redraw();
+                    return;
+                }
+            }
+        }
+        let path = path.to_string_lossy().to_string();
+        let effects = self.state.sleep_background_command(upload, &path);
+        self.dispatch_effects(&effects);
+    }
+
+    fn sleep_image_dialog(&mut self, save: bool) -> Option<PathBuf> {
+        let mut buffer = vec![0u16; 260];
+        let filter = w!(
+            "Image (*.jpg;*.jpeg;*.png;*.bmp)\0*.jpg;*.jpeg;*.png;*.bmp\0All files (*.*)\0*.*\0\0"
+        );
+        let title = if save {
+            w!("Save sleep background image")
+        } else {
+            w!("Open sleep background image")
+        };
+        let flags = if save {
+            OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+        } else {
+            OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR
+        };
+        let mut dialog = OPENFILENAMEW {
+            lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+            hwndOwner: self.hwnd,
+            lpstrFilter: filter,
+            lpstrFile: windows::core::PWSTR(buffer.as_mut_ptr()),
+            nMaxFile: buffer.len() as u32,
+            lpstrTitle: title,
+            Flags: flags,
+            lpstrDefExt: w!("jpg"),
+            ..Default::default()
+        };
+        let accepted = unsafe {
+            if save {
+                GetSaveFileNameW(&mut dialog)
+            } else {
+                GetOpenFileNameW(&mut dialog)
+            }
+        };
+        if !accepted.as_bool() {
+            return None;
+        }
+        let length = buffer
+            .iter()
+            .position(|value| *value == 0)
+            .unwrap_or(buffer.len());
+        Some(PathBuf::from(String::from_utf16_lossy(&buffer[..length])))
     }
 
     pub(super) fn file_dialog(&mut self, save: bool) -> Option<PathBuf> {

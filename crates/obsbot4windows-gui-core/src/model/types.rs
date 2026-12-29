@@ -221,6 +221,9 @@ pub enum Effect {
     OpenUrl(String),
     ExportProfile,
     ImportProfile,
+    ChooseSleepBackground {
+        upload: bool,
+    },
     SaveCameraCheckReport(String),
     ExportSupportBundle,
     CheckForUpdates,

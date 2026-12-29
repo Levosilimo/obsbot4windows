@@ -20,6 +20,11 @@ impl State {
         if let Some(reason) = self.action_disabled(action) {
             return self.fail_local(reason);
         }
+        if action == "sleep.background.upload" || action == "sleep.background.download" {
+            return vec![Effect::ChooseSleepBackground {
+                upload: action == "sleep.background.upload",
+            }];
+        }
         let mut effective = drafts;
         if view
             .params
@@ -34,6 +39,18 @@ impl State {
             Err(message) => return self.fail_local(message),
         };
         self.run_action(action, params, true)
+    }
+
+    pub fn sleep_background_command(&mut self, upload: bool, path: &str) -> Vec<Effect> {
+        let action = if upload {
+            "sleep.background.upload"
+        } else {
+            "sleep.background.download"
+        };
+        if let Some(reason) = self.action_disabled(action) {
+            return self.fail_local(reason);
+        }
+        self.run_action(action, serde_json::json!({"path": path, "slot": 0}), true)
     }
 
     fn run_action(&mut self, action: &str, params: Value, _allow_confirm: bool) -> Vec<Effect> {

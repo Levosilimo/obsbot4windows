@@ -115,6 +115,9 @@ impl MockHost {
                 Effect::OpenUrl(url) => self.events.push(format!("url:{url}")),
                 Effect::ExportProfile => self.events.push("export-profile".into()),
                 Effect::ImportProfile => self.events.push("import-profile".into()),
+                Effect::ChooseSleepBackground { upload } => {
+                    self.events.push(format!("sleep-background:{upload}"))
+                }
                 Effect::SaveCameraCheckReport(json) => {
                     self.events.push(format!("camera-check-report:{json}"))
                 }

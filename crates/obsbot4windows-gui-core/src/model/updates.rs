@@ -297,6 +297,14 @@ impl State {
                 self.last_event = format!("{} ok", command.label());
                 let label = command.label();
                 self.record_event(format!("ok {label}"));
+                if let UiCommand::Act { action, .. } = command
+                    && action == "sleep.background.upload"
+                {
+                    self.pending_effects.push(Effect::Command(UiCommand::Set {
+                        path: "sleep.background".into(),
+                        value: serde_json::json!("image"),
+                    }));
+                }
                 if self.undo_in_flight {
                     self.undo_in_flight = false;
                     self.settings_undo = None;

@@ -494,6 +494,41 @@ fn native_gui_field_controls_cover_all_types_with_validation_and_readback() {
 }
 
 #[test]
+fn native_gui_sleep_background_actions_choose_image_and_activate() {
+    let mut state = connected_state();
+    let sleep = panel_id(&state, "sleep");
+    state.apply_panel_hit(Hit::Nav(sleep));
+    let upload = action_index(&state, "sleep.background.upload");
+    let effects = state.apply_panel_hit(Hit::ActionRun(upload));
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::ChooseSleepBackground { upload: true }]
+    ));
+    let effects = state.sleep_background_command(true, "/tmp/background.jpg");
+    assert_eq!(
+        command(&effects),
+        Some(UiCommand::Act {
+            action: "sleep.background.upload".into(),
+            params: json!({"path": "/tmp/background.jpg", "slot": 0})
+        })
+    );
+    let cmd = command(&effects).unwrap();
+    state.apply_command_finished(&cmd, Ok(()));
+    let pending = state.take_pending_effects();
+    assert!(pending.iter().any(|effect| matches!(
+        effect,
+        Effect::Command(UiCommand::Set { path, value })
+            if path == "sleep.background" && value == &json!("image")
+    )));
+    let download = action_index(&state, "sleep.background.download");
+    let effects = state.apply_panel_hit(Hit::ActionRun(download));
+    assert!(matches!(
+        effects.as_slice(),
+        [Effect::ChooseSleepBackground { upload: false }]
+    ));
+}
+
+#[test]
 fn native_gui_action_forms_validate_confirm_and_report_errors() {
     let mut state = connected_state();
     let gimbal = panel_id(&state, "gimbal");

@@ -248,7 +248,7 @@ const PANEL_DEFINITIONS: &[PanelDefinition] = &[
         settings: &[],
         prefixes: &["sleep."],
         actions: &["sleep", "wake"],
-        action_prefixes: &[],
+        action_prefixes: &["sleep.background."],
     },
     PanelDefinition {
         id: "power_on",
@@ -411,6 +411,8 @@ const ACTION_ORDER: &[&str] = &[
     "power_on.go",
     "sleep",
     "wake",
+    "sleep.background.upload",
+    "sleep.background.download",
     "factory_reset",
 ];
 

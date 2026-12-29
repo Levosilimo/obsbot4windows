@@ -22,7 +22,17 @@ pub fn field_row_height(field: &FieldView, width: f32) -> f32 {
     }
 }
 
+fn is_sleep_background_action(action: &ActionView) -> bool {
+    matches!(
+        action.name.as_str(),
+        "sleep.background.upload" | "sleep.background.download"
+    )
+}
+
 pub fn action_card_height(action: &ActionView) -> f32 {
+    if is_sleep_background_action(action) {
+        return 104.0;
+    }
     let mut height = 40.0;
     for param in action.params.values() {
         height += match param.kind {
@@ -619,6 +629,54 @@ pub fn draw_action_card(
             );
             wx -= 6.0;
         }
+    }
+    if is_sleep_background_action(action) {
+        let upload = action.name == "sleep.background.upload";
+        let mut cursor_y = y + 38.0;
+        if let Some(requirement) = action.requires.iter().find(|requirement| !requirement.met) {
+            view.text(
+                RectF::new(x + 14.0, cursor_y + 2.0, width - 28.0, 18.0),
+                &format!("Disabled: {}", requirement.text),
+                TextStyle::new(10.0, 500),
+                view.pal.amber,
+                TextAlign::Left,
+            );
+            cursor_y += 20.0;
+        }
+        if let Some(reason) = view.state.action_disable_reason(&action.name) {
+            view.text(
+                RectF::new(x + 14.0, cursor_y + 2.0, width - 28.0, 18.0),
+                &format!("Disabled: {reason}"),
+                TextStyle::new(10.0, 500),
+                view.pal.amber,
+                TextAlign::Left,
+            );
+            cursor_y += 20.0;
+        }
+        let button_y = cursor_y + 8.0;
+        view.button(
+            Hit::ActionRun(index),
+            RectF::new(x + 14.0, button_y, 140.0, 28.0),
+            if upload {
+                "Upload image…"
+            } else {
+                "Download image…"
+            },
+            upload,
+        );
+        let hint = if upload {
+            "JPG, PNG or BMP · slot 0"
+        } else {
+            "Save current slot 0 image"
+        };
+        view.text(
+            RectF::new(x + 164.0, button_y + 5.0, width - 178.0, 18.0),
+            &abbreviate(hint, 60),
+            TextStyle::new(TYPE_META, 450),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        return;
     }
     let mut cursor_y = y + 38.0;
     for (param_index, (name, param)) in action.params.iter().enumerate() {
