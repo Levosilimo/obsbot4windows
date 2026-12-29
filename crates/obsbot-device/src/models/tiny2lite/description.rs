@@ -11,13 +11,15 @@ use obsbot_proto::{Action, Asleep, Description, Setting, SettingType, Unit, Warn
 use serde_json::json;
 
 /// The tracking modes of `tracking.mode` and `power_on.mode`.
-pub const MODES: [&str; 8] = [
+pub const MODES: [&str; 10] = [
     "static",
     "normal",
     "upper_body",
     "close_up",
     "headless",
     "lower_body",
+    "desk",
+    "whiteboard",
     "hand",
     "group",
 ];

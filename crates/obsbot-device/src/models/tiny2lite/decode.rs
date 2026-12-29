@@ -21,13 +21,15 @@ use serde_json::{Map, Value, json};
 
 /// The tracking modes and their (mode, sub-mode) pair: the short command `16 02 <m> <n>` and
 /// status bytes 0x18 / 0x1c (capture 11).
-pub const MODE_PAIRS: [(&str, [u8; 2]); 8] = [
+pub const MODE_PAIRS: [(&str, [u8; 2]); 10] = [
     ("static", [0, 0]),
     ("normal", [2, 0]),
     ("upper_body", [2, 1]),
     ("close_up", [2, 2]),
     ("headless", [2, 3]),
     ("lower_body", [2, 4]),
+    ("desk", [5, 0]),
+    ("whiteboard", [4, 0]),
     ("hand", [3, 0]),
     ("group", [1, 0]),
 ];

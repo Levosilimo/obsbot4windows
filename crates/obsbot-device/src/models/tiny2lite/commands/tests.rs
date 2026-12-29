@@ -452,14 +452,17 @@ fn stop_and_zoom_frames() {
 
 #[test]
 fn short_commands() {
-    // all eight AI modes, capture 11 (the decoder drops trailing zero bytes, so `160202` is
+    // all ten AI modes, capture 11 (the decoder drops trailing zero bytes, so `160202` is
     // `16 02 02 00`): normal 160202, upper body 16020201, close-up 16020202, headless
-    // 16020203, lower body 16020204, hand 160203, group 160201, static 1602
+    // 16020203, lower body 16020204, desk 16020500, whiteboard 16020400, hand 160203,
+    // group 160201, static 1602
     assert_eq!(ai_mode(AiMode::Normal), [0x16, 0x02, 0x02, 0x00]);
     assert_eq!(ai_mode(AiMode::UpperBody), [0x16, 0x02, 0x02, 0x01]);
     assert_eq!(ai_mode(AiMode::CloseUp), [0x16, 0x02, 0x02, 0x02]);
     assert_eq!(ai_mode(AiMode::Headless), [0x16, 0x02, 0x02, 0x03]);
     assert_eq!(ai_mode(AiMode::LowerBody), [0x16, 0x02, 0x02, 0x04]);
+    assert_eq!(ai_mode(AiMode::Desk), [0x16, 0x02, 0x05, 0x00]);
+    assert_eq!(ai_mode(AiMode::Whiteboard), [0x16, 0x02, 0x04, 0x00]);
     assert_eq!(ai_mode(AiMode::Hand), [0x16, 0x02, 0x03, 0x00]);
     assert_eq!(ai_mode(AiMode::Group), [0x16, 0x02, 0x01, 0x00]);
     assert_eq!(ai_mode(AiMode::Static), [0x16, 0x02, 0x00, 0x00]);
@@ -535,6 +538,8 @@ fn led_blink_and_wake_settings() {
     assert_eq!(default_work_mode(AiMode::UpperBody), [0x19, 0x01, 0x21]);
     assert_eq!(default_work_mode(AiMode::Group), [0x19, 0x01, 0x10]);
     assert_eq!(default_work_mode(AiMode::Hand), [0x19, 0x01, 0x30]);
+    assert_eq!(default_work_mode(AiMode::Desk), [0x19, 0x01, 0x50]);
+    assert_eq!(default_work_mode(AiMode::Whiteboard), [0x19, 0x01, 0x40]);
 }
 
 /// Frames built independently of this code (CRC-16/USB) for payloads whose effect was read

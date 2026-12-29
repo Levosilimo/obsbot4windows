@@ -53,6 +53,8 @@ fn tracking() -> Vec<Entry> {
         ("Close-up", "close_up", AiMode::CloseUp),
         ("Headless", "headless", AiMode::Headless),
         ("Lower body", "lower_body", AiMode::LowerBody),
+        ("Desk", "desk", AiMode::Desk),
+        ("Whiteboard", "whiteboard", AiMode::Whiteboard),
         ("Hand", "hand", AiMode::Hand),
     ];
     modes
@@ -203,6 +205,8 @@ mod tests {
                 0x0202_0216,
                 0x0302_0216,
                 0x0402_0216,
+                0x0005_0216,
+                0x0004_0216,
                 0x0003_0216
             ]
         );

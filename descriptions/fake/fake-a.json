@@ -754,6 +754,8 @@
         "close_up",
         "headless",
         "lower_body",
+        "desk",
+        "whiteboard",
         "hand",
         "group"
       ],
@@ -764,6 +766,8 @@
         "close_up",
         "headless",
         "lower_body",
+        "desk",
+        "whiteboard",
         "hand",
         "group"
       ],
@@ -1187,6 +1191,8 @@
         "close_up",
         "headless",
         "lower_body",
+        "desk",
+        "whiteboard",
         "hand",
         "group"
       ],
@@ -1197,6 +1203,8 @@
         "close_up",
         "headless",
         "lower_body",
+        "desk",
+        "whiteboard",
         "hand",
         "group"
       ],

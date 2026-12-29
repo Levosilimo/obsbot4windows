@@ -84,6 +84,8 @@ pub enum AiMode {
     CloseUp,
     Headless,
     LowerBody,
+    Desk,
+    Whiteboard,
     Hand,
     Group,
 }
@@ -97,6 +99,8 @@ impl AiMode {
         Self::CloseUp,
         Self::Headless,
         Self::LowerBody,
+        Self::Desk,
+        Self::Whiteboard,
         Self::Hand,
         Self::Group,
     ];
@@ -109,6 +113,8 @@ impl AiMode {
             Self::CloseUp => [2, 2],
             Self::Headless => [2, 3],
             Self::LowerBody => [2, 4],
+            Self::Desk => [5, 0],
+            Self::Whiteboard => [4, 0],
             Self::Hand => [3, 0],
             Self::Group => [1, 0],
         }
@@ -123,6 +129,8 @@ impl AiMode {
             (2, 2) => Some(Self::CloseUp),
             (2, 3) => Some(Self::Headless),
             (2, 4) => Some(Self::LowerBody),
+            (5, 0) => Some(Self::Desk),
+            (4, 0) => Some(Self::Whiteboard),
             (3, 0) => Some(Self::Hand),
             (1, 0) => Some(Self::Group),
             _ => None,

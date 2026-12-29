@@ -28,7 +28,7 @@ _obsbot4linux_values() {
         'image.mirror') REPLY='false off on true' ;;
         'image.white_balance.auto') REPLY='false off on true' ;;
         'led.blink') REPLY='false off on true' ;;
-        'power_on.mode') REPLY='close_up group hand headless lower_body normal static upper_body' ;;
+        'power_on.mode') REPLY='close_up desk group hand headless lower_body normal static upper_body whiteboard' ;;
         'power_on.settings.exposure.mode') REPLY='auto null' ;;
         'power_on.settings.exposure.region') REPLY='face global' ;;
         'power_on.settings.focus.mode') REPLY='continuous null' ;;
@@ -45,7 +45,7 @@ _obsbot4linux_values() {
         'sleep.auto.enabled') REPLY='false off on true' ;;
         'sleep.background') REPLY='black image' ;;
         'sleep.background_mirror') REPLY='false off on true' ;;
-        'tracking.mode') REPLY='close_up group hand headless lower_body normal static upper_body' ;;
+        'tracking.mode') REPLY='close_up desk group hand headless lower_body normal static upper_body whiteboard' ;;
         'tracking.profile') REPLY='headroom sport standard' ;;
         'tracking.speed') REPLY='auto fast lazy normal slow very_fast' ;;
         'zone.enabled') REPLY='false off on true' ;;

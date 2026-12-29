@@ -56,7 +56,11 @@ pub const LEVELS: &[Row] = &[
         Level::Captured,
         "capture 09; measured 2026-10-24",
     ),
-    row("tracking.mode", Level::Captured, "capture 11"),
+    row(
+        "tracking.mode",
+        Level::Captured,
+        "capture 11; desk/whiteboard firmware `camera` mapping `FUN_0007cf54` (UVC `4` → aisdk enum 5 WHITEBOARD, `5` → enum 4 DESKTOP) and aisdk `WorkModeEnum` strings; community Tiny4Linux/obsbotd specs",
+    ),
     row(
         "tracking.profile",
         Level::Captured,

@@ -7,6 +7,7 @@ All notable changes to OBSBot4Linux. The format follows
 
 ### Added
 
+- Tiny 2 Lite gains the `desk` and `whiteboard` tracking modes (`tracking.mode` and `power_on.mode`): UVC short command pairs `16 02 05 00` and `16 02 04 00`, decoded from status bytes `0x18`/`0x1c` (`power_on.mode` nibble pair too), added to the model enum, description, generated descriptions/completions, V4L2 Tracking Mode menu and byte-guard fixture. Firmware `app/bin/camera` (`FUN_0007cf54`) maps UVC main 4 to aisdk `WorkModeEnum` 5 (`WHITEBOARD`) and 5 to enum 4 (`DESKTOP`); the public Tiny4Linux/obsbotd specs agree (UVC `4 00` whiteboard, `5 00` desk).
 - Fake `tiny2lite` model for `--fake` (`obsbot-device`, `obsbot4linuxd`, desktop bridge): reports the real `tiny2lite` model key with the real Tiny 2 Lite description and a distinct fake USB product `3564:fa0c`, so model-gated client flows such as settings profile export/import can be exercised end to end without a camera. `descriptions/fake/tiny2lite.json` is regenerated; the default `--fake` list remains `fake-a,fake-b,unknown`, and the profile model gate is unchanged.
 
 ### Fixed

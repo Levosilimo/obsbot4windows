@@ -350,7 +350,9 @@ tiny2lite 3564:fef9 unit 9a1e7291-6843-4683-6d92-39bc7906ee49 selector 6
     4 Close-up 0x02020216
     5 Headless 0x03020216
     6 Lower body 0x04020216
-    7 Hand 0x00030216
+    7 Desk 0x00050216
+    8 Whiteboard 0x00040216
+    9 Hand 0x00030216
   0x0a356441 OBSBOT Field of View (24 bits, zoom.field_of_view)
     0 Wide 0x000104
     1 Medium 0x010104
