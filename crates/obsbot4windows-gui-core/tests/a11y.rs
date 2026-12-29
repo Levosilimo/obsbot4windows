@@ -6,6 +6,54 @@ use obsbot4windows_gui_core::model::{Hit, RectF, State};
 use obsbot4windows_gui_core::preview::PreviewState;
 
 #[test]
+fn radio_choices_expose_toggled_state_and_click_action() {
+    let mut state = State::new(false);
+    state.settings_scope_all = true;
+    state.tracking_modes = vec!["static".into(), "normal".into()];
+    state.tracking = Some("normal".into());
+    state.a11y_hits = vec![
+        (
+            Hit::SettingsScopeCommon,
+            RectF::new(10.0, 10.0, 80.0, 28.0),
+            false,
+        ),
+        (
+            Hit::SettingsScopeAll,
+            RectF::new(100.0, 10.0, 80.0, 28.0),
+            false,
+        ),
+        (
+            Hit::TrackingMode(0),
+            RectF::new(10.0, 50.0, 80.0, 28.0),
+            false,
+        ),
+        (
+            Hit::TrackingMode(1),
+            RectF::new(100.0, 50.0, 80.0, 28.0),
+            false,
+        ),
+    ];
+    let update = build_tree(&state);
+    for (hit, expected) in [
+        (Hit::SettingsScopeCommon, Toggled::False),
+        (Hit::SettingsScopeAll, Toggled::True),
+        (Hit::TrackingMode(0), Toggled::False),
+        (Hit::TrackingMode(1), Toggled::True),
+    ] {
+        let node = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == node_id_for_hit(hit))
+            .map(|(_, node)| node)
+            .unwrap();
+        assert_eq!(node.role(), Role::RadioButton);
+        assert_eq!(node.toggled(), Some(expected));
+        assert_eq!(node.is_selected(), None);
+        assert!(node.supports_action(accesskit::Action::Click));
+    }
+}
+
+#[test]
 fn a11y_tree_exposes_controls_focus_and_slider_values() {
     let mut state = State::new(false);
     state.a11y_hits = vec![

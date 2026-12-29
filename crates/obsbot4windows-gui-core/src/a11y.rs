@@ -624,12 +624,6 @@ fn hit_toggled(state: &State, hit: Hit) -> Option<bool> {
         Hit::JogToggle => Some(state.jog_mode),
         Hit::SettingsModifiedOnly => Some(state.settings_modified_only),
         Hit::OverlayToggle => Some(state.overlay.visible),
-        _ => None,
-    }
-}
-
-fn hit_selected(state: &State, hit: Hit) -> Option<bool> {
-    match hit {
         Hit::TrackingMode(index) => state
             .tracking_modes
             .get(index)
@@ -647,13 +641,12 @@ fn hit_selected(state: &State, hit: Hit) -> Option<bool> {
         Hit::OverlaySelect(target) => Some(state.overlay.target == target),
         Hit::SettingsScopeCommon => Some(!state.settings_scope_all),
         Hit::SettingsScopeAll => Some(state.settings_scope_all),
-        Hit::SectionToggle(index) => {
-            let panel = state.panel()?;
-            let label = crate::filter::section_label_at(state, panel, index)?;
-            Some(!crate::filter::collapsed(state, &panel.id, label))
-        }
         _ => None,
     }
+}
+
+fn hit_selected(_state: &State, _hit: Hit) -> Option<bool> {
+    None
 }
 
 fn hit_numeric(state: &State, hit: Hit) -> Option<(f64, f64, f64, f64, String)> {

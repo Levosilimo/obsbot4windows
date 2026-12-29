@@ -255,6 +255,16 @@ fn power_on_advanced_group_is_collapsed_by_default_and_folds() {
             .iter()
             .any(|label| label.contains("Contrast at power-on"))
     );
+    let update = build_tree(&state);
+    let section_node = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == node_id_for_hit(Hit::SectionToggle(section)))
+        .map(|(_, node)| node)
+        .expect("section header a11y node");
+    assert_eq!(section_node.role(), Role::Button);
+    assert_eq!(section_node.is_selected(), None);
+    assert!(section_node.supports_action(accesskit::Action::Click));
     state.settings_query = "Contrast at power-on".into();
     let _ = render(&mut state);
     assert!(state.hits.iter().any(|(hit, _)| matches!(
