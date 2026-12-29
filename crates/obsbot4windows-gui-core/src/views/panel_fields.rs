@@ -1,35 +1,34 @@
 use crate::binding::{ActionView, FieldKind, FieldValue, FieldView, format_json_value};
 use crate::model::{Hit, RectF, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
-use crate::theme::{RADIUS_CARD, RADIUS_CONTROL, TOGGLE_RADIUS};
+use crate::theme::{
+    RADIUS_CARD, RADIUS_CONTROL, TOGGLE_RADIUS, TYPE_BODY, TYPE_META, TYPE_META_SMALL, TYPE_SECTION,
+};
 use crate::view::View;
 use serde_json::Value;
 
 pub fn field_row_height(field: &FieldView, width: f32) -> f32 {
     match field.kind {
-        FieldKind::Bool => 66.0,
+        FieldKind::Bool => 58.0,
         FieldKind::Enum => {
             let rows = estimate_chip_rows(&field.allowed_values(), (width - 310.0).max(180.0));
-            46.0 + rows as f32 * 30.0
+            42.0 + rows as f32 * 28.0
         }
         FieldKind::List => {
             let items = list_item_count(field);
-            (56.0 + items.min(5) as f32 * 22.0).max(66.0)
+            (48.0 + items.min(5) as f32 * 20.0).max(58.0)
         }
-        _ => 74.0,
+        _ => 64.0,
     }
 }
 
 pub fn action_card_height(action: &ActionView) -> f32 {
-    let mut height = 54.0;
+    let mut height = 40.0;
     for param in action.params.values() {
         height += match param.kind {
             FieldKind::Bool | FieldKind::Enum => 38.0,
             _ => 40.0,
         };
-    }
-    if !action.warning.is_empty() {
-        height += 24.0;
     }
     if action.requires.iter().any(|requirement| !requirement.met) {
         height += 20.0;
@@ -201,9 +200,9 @@ pub fn draw_field_row(
     let label_w = 270.0_f32.min(width * 0.38);
     let reason = view.state.field_disable_reason(path);
     view.text(
-        RectF::new(x + 4.0, y + 10.0, label_w - 8.0, 20.0),
+        RectF::new(x + 4.0, y + 8.0, label_w - 8.0, 20.0),
         &abbreviate(&field.label, 34),
-        TextStyle::new(12.5, 650),
+        TextStyle::new(TYPE_SECTION, 650),
         if reason.is_some() {
             view.pal.muted
         } else {
@@ -211,18 +210,33 @@ pub fn draw_field_row(
         },
         TextAlign::Left,
     );
-    let mut detail = field.field_detail();
-    if let Some(reason) = &reason {
-        detail = format!("{detail} · {reason}");
-    }
+    let mut notes = Vec::new();
     if let Some(draft) = view.state.field_draft(path) {
-        detail = format!("{detail} · draft {}", format_json_value(draft));
+        notes.push(format!("Draft {}", draft_text(field, draft)));
     }
+    let state_note = field.row_state_text();
+    if !state_note.is_empty() {
+        notes.push(state_note);
+    }
+    if let Some(reason) = &reason {
+        notes.push(reason.clone());
+    }
+    let destructive = field
+        .warnings
+        .iter()
+        .any(|warning| warning == "destructive");
+    let detail_color = if destructive {
+        view.pal.red
+    } else if reason.is_some() || !field.warnings.is_empty() {
+        view.pal.amber
+    } else {
+        view.pal.muted
+    };
     view.text(
-        RectF::new(x + 4.0, y + 32.0, label_w - 8.0, 30.0),
-        &abbreviate(&detail, 88),
-        TextStyle::new(9.5, 450),
-        view.pal.muted,
+        RectF::new(x + 4.0, y + 29.0, label_w - 8.0, 28.0),
+        &abbreviate(&notes.join(" · "), 88),
+        TextStyle::new(TYPE_META_SMALL, 450),
+        detail_color,
         TextAlign::Left,
     );
     let controls_x = x + label_w + 8.0;
@@ -272,13 +286,9 @@ fn draw_bool_field(
     let knob_x = toggle.x + if current { 32.0 } else { 12.0 };
     view.circle((knob_x, toggle.y + 12.0), 8.0, view.pal.white);
     view.text(
-        RectF::new(x + 56.0, y + 21.0, 320.0, 18.0),
-        &format!(
-            "{} · {}",
-            if current { "On" } else { "Off" },
-            field.constraints_text()
-        ),
-        TextStyle::new(10.5, 500),
+        RectF::new(x + 56.0, y + 19.0, 320.0, 18.0),
+        if current { "On" } else { "Off" },
+        TextStyle::new(TYPE_BODY, 500),
         view.pal.muted,
         TextAlign::Left,
     );
@@ -317,7 +327,7 @@ fn draw_enum_field(
         return;
     }
     let mut cursor_x = x;
-    let mut cursor_y = y + 14.0;
+    let mut cursor_y = y + 10.0;
     let max_x = x + width;
     for (option, value) in values.iter().enumerate() {
         let label = value_label(value);
@@ -325,7 +335,7 @@ fn draw_enum_field(
         let chip_w = measured + 22.0;
         if cursor_x + chip_w > max_x && cursor_x > x {
             cursor_x = x;
-            cursor_y += 30.0;
+            cursor_y += 28.0;
         }
         let hit = Hit::FieldChoice(index, option);
         let disabled = view.hit_disabled_reason(hit).is_some();
@@ -351,7 +361,7 @@ fn draw_enum_field(
         view.text(
             RectF::new(chip.x, chip.y + 3.0, chip.w, 18.0),
             &label,
-            TextStyle::new(10.5, 600),
+            TextStyle::new(TYPE_META, 600),
             text_color,
             TextAlign::Center,
         );
@@ -533,18 +543,18 @@ fn draw_list_field(
     let _ = path;
     for (row, item) in items.iter().take(5).enumerate() {
         view.text(
-            RectF::new(x, y + 14.0 + row as f32 * 22.0, width, 20.0),
+            RectF::new(x, y + 12.0 + row as f32 * 20.0, width, 20.0),
             &abbreviate(&list_line(item), 96),
-            TextStyle::new(10.5, 500),
+            TextStyle::new(TYPE_BODY, 500),
             view.pal.text,
             TextAlign::Left,
         );
     }
     if items.len() > 5 {
         view.text(
-            RectF::new(x, y + 14.0 + 110.0, width, 18.0),
+            RectF::new(x, y + 12.0 + 100.0, width, 18.0),
             &format!("… {} more", items.len() - 5),
-            TextStyle::new(10.0, 500),
+            TextStyle::new(TYPE_META, 500),
             view.pal.muted,
             TextAlign::Left,
         );
@@ -572,27 +582,20 @@ pub fn draw_action_card(
         1.0,
     );
     view.text(
-        RectF::new(x + 14.0, y + 12.0, width - 28.0, 22.0),
+        RectF::new(x + 14.0, y + 10.0, width - 28.0, 22.0),
         &abbreviate(&action.label, 60),
-        TextStyle::new(13.0, 650),
+        TextStyle::new(TYPE_SECTION, 650),
         view.pal.text,
-        TextAlign::Left,
-    );
-    view.text(
-        RectF::new(x + 14.0, y + 32.0, width - 28.0, 16.0),
-        &action.name,
-        TextStyle::new(9.5, 450),
-        view.pal.muted,
         TextAlign::Left,
     );
     if !action.warning.is_empty() {
         let mut wx = x + width - 14.0;
         for warning in action.warning.iter().rev() {
             let text = warning_label(warning);
-            let (measured, _) = view.measure_text(text, TextStyle::new(9.5, 650));
+            let (measured, _) = view.measure_text(text, TextStyle::new(TYPE_META_SMALL, 650));
             let chip_w = measured + 18.0;
             wx -= chip_w;
-            let chip = RectF::new(wx, y + 12.0, chip_w, 20.0);
+            let chip = RectF::new(wx, y + 10.0, chip_w, 20.0);
             let danger = warning == "destructive";
             view.fill_round(
                 chip,
@@ -606,7 +609,7 @@ pub fn draw_action_card(
             view.text(
                 RectF::new(chip.x, chip.y + 2.0, chip.w, 16.0),
                 text,
-                TextStyle::new(9.5, 650),
+                TextStyle::new(TYPE_META_SMALL, 650),
                 if danger {
                     view.pal.red
                 } else {
@@ -617,7 +620,7 @@ pub fn draw_action_card(
             wx -= 6.0;
         }
     }
-    let mut cursor_y = y + 52.0;
+    let mut cursor_y = y + 38.0;
     for (param_index, (name, param)) in action.params.iter().enumerate() {
         let row_h = match param.kind {
             FieldKind::Bool | FieldKind::Enum => 38.0,
@@ -664,25 +667,21 @@ pub fn draw_action_card(
         "No parameters".to_string()
     } else {
         format!(
-            "{} parameter(s) · optional values left blank are omitted",
+            "{} parameter(s) · blank optional values are omitted",
             action.params.len()
         )
     };
     view.text(
         RectF::new(x + 106.0, button_y + 5.0, width - 120.0, 18.0),
         &abbreviate(&hint, 80),
-        TextStyle::new(10.0, 450),
+        TextStyle::new(TYPE_META, 450),
         view.pal.muted,
         TextAlign::Left,
     );
 }
 
 fn warning_label(warning: &str) -> &'static str {
-    match warning {
-        "restart" => "Restarts camera",
-        "destructive" => "Destructive",
-        _ => "Warning",
-    }
+    crate::binding::warning_label(warning)
 }
 
 fn draw_action_param(

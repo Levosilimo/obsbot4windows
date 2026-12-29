@@ -477,8 +477,9 @@ fn native_gui_field_controls_cover_all_types_with_validation_and_readback() {
     let auto = options.iter().position(|value| value == "auto").unwrap();
     state.field_drafts.clear();
     let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Gain"));
     assert!(
-        painter
+        !painter
             .labels
             .iter()
             .any(|label| label.contains("exposure.gain"))
@@ -671,6 +672,12 @@ fn native_gui_scrolls_panels_and_edits_composite_pose_params() {
     let painter = render(&mut state);
     assert!(
         painter
+            .labels
+            .iter()
+            .any(|label| label == "Tracking mode at power-on")
+    );
+    assert!(
+        !painter
             .labels
             .iter()
             .any(|label| label.contains("power_on.mode"))

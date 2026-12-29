@@ -171,12 +171,18 @@ pub const TOGGLE_RADIUS: f32 = 12.0;
 pub const FOCUS_RING_WIDTH: f32 = 2.0;
 pub const FOCUS_RING_EXPAND: f32 = 2.0;
 pub const CARD_RADIUS: f32 = RADIUS_CARD;
+pub const TYPE_TITLE: f32 = 21.0;
+pub const TYPE_CARD: f32 = 14.0;
+pub const TYPE_SECTION: f32 = 12.5;
+pub const TYPE_BODY: f32 = 11.0;
+pub const TYPE_META: f32 = 10.0;
+pub const TYPE_META_SMALL: f32 = 9.5;
 
 #[cfg(test)]
 mod tests {
     use super::{
         CARD_RADIUS, Palette, RADIUS_CARD, RADIUS_CONTROL, RADIUS_DIALOG, RADIUS_OVERLAY,
-        TOGGLE_RADIUS,
+        TOGGLE_RADIUS, TYPE_BODY, TYPE_CARD, TYPE_META, TYPE_META_SMALL, TYPE_SECTION, TYPE_TITLE,
     };
 
     #[test]
@@ -188,6 +194,16 @@ mod tests {
         const { assert!(RADIUS_DIALOG > RADIUS_CARD) };
         const { assert!(RADIUS_DIALOG <= 6.0) };
         const { assert!(TOGGLE_RADIUS >= 12.0) };
+    }
+
+    #[test]
+    fn typography_tokens_keep_a_compact_windows_scale() {
+        const { assert!(TYPE_TITLE > TYPE_CARD) };
+        const { assert!(TYPE_CARD > TYPE_SECTION) };
+        const { assert!(TYPE_SECTION > TYPE_BODY) };
+        const { assert!(TYPE_BODY > TYPE_META) };
+        const { assert!(TYPE_META > TYPE_META_SMALL) };
+        const { assert!(TYPE_META_SMALL >= 9.5) };
     }
 
     #[test]

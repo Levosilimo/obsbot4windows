@@ -480,6 +480,13 @@ fn native_ui_protocol_values_drive_display_and_units() {
     assert!(labels.iter().any(|label| label == "Brightness"));
     assert!(labels.iter().any(|label| label == "55"));
     assert!(labels.iter().any(|label| label.contains("Normal")));
+    assert!(
+        !labels.iter().any(|label| label.contains("image.brightness")
+            || label.contains("image.frame_rate")
+            || label.contains("framing.auto_zoom")
+            || label.contains("exposure.time")),
+        "overview controls must not expose raw protocol paths inline"
+    );
     select_panel(&mut state, "gimbal");
     let mut painter = MockPainter::new();
     {

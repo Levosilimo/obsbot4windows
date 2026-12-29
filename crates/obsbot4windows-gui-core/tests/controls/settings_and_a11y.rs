@@ -608,3 +608,67 @@ fn switching_views_clears_stale_gimbal_pad_and_brightness_slider_hit_areas() {
         Effect::Command(UiCommand::Set { path, .. }) if path == "image.brightness"
     )));
 }
+
+#[test]
+fn primary_rows_use_human_copy_and_keep_protocol_details_in_tooltips() {
+    let mut state = connected_state();
+    let image = panel_id(&state, "image");
+    state.apply_panel_hit(Hit::Nav(image));
+    state.settings_scope_all = true;
+    state.collapsed_sections.clear();
+    let painter = render(&mut state);
+    let raw_paths: Vec<String> = state.panels[image].settings.clone();
+    for path in &raw_paths {
+        assert!(
+            !painter
+                .labels
+                .iter()
+                .any(|label| label.contains(path.as_str())),
+            "primary row copy leaked raw protocol path {path}"
+        );
+    }
+    let brightness = setting_index(&state, "image.brightness");
+    let tooltip = obsbot4windows_gui_core::a11y::hit_tooltip(&state, Hit::FieldStep(brightness, 1));
+    assert!(tooltip.contains("image.brightness"));
+    let constraints = state
+        .field("image.brightness")
+        .expect("brightness field")
+        .constraints_text();
+    assert!(tooltip.contains(&constraints));
+
+    let audio = panel_id(&state, "audio");
+    state.apply_panel_hit(Hit::Nav(audio));
+    let painter = render(&mut state);
+    assert!(painter.labels.iter().any(|label| label == "Microphone"));
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label == "Restarts camera")
+    );
+    let audio_path = state.panels[audio]
+        .settings
+        .iter()
+        .find(|path| {
+            state
+                .field(path)
+                .is_some_and(|field| field.label == "Microphone")
+        })
+        .cloned()
+        .expect("microphone setting");
+    assert!(
+        !painter
+            .labels
+            .iter()
+            .any(|label| label.contains(&audio_path))
+    );
+
+    state.available = false;
+    let painter = render(&mut state);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("camera unavailable"))
+    );
+}

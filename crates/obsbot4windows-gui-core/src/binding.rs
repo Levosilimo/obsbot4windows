@@ -248,11 +248,37 @@ impl FieldView {
         if self.no_readback {
             parts.push("no readback".to_string());
         }
+        if let Some(settle) = self.settle_ms {
+            parts.push(format!("settle {settle} ms"));
+        }
+        if self.asleep_behavior == AsleepKind::Ignored {
+            parts.push("ignored while asleep".to_string());
+        }
+        if let Some(live) = &self.live {
+            parts.push(format!("live {live}"));
+        }
+        for warning in &self.warnings {
+            parts.push(warning_label(warning).to_lowercase());
+        }
         if let Some(pending) = self.pending_text() {
             parts.push(format!("pending {pending}"));
         }
         if self.unread {
             parts.push("unread".to_string());
+        }
+        parts.join(" · ")
+    }
+
+    pub fn row_state_text(&self) -> String {
+        let mut parts = Vec::new();
+        for warning in &self.warnings {
+            parts.push(warning_label(warning).to_string());
+        }
+        if let Some(pending) = self.pending_text() {
+            parts.push(format!("Pending {pending}"));
+        }
+        if self.unread {
+            parts.push("Unread".to_string());
         }
         parts.join(" · ")
     }
@@ -277,6 +303,14 @@ impl FieldView {
                 self.kind,
                 FieldKind::Bool | FieldKind::Enum | FieldKind::List
             )
+    }
+}
+
+pub fn warning_label(warning: &str) -> &'static str {
+    match warning {
+        "restart" => "Restarts camera",
+        "destructive" => "Destructive",
+        _ => "Warning",
     }
 }
 
@@ -386,7 +420,28 @@ fn component_views(setting: &Setting) -> Vec<ComponentView> {
         .collect()
 }
 
-fn requirement_views(requirements: &[Requirement], state: &ProtoState) -> Vec<RequirementView> {
+fn requirement_text(desc: &Description, path: &str, equals: &Value) -> String {
+    let label = desc
+        .settings
+        .get(path)
+        .map(|setting| setting.label.as_str())
+        .unwrap_or(path);
+    let value = if let Some(setting) = desc.settings.get(path)
+        && matches!(setting.kind, SettingType::Bool)
+        && let Some(flag) = equals.as_bool()
+    {
+        if flag { "On" } else { "Off" }.to_string()
+    } else {
+        format_json_value(equals)
+    };
+    format!("Requires {label} = {value}")
+}
+
+fn requirement_views(
+    desc: &Description,
+    requirements: &[Requirement],
+    state: &ProtoState,
+) -> Vec<RequirementView> {
     requirements
         .iter()
         .map(|req| RequirementView {
@@ -395,7 +450,7 @@ fn requirement_views(requirements: &[Requirement], state: &ProtoState) -> Vec<Re
             met: state
                 .at(&req.path)
                 .is_some_and(|value| obsbot_proto::values::same(value, &req.equals)),
-            text: format!("Requires {} = {}", req.path, format_json_value(&req.equals)),
+            text: requirement_text(desc, &req.path, &req.equals),
         })
         .collect()
 }
@@ -418,7 +473,7 @@ pub fn field_views(desc: &Description, state: &ProtoState) -> BTreeMap<String, F
         .collect()
 }
 
-fn field_view(_desc: &Description, path: &str, setting: &Setting, state: &ProtoState) -> FieldView {
+fn field_view(desc: &Description, path: &str, setting: &Setting, state: &ProtoState) -> FieldView {
     FieldView {
         path: path.to_string(),
         label: setting.label.clone(),
@@ -447,7 +502,7 @@ fn field_view(_desc: &Description, path: &str, setting: &Setting, state: &ProtoS
             .as_ref()
             .map(map_asleep)
             .unwrap_or(AsleepKind::Unknown),
-        requires: requirement_views(&setting.requires, state),
+        requires: requirement_views(desc, &setting.requires, state),
         settle_ms: setting.settle_ms,
         live: setting.live.clone(),
         warnings: setting.warning.iter().map(warning_text).collect(),
@@ -457,11 +512,11 @@ fn field_view(_desc: &Description, path: &str, setting: &Setting, state: &ProtoS
 pub fn action_views(desc: &Description, state: &ProtoState) -> BTreeMap<String, ActionView> {
     desc.actions
         .iter()
-        .map(|(name, action)| (name.clone(), action_view(name, action, state)))
+        .map(|(name, action)| (name.clone(), action_view(desc, name, action, state)))
         .collect()
 }
 
-fn action_view(name: &str, action: &Action, state: &ProtoState) -> ActionView {
+fn action_view(desc: &Description, name: &str, action: &Action, state: &ProtoState) -> ActionView {
     let params = action
         .params
         .iter()
@@ -494,7 +549,7 @@ fn action_view(name: &str, action: &Action, state: &ProtoState) -> ActionView {
         label: action.label.clone(),
         params,
         asleep: map_asleep(&action.asleep),
-        requires: requirement_views(&action.requires, state),
+        requires: requirement_views(desc, &action.requires, state),
         warning: action.warning.iter().map(warning_text).collect(),
     }
 }

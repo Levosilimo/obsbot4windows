@@ -452,6 +452,18 @@ pub fn hit_tooltip(state: &State, hit: Hit) -> String {
                 lines.push(hit_name(state, hit));
             }
         }
+        Hit::AutoZoom | Hit::FrameRate(_) | Hit::ApplyBrightness | Hit::ApplyExposure => {
+            let path = match hit {
+                Hit::AutoZoom => "framing.auto_zoom",
+                Hit::FrameRate(_) => "image.frame_rate",
+                Hit::ApplyBrightness => "image.brightness",
+                _ => "exposure.time",
+            };
+            lines.push(hit_name(state, hit));
+            if let Some(field) = state.field(path) {
+                lines.push(field.field_detail());
+            }
+        }
         Hit::GimbalPad => {
             lines.push("Gimbal position".into());
             lines.push(

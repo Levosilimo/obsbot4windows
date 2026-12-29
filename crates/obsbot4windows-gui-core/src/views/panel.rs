@@ -3,7 +3,10 @@ use crate::layout::Layout;
 use crate::model::{Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
 use crate::panels::{PanelData, PanelKind};
-use crate::theme::{CARD_RADIUS, CONTENT_RIGHT_MARGIN, CONTENT_X, Color, RADIUS_CONTROL};
+use crate::theme::{
+    CARD_RADIUS, CONTENT_RIGHT_MARGIN, CONTENT_X, Color, RADIUS_CONTROL, TYPE_BODY, TYPE_META,
+    TYPE_SECTION, TYPE_TITLE,
+};
 use crate::view::View;
 use crate::views::panel_fields;
 
@@ -33,30 +36,33 @@ impl PanelView {
         view.text(
             RectF::new(x, 12.0, content_w - 140.0, 30.0),
             &panel.label,
-            TextStyle::new(21.0, 700),
+            TextStyle::new(TYPE_TITLE, 700),
             view.pal.text,
             TextAlign::Left,
         );
         view.text(
             RectF::new(x, 42.0, (content_w - 360.0).max(120.0), 18.0),
             &crate::model::abbreviate(&panel.help, 120),
-            TextStyle::new(10.5, 450),
+            TextStyle::new(TYPE_META, 450),
             view.pal.muted,
             TextAlign::Left,
         );
+        let counts = match (panel.settings.len(), panel.actions.len()) {
+            (settings, actions) if settings > 0 && actions > 0 => {
+                format!("{settings} settings · {actions} actions")
+            }
+            (settings, _) if settings > 0 => format!("{settings} settings"),
+            (_, actions) if actions > 0 => format!("{actions} actions"),
+            _ => String::new(),
+        };
         let status = if let Some(error) = &view.state.error {
             format!("Error: {}", crate::model::abbreviate(error, 70))
         } else if let Some(draft) = view.state.last_draft_summary() {
             format!("Draft: {}", crate::model::abbreviate(&draft, 70))
+        } else if counts.is_empty() {
+            view.state.connection_label().to_string()
         } else {
-            format!(
-                "{} · rev {}",
-                view.state.connection_label(),
-                view.state
-                    .rev
-                    .map(|rev| rev.to_string())
-                    .unwrap_or_else(|| "—".into())
-            )
+            format!("{} · {counts}", view.state.connection_label())
         };
         let status_color: Color = if view.state.error.is_some() {
             view.pal.red
@@ -66,7 +72,7 @@ impl PanelView {
         view.text(
             RectF::new(x + content_w - 350.0, 62.0, 350.0, 18.0),
             &status,
-            TextStyle::new(10.0, 500),
+            TextStyle::new(TYPE_META, 500),
             status_color,
             TextAlign::Right,
         );
@@ -150,14 +156,17 @@ impl PanelView {
         );
         let query = view.state.settings_query.clone();
         let (text, color) = if query.is_empty() {
-            ("Search settings  ( / )".to_string(), view.pal.muted)
+            (
+                "Search settings, actions, values  (/)".to_string(),
+                view.pal.muted,
+            )
         } else {
             (query, view.pal.text)
         };
         view.text(
             RectF::new(search.x + 10.0, search.y + 7.0, search.w - 20.0, 18.0),
             &crate::model::abbreviate(&text, 64),
-            TextStyle::new(11.5, 500),
+            TextStyle::new(TYPE_BODY, 500),
             color,
             TextAlign::Left,
         );
@@ -367,7 +376,7 @@ impl PanelView {
                     view.text(
                         RectF::new(heading_x + 2.0, y + 6.0, row_width, 20.0),
                         &format!("{chevron}  {label}"),
-                        TextStyle::new(11.5, 700),
+                        TextStyle::new(TYPE_SECTION, 700),
                         view.pal.accent,
                         TextAlign::Left,
                     );
@@ -418,7 +427,7 @@ impl PanelView {
                         view.text(
                             RectF::new(heading_x, y + 8.0, row_width, 20.0),
                             "Actions",
-                            TextStyle::new(12.5, 700),
+                            TextStyle::new(TYPE_SECTION, 700),
                             view.pal.accent,
                             TextAlign::Left,
                         );
@@ -463,7 +472,7 @@ impl PanelView {
             } else {
                 "Unsaved drafts"
             },
-            TextStyle::new(11.5, 700),
+            TextStyle::new(TYPE_SECTION, 700),
             view.pal.accent,
             TextAlign::Left,
         );
@@ -477,7 +486,7 @@ impl PanelView {
             view.text(
                 RectF::new(x + 8.0, y + 7.0, buttons_x - x - 12.0, 18.0),
                 &format!("{} = {}", entry.label, entry.draft),
-                TextStyle::new(10.5, 550),
+                TextStyle::new(TYPE_BODY, 550),
                 view.pal.text,
                 TextAlign::Left,
             );

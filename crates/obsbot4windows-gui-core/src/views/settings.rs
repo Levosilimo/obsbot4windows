@@ -1,7 +1,7 @@
 use crate::binding::FieldView;
 use crate::model::{Hit, RectF, abbreviate};
 use crate::painter::{TextAlign, TextStyle};
-use crate::theme::{RADIUS_CONTROL, TOGGLE_RADIUS};
+use crate::theme::{RADIUS_CONTROL, TOGGLE_RADIUS, TYPE_BODY, TYPE_META_SMALL, TYPE_SECTION};
 use crate::view::View;
 
 pub struct SettingsView;
@@ -40,15 +40,15 @@ impl SettingsView {
         view.text(
             RectF::new(x, y + 7.0, title_w, 20.0),
             &abbreviate(title, 30),
-            TextStyle::new(12.5, 650),
+            TextStyle::new(TYPE_SECTION, 650),
             view.pal.text,
             TextAlign::Left,
         );
-        if show_detail {
+        if show_detail && !detail.is_empty() {
             view.text(
                 RectF::new(x, y + 47.0, label_w, 16.0),
                 &abbreviate(detail, 96),
-                TextStyle::new(9.5, 450),
+                TextStyle::new(TYPE_META_SMALL, 450),
                 view.pal.muted,
                 TextAlign::Left,
             );
@@ -64,25 +64,16 @@ impl SettingsView {
     fn field_detail(view: &View<'_>, path: &str, field: Option<&FieldView>) -> String {
         let mut parts = Vec::new();
         if let Some(field) = field {
-            parts.push(format!("{} {}", field.label, field.value_text()));
-            let detail = field.field_detail();
-            if !detail.is_empty() {
-                parts.push(detail);
+            parts.push(format!("Current {}", field.value_text()));
+            let state = field.row_state_text();
+            if !state.is_empty() {
+                parts.push(state);
             }
         }
-        if let Some(reason) = view
-            .hit_disabled_reason(Hit::Refresh)
-            .and_then(|_| view.state.field_disable_reason(path))
-        {
-            parts.push(reason);
-        } else if let Some(reason) = view.state.field_disable_reason(path) {
+        if let Some(reason) = view.state.field_disable_reason(path) {
             parts.push(reason);
         }
-        if parts.is_empty() {
-            path.to_string()
-        } else {
-            parts.join(" · ")
-        }
+        parts.join(" · ")
     }
 
     fn brightness_row(view: &mut View<'_>, x: f32, y: f32, label_w: f32, show_detail: bool) {
@@ -132,7 +123,7 @@ impl SettingsView {
         view.text(
             RectF::new(value_rect.x, value_rect.y + 4.0, value_rect.w, 18.0),
             &abbreviate(&value_text, 12),
-            TextStyle::new(11.0, 600),
+            TextStyle::new(TYPE_BODY, 600),
             view.pal.text,
             TextAlign::Center,
         );
@@ -205,7 +196,7 @@ impl SettingsView {
         view.text(
             RectF::new(rect.x, rect.y + 5.0, rect.w, 18.0),
             &label,
-            TextStyle::new(11.0, 600),
+            TextStyle::new(TYPE_BODY, 600),
             text,
             TextAlign::Center,
         );
@@ -235,19 +226,19 @@ impl SettingsView {
         let knob_x = toggle.x + if on { 34.0 } else { 12.0 };
         view.circle((knob_x, toggle.y + 12.0), 8.0, view.pal.white);
         let state_text = match field.as_ref() {
-            Some(field) => format!(
-                "{} · {}",
-                field.value_text(),
-                field
-                    .pending_text()
-                    .unwrap_or_else(|| field.constraints_text())
-            ),
+            Some(field) => {
+                let mut text = field.value_text();
+                if let Some(pending) = field.pending_text() {
+                    text.push_str(&format!(" · Pending {pending}"));
+                }
+                text
+            }
             None => "—".into(),
         };
         view.text(
             RectF::new(toggle.x + 56.0, y + 18.0, 280.0, 18.0),
             &abbreviate(&state_text, 40),
-            TextStyle::new(10.5, 500),
+            TextStyle::new(TYPE_BODY, 500),
             view.pal.muted,
             TextAlign::Left,
         );
@@ -293,7 +284,7 @@ impl SettingsView {
                 18.0,
             ),
             &abbreviate(&value_text, 14),
-            TextStyle::new(11.0, 600),
+            TextStyle::new(TYPE_BODY, 600),
             view.pal.text,
             TextAlign::Left,
         );
@@ -340,7 +331,7 @@ impl SettingsView {
         view.text(
             RectF::new(x + 428.0, y + 18.0, 100.0, 16.0),
             &abbreviate(&note, 40),
-            TextStyle::new(9.5, 450),
+            TextStyle::new(TYPE_META_SMALL, 450),
             view.pal.muted,
             TextAlign::Left,
         );
