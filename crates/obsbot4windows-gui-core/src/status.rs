@@ -170,18 +170,14 @@ pub fn status_items(state: &State) -> Vec<StatusItem> {
         }
     }
     if !state.pending.is_empty() {
+        let paths: Vec<String> = state.pending.iter().cloned().collect();
         items.push(item(
             StatusSeverity::Warning,
-            "Pending readback",
-            abbreviate(&state.pending_text(), 120),
-            Some(("Refresh state", Hit::Refresh)),
-        ));
-    }
-    if !state.unread.is_empty() {
-        items.push(item(
-            StatusSeverity::Warning,
-            "Unread leaves",
-            abbreviate(&state.unread_text(), 120),
+            "Pending changes",
+            abbreviate(
+                &format!("Waiting for readback: {}", described_leaves(state, paths)),
+                120,
+            ),
             Some(("Refresh state", Hit::Refresh)),
         ));
     }
@@ -240,6 +236,21 @@ pub fn status_items(state: &State) -> Vec<StatusItem> {
         items.push(ready_item(state));
     }
     sort_items(items)
+}
+
+fn described_leaves(state: &State, paths: Vec<String>) -> String {
+    let mut labels: Vec<String> = paths
+        .iter()
+        .map(|path| {
+            state
+                .field(path)
+                .map(|field| field.label.clone())
+                .unwrap_or_else(|| path.clone())
+        })
+        .collect();
+    labels.sort_by_key(|label| label.to_lowercase());
+    labels.dedup();
+    labels.join(", ")
 }
 
 fn sort_items(mut items: Vec<StatusItem>) -> Vec<StatusItem> {

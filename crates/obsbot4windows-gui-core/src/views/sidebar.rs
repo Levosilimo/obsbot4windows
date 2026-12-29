@@ -276,13 +276,10 @@ impl Sidebar {
             view.pal.text,
             TextAlign::Left,
         );
-        let tagline = match view.state.device_model() {
-            Some(model) => format!("{model} · Native UI"),
-            None => "Native UI".into(),
-        };
+        let tagline = "Native UI";
         view.text(
             RectF::new(58.0, 38.0, 150.0, 16.0),
-            &tagline,
+            tagline,
             TextStyle::new(10.5, 450),
             view.pal.muted,
             TextAlign::Left,
@@ -333,12 +330,7 @@ impl Sidebar {
             view.pal.muted,
             TextAlign::Left,
         );
-        let rev = view
-            .state
-            .rev
-            .map(|rev| format!("rev {rev}"))
-            .unwrap_or_else(|| "rev —".into());
-        let status = format!("{rev} · {}", view.state.connection_label());
+        let status = view.state.connection_label().to_string();
         view.text(
             RectF::new(24.0, top + 46.0, 176.0, 16.0),
             &status,

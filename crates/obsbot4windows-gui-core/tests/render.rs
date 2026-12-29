@@ -473,7 +473,7 @@ fn native_ui_protocol_values_drive_display_and_units() {
             .iter()
             .any(|label| label.contains("Firmware 6.2.5.3"))
     );
-    assert!(labels.iter().any(|label| label.contains("rev 13")));
+    assert!(!labels.iter().any(|label| label.contains("rev 13")));
     assert!(labels.iter().any(|label| label.contains("7800 µs")));
     assert!(labels.iter().any(|label| label.contains("30 fps")));
     assert!(labels.iter().any(|label| label == "Camera controls"));
@@ -486,6 +486,12 @@ fn native_ui_protocol_values_drive_display_and_units() {
             || label.contains("framing.auto_zoom")
             || label.contains("exposure.time")),
         "overview controls must not expose raw protocol paths inline"
+    );
+    assert!(
+        !labels
+            .iter()
+            .any(|label| label.contains("Unread") || label.contains("unread")),
+        "overview must not report unread leaves as a status item"
     );
     select_panel(&mut state, "gimbal");
     let mut painter = MockPainter::new();

@@ -59,17 +59,6 @@ impl Overview {
             }
             let air = abbreviate(&view.state.on_air_text(), 24);
             cursor = Self::pill(view, cursor, strip, &air, view.pal.muted, None);
-            let rev = view
-                .state
-                .rev
-                .map(|rev| format!("rev {rev}"))
-                .unwrap_or_else(|| "rev —".into());
-            cursor = Self::pill(view, cursor, strip, &rev, view.pal.muted, None);
-            if !view.state.pending.is_empty() {
-                let pending = format!("pending {}", view.state.pending.len());
-                cursor = Self::pill(view, cursor, strip, &pending, view.pal.amber, None);
-                let _ = cursor;
-            }
         }
         let live = match view.state.preview.state {
             PreviewState::Running => "preview live",
@@ -80,7 +69,12 @@ impl Overview {
             PreviewState::Unavailable | PreviewState::Error => "preview error",
             PreviewState::Idle => "preview idle",
         };
-        let event = format!("Last event {}", abbreviate(&view.state.last_event, 38));
+        let event_text = if view.state.last_event.starts_with("state rev ") {
+            "state updated".to_string()
+        } else {
+            abbreviate(&view.state.last_event, 38)
+        };
+        let event = format!("Last event {event_text}");
         let right = format!("{live} · {event}");
         let (measured, _) = view.measure_text(&right, TextStyle::new(10.0, 500));
         let rw = measured.max(140.0).min(strip.w * 0.38);
@@ -362,16 +356,20 @@ impl Overview {
         }
         let detail_y = rect.y + rect.h - 22.0;
         let detail = if let Some(reason) = view.state.field_disable_reason("tracking.mode") {
-            format!("Tracking mode: {reason}")
+            format!("Tracking mode unavailable: {reason}")
         } else if let Some(field) = view.state.field("tracking.mode") {
-            format!(
-                "{} · {} · readback {}",
-                field.label,
-                field.constraints_text(),
-                field
-                    .pending_text()
-                    .unwrap_or_else(|| current_or_unread(view.state))
-            )
+            let mut parts = Vec::new();
+            if let Some(pending) = field.pending_text() {
+                parts.push(format!("Pending {pending}"));
+            }
+            let current = view
+                .state
+                .tracking
+                .as_deref()
+                .map(crate::views::label_for_mode)
+                .unwrap_or_else(|| current_or_unread(view.state));
+            parts.push(format!("Active: {current}"));
+            parts.join(" · ")
         } else {
             "Tracking mode readback unavailable".into()
         };

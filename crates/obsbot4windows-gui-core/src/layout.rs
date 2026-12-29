@@ -40,6 +40,10 @@ impl Layout {
     }
 
     pub fn for_modes(client_w: f32, client_h: f32, modes: &[String]) -> Self {
+        Self::for_modes_health(client_w, client_h, modes, 216.0)
+    }
+
+    fn for_modes_health(client_w: f32, client_h: f32, modes: &[String], health_h: f32) -> Self {
         let content_w = (client_w - CONTENT_X - CONTENT_RIGHT_MARGIN).max(200.0);
         let single_row = content_w >= 620.0;
         let strip_y = if single_row { 50.0 } else { 114.0 };
@@ -61,7 +65,6 @@ impl Layout {
                 RectF::new(CONTENT_X + column_w + 8.0, 78.0, column_w, 28.0),
             ]
         };
-        let health_h = 216.0;
         let settings_h = 226.0;
         let quick_rows = estimate_mode_rows(modes, content_w);
         let quick_base = if content_w < 560.0 { 180.0 } else { 146.0 };
@@ -85,7 +88,17 @@ impl Layout {
     }
 
     pub fn for_state(state: &crate::model::State) -> Self {
-        Self::for_modes(state.client_w, state.client_h, &state.tracking_modes)
+        let health_h = match crate::status::status_items(state).len().clamp(1, 3) {
+            1 => 152.0,
+            2 => 181.0,
+            _ => 216.0,
+        };
+        Self::for_modes_health(
+            state.client_w,
+            state.client_h,
+            &state.tracking_modes,
+            health_h,
+        )
     }
 
     pub fn scrolled(&self, scroll: f32) -> Self {

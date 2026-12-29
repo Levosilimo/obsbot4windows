@@ -118,8 +118,15 @@ fn status_prioritizes_errors_warnings_pending_and_actions() {
             .as_ref()
             .is_some_and(|action| action.hit == Hit::OpenPreview)
     );
-    assert!(items.iter().any(|item| item.title == "Pending readback"));
-    assert!(items.iter().any(|item| item.title == "Unread leaves"));
+    let pending = items
+        .iter()
+        .find(|item| item.title == "Pending changes")
+        .expect("pending changes item");
+    assert!(pending.detail.contains("USB name"));
+    assert!(!pending.detail.contains("usb.name"));
+    assert!(items.iter().all(|item| item.title != "Unread leaves"
+        && item.title != "Unread settings"
+        && !item.detail.contains("unread")));
     assert!(
         items
             .windows(2)
