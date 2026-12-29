@@ -8,7 +8,7 @@ pub struct SettingsView;
 
 impl SettingsView {
     pub fn draw(view: &mut View<'_>, rect: RectF) {
-        view.card(rect, "Quick settings", Some("4 rows"));
+        view.card(rect, "Camera controls", None);
         let row_x = rect.x + 16.0;
         let row_h = (rect.h - 46.0) / 4.0;
         let label_w = (rect.w - 32.0).max(80.0);

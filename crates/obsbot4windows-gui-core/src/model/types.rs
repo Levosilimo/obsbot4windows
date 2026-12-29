@@ -30,6 +30,7 @@ pub enum Hit {
     UpdateInstall,
     ApplyExposure,
     Nav(usize),
+    NavGroupToggle(usize),
     OverviewReset,
     FieldToggle(usize),
     FieldChoice(usize, usize),

@@ -112,6 +112,7 @@ pub struct State {
     pub sidebar_scroll: f32,
     pub sidebar_scroll_max: f32,
     pub sidebar_scroll_rect: RectF,
+    pub collapsed_nav_groups: BTreeSet<String>,
     pub field_drafts: BTreeMap<String, Value>,
     pub action_drafts: BTreeMap<String, BTreeMap<String, Value>>,
     pub modal: Option<ModalState>,
@@ -213,6 +214,7 @@ impl State {
             sidebar_scroll: 0.0,
             sidebar_scroll_max: 0.0,
             sidebar_scroll_rect: RectF::default(),
+            collapsed_nav_groups: BTreeSet::new(),
             field_drafts: BTreeMap::new(),
             action_drafts: BTreeMap::new(),
             modal: None,
@@ -391,6 +393,7 @@ impl State {
                 .is_none()
                 .then(|| "no support bundle exported yet".into()),
             Hit::Nav(_)
+            | Hit::NavGroupToggle(_)
             | Hit::ModalConfirm
             | Hit::ModalCancel
             | Hit::ModalField(_)

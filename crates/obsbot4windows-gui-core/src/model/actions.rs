@@ -12,6 +12,7 @@ impl State {
         if matches!(
             hit,
             Hit::Nav(_)
+                | Hit::NavGroupToggle(_)
                 | Hit::OverviewReset
                 | Hit::FieldToggle(_)
                 | Hit::FieldChoice(_, _)
@@ -267,6 +268,7 @@ impl State {
                 return vec![Effect::OpenUrl(url), Effect::Redraw];
             }
             Hit::Nav(_)
+            | Hit::NavGroupToggle(_)
             | Hit::OverviewReset
             | Hit::FieldToggle(_)
             | Hit::FieldChoice(_, _)

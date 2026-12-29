@@ -1,5 +1,6 @@
 use crate::model::{ConnectionState, Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
+use crate::panels::{NAV_GROUPS, PINNED_PANELS, PanelData};
 use crate::theme::{RADIUS_CARD, RADIUS_CONTROL, RADIUS_NONE, SIDEBAR_WIDTH};
 use crate::view::View;
 
@@ -21,40 +22,25 @@ impl Sidebar {
         Self::brand(view);
         let panels = view.state.panels.clone();
         let active = view.state.panel_index;
-        let row_h = 25.0_f32;
-        let gap = 5.0_f32;
+        let row_h = 24.0_f32;
+        let header_h = 24.0_f32;
+        let gap = 4.0_f32;
         let viewport = RectF::new(0.0, 66.0, SIDEBAR_WIDTH, (height - 108.0 - 66.0).max(40.0));
-        let mut total_h = 0.0_f32;
-        for group in ["CONTROL", "MOTION", "DEVICE", "TOOLS"] {
-            let count = panels.iter().filter(|panel| panel.group == group).count();
-            if count == 0 {
-                continue;
-            }
-            total_h += 20.0 + count as f32 * row_h + gap;
-        }
+        let pinned: Vec<(usize, &PanelData)> = PINNED_PANELS
+            .iter()
+            .filter_map(|id| panels.iter().enumerate().find(|(_, panel)| panel.id == *id))
+            .collect();
+        let total_h = Self::content_height(
+            &panels,
+            &pinned,
+            &view.state.collapsed_nav_groups,
+            row_h,
+            header_h,
+            gap,
+        );
         let max_scroll = (total_h - viewport.h).max(0.0);
         let mut scroll = view.state.sidebar_scroll.clamp(0.0, max_scroll);
-        let active_group = panels.get(active).map(|panel| panel.group);
-        let mut probe_y = 0.0_f32;
-        let mut active_top = None;
-        for group in ["CONTROL", "MOTION", "DEVICE", "TOOLS"] {
-            let members: Vec<(usize, &crate::panels::PanelData)> = panels
-                .iter()
-                .enumerate()
-                .filter(|(_, panel)| panel.group == group)
-                .collect();
-            if members.is_empty() {
-                continue;
-            }
-            probe_y += 20.0;
-            for (index, _) in &members {
-                if active_group == Some(group) && *index == active {
-                    active_top = Some(probe_y);
-                }
-                probe_y += row_h;
-            }
-            probe_y += gap;
-        }
+        let active_top = Self::active_top(view, &panels, &pinned, active, row_h, header_h, gap);
         if let Some(top) = active_top {
             if top < scroll {
                 scroll = top;
@@ -66,36 +52,65 @@ impl Sidebar {
         view.state.sidebar_scroll_max = max_scroll;
         view.state.sidebar_scroll_rect = viewport;
         view.push_clip(viewport);
-        let mut y = 70.0 - scroll;
-        for group in ["CONTROL", "MOTION", "DEVICE", "TOOLS"] {
-            let members: Vec<(usize, &crate::panels::PanelData)> = panels
+        let mut y = viewport.y + 4.0 - scroll;
+        for (index, panel) in &pinned {
+            let visible = y >= viewport.y && y + row_h <= viewport.y + viewport.h;
+            Self::item(
+                view,
+                *index,
+                &panel.label,
+                panel_glyph(&panel.id),
+                y,
+                row_h,
+                *index == active,
+                visible,
+            );
+            y += row_h;
+        }
+        y += gap;
+        for (group_index, group) in NAV_GROUPS.iter().enumerate() {
+            let members: Vec<(usize, &PanelData)> = panels
                 .iter()
                 .enumerate()
-                .filter(|(_, panel)| panel.group == group)
+                .filter(|(_, panel)| panel.group == group.id)
                 .collect();
             if members.is_empty() {
                 continue;
             }
+            let open = !view.state.collapsed_nav_groups.contains(group.id);
+            let header = RectF::new(10.0, y, 200.0, header_h);
+            let hit = Hit::NavGroupToggle(group_index);
+            let visible = y >= viewport.y && y + header_h <= viewport.y + viewport.h;
+            if visible && view.is_hover(hit) {
+                view.fill_round(header, RADIUS_CONTROL, view.pal.hover);
+            }
+            let chevron = if open { "▾" } else { "▸" };
             view.text(
-                RectF::new(20.0, y, 180.0, 16.0),
-                group,
-                TextStyle::new(9.5, 700),
+                RectF::new(20.0, y + 4.0, 180.0, 18.0),
+                &format!("{chevron}  {}", group.label),
+                TextStyle::new(10.5, 700),
                 view.pal.muted,
                 TextAlign::Left,
             );
-            y += 20.0;
-            for (index, panel) in members {
-                let visible = y >= viewport.y && y + row_h <= viewport.y + viewport.h;
-                Self::item(
-                    view,
-                    index,
-                    &panel.label,
-                    y,
-                    row_h,
-                    index == active,
-                    visible,
-                );
-                y += row_h;
+            if visible {
+                view.register_hit(hit, header);
+            }
+            y += header_h;
+            if open {
+                for (index, panel) in members {
+                    let visible = y >= viewport.y && y + row_h <= viewport.y + viewport.h;
+                    Self::item(
+                        view,
+                        index,
+                        &panel.label,
+                        None,
+                        y,
+                        row_h,
+                        index == active,
+                        visible,
+                    );
+                    y += row_h;
+                }
             }
             y += gap;
         }
@@ -121,10 +136,78 @@ impl Sidebar {
         Self::theme_button(view, height);
     }
 
+    fn content_height(
+        panels: &[PanelData],
+        pinned: &[(usize, &PanelData)],
+        collapsed: &std::collections::BTreeSet<String>,
+        row_h: f32,
+        header_h: f32,
+        gap: f32,
+    ) -> f32 {
+        let mut total = pinned.len() as f32 * row_h + gap;
+        for group in &NAV_GROUPS {
+            let members: Vec<&PanelData> = panels
+                .iter()
+                .filter(|panel| panel.group == group.id)
+                .collect();
+            if members.is_empty() {
+                continue;
+            }
+            total += header_h;
+            if !collapsed.contains(group.id) {
+                total += members.len() as f32 * row_h;
+            }
+            total += gap;
+        }
+        total
+    }
+
+    fn active_top(
+        view: &View<'_>,
+        panels: &[PanelData],
+        pinned: &[(usize, &PanelData)],
+        active: usize,
+        row_h: f32,
+        header_h: f32,
+        gap: f32,
+    ) -> Option<f32> {
+        let mut y = 0.0_f32;
+        for (index, _) in pinned {
+            if *index == active {
+                return Some(y);
+            }
+            y += row_h;
+        }
+        y += gap;
+        for group in &NAV_GROUPS {
+            let members: Vec<(usize, &PanelData)> = panels
+                .iter()
+                .enumerate()
+                .filter(|(_, panel)| panel.group == group.id)
+                .collect();
+            if members.is_empty() {
+                continue;
+            }
+            y += header_h;
+            if !view.state.collapsed_nav_groups.contains(group.id) {
+                for (index, _) in members {
+                    if index == active {
+                        return Some(y);
+                    }
+                    y += row_h;
+                }
+            }
+            y += gap;
+        }
+        None
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn item(
         view: &mut View<'_>,
         index: usize,
         label: &str,
+        glyph: Option<&str>,
         y: f32,
         row_h: f32,
         active: bool,
@@ -137,10 +220,29 @@ impl Sidebar {
         } else if hovered {
             view.fill_round(rect, RADIUS_CONTROL, view.pal.hover);
         }
-        let size = (row_h * 0.5).clamp(10.0, 12.0);
+        let size = (row_h * 0.5).clamp(10.0, 11.5);
         if visible {
+            if let Some(glyph) = glyph {
+                view.text(
+                    RectF::new(22.0, y + (row_h - size * 1.45) * 0.5, 16.0, 18.0),
+                    glyph,
+                    TextStyle::new(size, 600),
+                    if active {
+                        view.pal.accent
+                    } else {
+                        view.pal.muted
+                    },
+                    TextAlign::Center,
+                );
+            }
+            let text_x = if glyph.is_some() { 42.0 } else { 26.0 };
             view.text(
-                RectF::new(22.0, y + (row_h - size * 1.45) * 0.5, 180.0, 20.0),
+                RectF::new(
+                    text_x,
+                    y + (row_h - size * 1.45) * 0.5,
+                    SIDEBAR_WIDTH - text_x - 18.0,
+                    18.0,
+                ),
                 label,
                 TextStyle::new(size, if active { 650 } else { 450 }),
                 if active {
@@ -281,5 +383,13 @@ impl Sidebar {
         view.a11y_hit(Hit::Theme, rect, false);
         view.focus_ring(Hit::Theme, rect, RADIUS_CONTROL);
         view.hit(Hit::Theme, rect);
+    }
+}
+
+fn panel_glyph(id: &str) -> Option<&'static str> {
+    match id {
+        "overview" => Some("◉"),
+        "diagnostics" => Some("⚙"),
+        _ => None,
     }
 }

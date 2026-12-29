@@ -1,5 +1,5 @@
 use crate::model::RectF;
-use crate::theme::{CARD_GAP, CONTENT_RIGHT_MARGIN, CONTENT_X, RIGHT_COLUMN_WIDTH};
+use crate::theme::{CARD_GAP, CONTENT_RIGHT_MARGIN, CONTENT_X};
 
 fn estimate_mode_rows(modes: &[String], card_w: f32) -> usize {
     if modes.is_empty() {
@@ -63,58 +63,48 @@ impl Layout {
                 RectF::new(CONTENT_X + column_w + 8.0, 78.0, column_w, 28.0),
             ]
         };
-        let stacked = content_w < RIGHT_COLUMN_WIDTH + CARD_GAP + 508.0;
-        let health_h = 224.0;
-        let settings_h = 294.0;
+        let health_h = 216.0;
+        let settings_h = 226.0;
         let preview_h = 336.0;
         let gimbal_h = 344.0;
         let content_viewport_h = (client_h - content_top - CONTENT_RIGHT_MARGIN).max(0.0);
-        if stacked {
-            let quick_rows = estimate_mode_rows(modes, content_w);
-            let quick_h = 146.0 + quick_rows.saturating_sub(2) as f32 * 28.0;
-            let quick_y = content_top + health_h + CARD_GAP;
-            let settings_y = quick_y + quick_h + CARD_GAP;
-            let preview_y = settings_y + settings_h + CARD_GAP;
-            let gimbal_y = preview_y + preview_h + CARD_GAP;
-            let content_h = health_h + quick_h + settings_h + preview_h + gimbal_h + CARD_GAP * 4.0;
-            Self {
-                health: RectF::new(CONTENT_X, content_top, content_w, health_h),
-                quick: RectF::new(CONTENT_X, quick_y, content_w, quick_h),
-                settings: RectF::new(CONTENT_X, settings_y, content_w, settings_h),
-                preview: RectF::new(CONTENT_X, preview_y, content_w, preview_h),
-                gimbal: RectF::new(CONTENT_X, gimbal_y, content_w, gimbal_h),
-                strip,
-                content: RectF::new(CONTENT_X, content_top, content_w, content_viewport_h),
-                header_actions,
-                content_w,
-                client_h,
-                content_h,
-                stacked,
-            }
+        let quick_rows = estimate_mode_rows(modes, content_w);
+        let quick_h = 146.0 + quick_rows.saturating_sub(2) as f32 * 28.0;
+        let quick_y = content_top + health_h + CARD_GAP;
+        let settings_y = quick_y + quick_h + CARD_GAP;
+        let lower_y = settings_y + settings_h + CARD_GAP;
+        let lower_two_columns = content_w >= 700.0;
+        let (preview, gimbal, content_h) = if lower_two_columns {
+            let column_w = (content_w - CARD_GAP) * 0.5;
+            let preview = RectF::new(CONTENT_X, lower_y, column_w, preview_h);
+            let gimbal = RectF::new(
+                CONTENT_X + column_w + CARD_GAP,
+                lower_y,
+                content_w - column_w - CARD_GAP,
+                gimbal_h,
+            );
+            let content_h = (lower_y - content_top) + preview_h.max(gimbal_h);
+            (preview, gimbal, content_h)
         } else {
-            let left_w = content_w - RIGHT_COLUMN_WIDTH - CARD_GAP;
-            let quick_rows = estimate_mode_rows(modes, left_w);
-            let quick_h = 146.0 + quick_rows.saturating_sub(2) as f32 * 28.0;
-            let quick_y = content_top + health_h + CARD_GAP;
-            let settings_y = quick_y + quick_h + CARD_GAP;
-            let preview_x = CONTENT_X + left_w + CARD_GAP;
-            let gimbal_y = content_top + preview_h + CARD_GAP;
-            let left_h = health_h + quick_h + settings_h + CARD_GAP * 2.0;
-            let right_h = preview_h + gimbal_h + CARD_GAP;
-            Self {
-                health: RectF::new(CONTENT_X, content_top, left_w, health_h),
-                quick: RectF::new(CONTENT_X, quick_y, left_w, quick_h),
-                settings: RectF::new(CONTENT_X, settings_y, left_w, settings_h),
-                preview: RectF::new(preview_x, content_top, RIGHT_COLUMN_WIDTH, preview_h),
-                gimbal: RectF::new(preview_x, gimbal_y, RIGHT_COLUMN_WIDTH, gimbal_h),
-                strip,
-                content: RectF::new(CONTENT_X, content_top, content_w, content_viewport_h),
-                header_actions,
-                content_w,
-                client_h,
-                content_h: left_h.max(right_h),
-                stacked: false,
-            }
+            let preview = RectF::new(CONTENT_X, lower_y, content_w, preview_h);
+            let gimbal_y = lower_y + preview_h + CARD_GAP;
+            let gimbal = RectF::new(CONTENT_X, gimbal_y, content_w, gimbal_h);
+            let content_h = (gimbal_y - content_top) + gimbal_h;
+            (preview, gimbal, content_h)
+        };
+        Self {
+            health: RectF::new(CONTENT_X, content_top, content_w, health_h),
+            quick: RectF::new(CONTENT_X, quick_y, content_w, quick_h),
+            settings: RectF::new(CONTENT_X, settings_y, content_w, settings_h),
+            preview,
+            gimbal,
+            strip,
+            content: RectF::new(CONTENT_X, content_top, content_w, content_viewport_h),
+            header_actions,
+            content_w,
+            client_h,
+            content_h,
+            stacked: !lower_two_columns,
         }
     }
 
@@ -138,17 +128,24 @@ mod tests {
     use super::Layout;
 
     #[test]
-    fn native_ui_layout_splits_columns_and_cards() {
+    fn native_ui_layout_puts_status_first_and_preview_below() {
         let layout = Layout::for_client(1180.0, 820.0);
         assert_eq!(layout.content_w, 1180.0 - 244.0 - 20.0);
         assert_eq!(layout.health.x, 244.0);
         assert_eq!(layout.health.y, 104.0);
-        assert_eq!(layout.health.h, 224.0);
-        assert_eq!(layout.preview.w, 340.0);
-        assert!(layout.preview.x > layout.settings.x + layout.settings.w);
-        assert!(layout.preview.x + layout.preview.w <= 1180.0 - 20.0);
-        assert!(layout.gimbal.y > layout.preview.y + layout.preview.h);
+        assert_eq!(layout.health.h, 216.0);
+        assert_eq!(layout.health.w, layout.content_w);
+        assert_eq!(layout.quick.w, layout.content_w);
+        assert_eq!(layout.settings.w, layout.content_w);
+        assert!(layout.quick.y > layout.health.y + layout.health.h);
+        assert!(layout.settings.y > layout.quick.y + layout.quick.h);
+        assert!(layout.preview.y > layout.settings.y + layout.settings.h);
+        assert!(layout.gimbal.y == layout.preview.y);
+        assert!(layout.preview.w > 340.0);
+        assert!(layout.preview.x + layout.preview.w < layout.gimbal.x);
+        assert!(layout.gimbal.x + layout.gimbal.w <= 1180.0 - 20.0);
         assert_eq!(layout.content.y, layout.health.y);
+        assert!(!layout.stacked);
         assert!(layout.content_h > 0.0);
     }
 

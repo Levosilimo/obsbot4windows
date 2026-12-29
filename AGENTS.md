@@ -107,7 +107,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/overlay.rs` - preview overlay geometry and visual area editor: linear approximate pan/tilt-to-frame mapping with degree rounding/clamping, handle drag/resize/nudge rules, letterbox-aware frame containment, target-box/return-pose parsing, draft/sent/readback state and Apply/Reset/Cancel command construction.
 - `crates/obsbot4windows-gui-core/src/a11y.rs` - AccessKit accessibility tree update builder: stable hit node ids, roles, names, values, toggled/selected/numeric state, focus, modal dialog nodes and node-to-hit resolution.
 - `crates/obsbot4windows-gui-core/src/binding.rs` - protocol description/state mapping into labels, values, units, constraints, requirements, pending/unread flags, actions and gating-ready field views.
-- `crates/obsbot4windows-gui-core/src/panels.rs` - description-driven panel definitions grouping every described setting and action.
+- `crates/obsbot4windows-gui-core/src/panels.rs` - description-driven panel definitions, pinned panels and task groups covering every described setting and action.
 - `crates/obsbot4windows-gui-core/src/filter.rs` - pure settings/action search, Common/All and modified-only filtering, foldable section state, dirty-summary and setting help helpers.
 - `crates/obsbot4windows-gui-core/src/profile.rs` - versioned writable settings profile export, validation/diff/ordered import plan, sanitized schema and import state machine helpers.
 - `crates/obsbot4windows-gui-core/tests/profile.rs` - profile export/redaction, validation rejections, ordering, nullable handling, import preview/apply/failure state tests.
@@ -140,12 +140,12 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, confirmed preview start, preview stop/snapshot, redraw, clipboard and file dialogs.
 - `crates/obsbot4windows-gui-core/src/view.rs` - view drawing helpers for cards, buttons, pills and text over a mockable painter.
 - `crates/obsbot4windows-gui-core/src/views/mod.rs` - top-level native view composition.
-- `crates/obsbot4windows-gui-core/src/views/sidebar.rs` - grouped sidebar, device card and theme switch.
+- `crates/obsbot4windows-gui-core/src/views/sidebar.rs` - pinned destinations, collapsible navigation groups, device card and theme switch.
 - `crates/obsbot4windows-gui-core/src/views/modal.rs` - modal editor and confirmation dialog rendering.
 - `crates/obsbot4windows-gui-core/src/views/panel.rs` - generic panel composition over described settings, sections and actions.
 - `crates/obsbot4windows-gui-core/src/views/panel_fields.rs` - dense setting rows and action cards for every field kind and action parameter type.
 - `crates/obsbot4windows-gui-core/src/views/panel_special.rs` - Devices, Description and Diagnostics panels with recent event log.
-- `crates/obsbot4windows-gui-core/src/views/overview.rs` - readiness header, status strip, prioritized actionable health rows, recent activity and quick controls.
+- `crates/obsbot4windows-gui-core/src/views/overview.rs` - status-first readiness banner with primary action, quick actions, camera controls, recent activity, status strip and lower preview/gimbal cards.
 - `crates/obsbot4windows-gui-core/src/views/settings.rs` - dense image settings rows for brightness, frame rate, auto zoom and exposure.
 - `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - preview card with explicit Start/Stop/Snapshot, overlay/target/Apply/Reset/Cancel toolbar, idle/starting/running/stopping/asleep/conflict/unavailable/error states, conflict app names, live/stalled and format badges, FPS/age/drop/first-frame stats and snapshot/error result; when live, draws letterboxed frame overlays (target box, zone/hand rectangles with active handles, pose crosshair, return-pose markers, zoom chip) and feeds the live draft/readback legend.
 - `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card and Center/Stop controls.

@@ -4,7 +4,11 @@ impl State {
     pub fn apply_panel_hit(&mut self, hit: Hit) -> Vec<Effect> {
         if !matches!(
             hit,
-            Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_) | Hit::Nav(_)
+            Hit::ModalConfirm
+                | Hit::ModalCancel
+                | Hit::ModalField(_)
+                | Hit::Nav(_)
+                | Hit::NavGroupToggle(_)
         ) && let Some(reason) = self.hit_disabled_reason(hit)
         {
             return self.fail_local(reason);
@@ -16,7 +20,18 @@ impl State {
                     self.scroll = 0.0;
                     self.scroll_max = 0.0;
                     self.settings_search_focus = false;
+                    if let Some(panel) = self.panels.get(index) {
+                        self.collapsed_nav_groups.remove(panel.group);
+                    }
                     self.refresh_panel_lists();
+                }
+                vec![Effect::Redraw]
+            }
+            Hit::NavGroupToggle(index) => {
+                if let Some(group) = crate::panels::NAV_GROUPS.get(index)
+                    && !self.collapsed_nav_groups.remove(group.id)
+                {
+                    self.collapsed_nav_groups.insert(group.id.to_string());
                 }
                 vec![Effect::Redraw]
             }

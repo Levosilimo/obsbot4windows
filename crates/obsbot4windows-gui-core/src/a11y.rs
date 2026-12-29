@@ -196,6 +196,16 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
             .get(index)
             .map(|panel| format!("Open {}", panel.label))
             .unwrap_or_else(|| format!("Open panel {index}")),
+        Hit::NavGroupToggle(index) => crate::panels::NAV_GROUPS
+            .get(index)
+            .map(|group| {
+                if state.collapsed_nav_groups.contains(group.id) {
+                    format!("Expand {} group", group.label)
+                } else {
+                    format!("Collapse {} group", group.label)
+                }
+            })
+            .unwrap_or_else(|| format!("Toggle navigation group {index}")),
         Hit::OverviewReset => state
             .action("factory_reset")
             .map(|action| action.label.clone())
@@ -578,6 +588,7 @@ fn hit_role(state: &State, hit: Hit) -> Role {
             _ => Role::TextInput,
         },
         Hit::Nav(_) => Role::Tab,
+        Hit::NavGroupToggle(_) => Role::Button,
         _ => Role::Button,
     }
 }

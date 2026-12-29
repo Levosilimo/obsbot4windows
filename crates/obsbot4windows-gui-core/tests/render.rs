@@ -284,7 +284,7 @@ fn native_ui_mock_backend_renders_all_views_in_both_themes() {
             );
         }
         assert!(painter.labels.iter().any(|label| label == "Overview"));
-        assert!(painter.labels.iter().any(|label| label == "Camera health"));
+        assert!(painter.labels.iter().any(|label| label == "Camera status"));
         assert!(
             painter
                 .labels
@@ -379,12 +379,9 @@ fn native_ui_protocol_values_drive_display_and_units() {
     assert!(labels.iter().any(|label| label.contains("-12.4 deg")));
     assert!(labels.iter().any(|label| label.contains("7800 µs")));
     assert!(labels.iter().any(|label| label.contains("30 fps")));
-    assert!(labels.iter().any(|label| label.contains("Brightness 55")));
-    assert!(
-        labels
-            .iter()
-            .any(|label| label.contains("image.brightness"))
-    );
+    assert!(labels.iter().any(|label| label == "Camera controls"));
+    assert!(labels.iter().any(|label| label == "Brightness"));
+    assert!(labels.iter().any(|label| label == "55"));
     assert!(labels.iter().any(|label| label.contains("Normal")));
 }
 
@@ -559,7 +556,7 @@ fn preview_overlays_and_visual_zone_editor_drag_apply_readback() {
     let frame = RectF::new(
         layout.preview.x + 16.0,
         layout.preview.y + 96.0,
-        308.0,
+        layout.preview.w - 32.0,
         148.0,
     );
     assert!(layer.x > frame.x && layer.x + layer.w < frame.x + frame.w);
@@ -901,6 +898,88 @@ fn layout_audit_flags_text_overlap_and_overflow_at_resized_windows() {
             }
         }
     }
+}
+
+#[test]
+fn sidebar_groups_collapse_expand_and_open_active_group() {
+    let mut state = connected_state(false);
+    let layout = Layout::for_client(1180.0, 820.0);
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    let camera_index = state
+        .panels
+        .iter()
+        .position(|panel| panel.id == "image")
+        .expect("image panel");
+    let gimbal_index = state
+        .panels
+        .iter()
+        .position(|panel| panel.id == "gimbal")
+        .expect("gimbal panel");
+    for group in 0..4 {
+        assert!(
+            state
+                .hits
+                .iter()
+                .any(|(hit, _)| *hit == Hit::NavGroupToggle(group)),
+            "group toggle {group} missing"
+        );
+    }
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::Nav(camera_index))
+    );
+    let _ = state.apply_panel_hit(Hit::NavGroupToggle(0));
+    assert!(state.collapsed_nav_groups.contains("CAMERA"));
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(
+        state
+            .hits
+            .iter()
+            .all(|(hit, _)| *hit != Hit::Nav(camera_index))
+    );
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::NavGroupToggle(0))
+    );
+    let tree = obsbot4windows_gui_core::a11y::build_tree(&state);
+    let label = tree
+        .nodes
+        .iter()
+        .find(|(id, _)| {
+            *id == obsbot4windows_gui_core::a11y::node_id_for_hit(Hit::NavGroupToggle(0))
+        })
+        .and_then(|(_, node)| node.label())
+        .unwrap_or_default();
+    assert_eq!(label, "Expand Camera group");
+    let _ = state.apply_panel_hit(Hit::Nav(camera_index));
+    assert!(!state.collapsed_nav_groups.contains("CAMERA"));
+    let _ = state.apply_panel_hit(Hit::NavGroupToggle(1));
+    assert!(state.collapsed_nav_groups.contains("TRACKING"));
+    let _ = state.apply_panel_hit(Hit::Nav(gimbal_index));
+    assert!(!state.collapsed_nav_groups.contains("TRACKING"));
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::Nav(gimbal_index))
+    );
 }
 
 #[test]

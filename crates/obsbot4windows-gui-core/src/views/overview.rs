@@ -135,44 +135,85 @@ impl Overview {
         } else {
             Some("healthy")
         };
-        view.card(rect, "Camera health", badge);
-        let row_h = 36.0;
-        let mut y = rect.y + 42.0;
-        for item in items.iter().take(3) {
-            let dot = match item.severity {
+        view.card(rect, "Camera status", badge);
+        if let Some(primary) = items.first() {
+            let dot = match primary.severity {
                 StatusSeverity::Error => view.pal.red,
                 StatusSeverity::Warning => view.pal.amber,
                 StatusSeverity::Info => view.pal.accent,
                 StatusSeverity::Ok => view.pal.green,
             };
-            view.circle((rect.x + 21.0, y + 7.0), 3.5, dot);
-            let action_w = item.action.as_ref().map_or(0.0, |_| 116.0);
+            let action = primary.action.clone().or_else(|| {
+                if primary.severity == StatusSeverity::Ok
+                    && view.state.preview.state == PreviewState::Idle
+                    && view.state.preview_start_gate().is_none()
+                {
+                    Some(crate::status::StatusAction {
+                        label: "Start preview".into(),
+                        hit: Hit::PreviewStart,
+                    })
+                } else {
+                    None
+                }
+            });
+            let row_y = rect.y + 46.0;
+            let action_w = action.as_ref().map_or(0.0, |_| 124.0);
             let text_w = (rect.w - 48.0 - action_w).max(80.0);
+            view.circle((rect.x + 21.0, row_y + 8.0), 4.0, dot);
             view.text(
-                RectF::new(rect.x + 32.0, y - 3.0, text_w, 20.0),
-                &abbreviate(&item.title, 52),
-                TextStyle::new(12.5, 650),
+                RectF::new(rect.x + 32.0, row_y, text_w, 20.0),
+                &abbreviate(&primary.title, 60),
+                TextStyle::new(13.5, 700),
                 view.pal.text,
                 TextAlign::Left,
             );
             view.text(
-                RectF::new(rect.x + 32.0, y + 15.0, text_w, 20.0),
-                &abbreviate(&item.detail, 98),
+                RectF::new(rect.x + 32.0, row_y + 19.0, text_w, 18.0),
+                &abbreviate(&primary.detail, 110),
                 TextStyle::new(10.5, 450),
                 view.pal.muted,
                 TextAlign::Left,
             );
-            if let Some(action) = &item.action {
-                let button = RectF::new(rect.x + rect.w - 16.0 - 106.0, y + 3.0, 106.0, 25.0);
-                let primary = matches!(
-                    item.severity,
+            if let Some(action) = &action {
+                let button = RectF::new(rect.x + rect.w - 16.0 - 116.0, row_y + 2.0, 116.0, 28.0);
+                let primary_action = matches!(
+                    primary.severity,
                     StatusSeverity::Error | StatusSeverity::Warning
                 );
-                view.button(action.hit, button, &abbreviate(&action.label, 20), primary);
+                view.button(
+                    action.hit,
+                    button,
+                    &abbreviate(&action.label, 20),
+                    primary_action,
+                );
             }
-            y += row_h;
+            let mut extra_y = row_y + 42.0;
+            for item in items.iter().skip(1).take(2) {
+                let dot = match item.severity {
+                    StatusSeverity::Error => view.pal.red,
+                    StatusSeverity::Warning => view.pal.amber,
+                    StatusSeverity::Info => view.pal.accent,
+                    StatusSeverity::Ok => view.pal.green,
+                };
+                view.circle((rect.x + 21.0, extra_y + 5.0), 3.0, dot);
+                view.text(
+                    RectF::new(rect.x + 32.0, extra_y, rect.w - 48.0, 18.0),
+                    &abbreviate(&item.title, 60),
+                    TextStyle::new(11.5, 650),
+                    view.pal.text,
+                    TextAlign::Left,
+                );
+                view.text(
+                    RectF::new(rect.x + 32.0, extra_y + 14.0, rect.w - 48.0, 16.0),
+                    &abbreviate(&item.detail, 110),
+                    TextStyle::new(9.8, 450),
+                    view.pal.muted,
+                    TextAlign::Left,
+                );
+                extra_y += 29.0;
+            }
         }
-        let events_y = rect.y + rect.h - 68.0;
+        let events_y = rect.y + rect.h - 64.0;
         view.line(
             (rect.x, events_y),
             (rect.x + rect.w, events_y),
@@ -228,7 +269,7 @@ impl Overview {
     }
 
     fn quick(view: &mut View<'_>, rect: RectF) {
-        view.card(rect, "Quick controls", None);
+        view.card(rect, "Quick actions", None);
         let mut x = rect.x + 16.0;
         let y = rect.y + 44.0;
         let asleep = view.state.asleep;
