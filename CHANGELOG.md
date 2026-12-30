@@ -3,6 +3,12 @@
 All notable changes to OBSBot4Linux. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.7.1] - 2026-12-30
+
+### Fixed
+
+- Native GUI no longer opens a console window when launched from Explorer, the Start Menu or the tray/autostart. `obsbot4windows-gui.exe` was built as a console-subsystem binary, so Windows allocated an `obsbot4windows-gui` console showing the embedded daemon's `obsbot4linuxd: device … appeared` lines, and closing that console terminated the GUI and tray process. `crates/obsbot4windows-gui-native/src/main.rs` now sets `#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]`; the rebuilt release binary is `Windows GUI` subsystem and launches with no console window while the embedded daemon and status CLI still work.
+
 ## [1.7.0] - 2026-12-30
 
 ### Changed

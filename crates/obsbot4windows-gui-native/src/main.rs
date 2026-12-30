@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let light = if arguments.iter().any(|argument| argument == "--light") {
