@@ -271,6 +271,34 @@
       "no_effect": false,
       "settle_ms": 3000
     },
+    "framing.context_padding": {
+      "type": "number",
+      "label": "Framing context padding",
+      "readonly": false,
+      "nullable": false,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 1,
+      "max": 3,
+      "unit": "factor",
+      "precision": 0.1,
+      "settle_ms": 3000
+    },
+    "framing.max_crop": {
+      "type": "number",
+      "label": "Maximum framing zoom",
+      "readonly": false,
+      "nullable": false,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 1,
+      "max": 4,
+      "unit": "factor",
+      "precision": 0.1,
+      "settle_ms": 3000
+    },
     "framing.offset.x": {
       "type": "number",
       "label": "Framing offset x",
@@ -317,6 +345,34 @@
         "head_removal",
         "lower_body"
       ],
+      "settle_ms": 3000
+    },
+    "framing.reference.x": {
+      "type": "number",
+      "label": "Subject position x",
+      "readonly": false,
+      "nullable": false,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 0,
+      "max": 1,
+      "unit": "fraction",
+      "precision": 0.01,
+      "settle_ms": 3000
+    },
+    "framing.reference.y": {
+      "type": "number",
+      "label": "Subject position y",
+      "readonly": false,
+      "nullable": false,
+      "readback": true,
+      "asleep": "unknown",
+      "no_effect": false,
+      "min": 0,
+      "max": 1,
+      "unit": "fraction",
+      "precision": 0.01,
       "settle_ms": 3000
     },
     "framing.size": {

@@ -11,7 +11,7 @@ fn the_description_is_consistent() {
 /// `available`, `pending` and `unread`) and every action of 4.4, and nothing else.
 #[test]
 fn it_has_exactly_the_paths_and_actions_of_the_spec() {
-    const LEAVES: [&str; 85] = [
+    const LEAVES: [&str; 89] = [
         "asleep",
         "audio.auto_gain",
         "audio.enabled",
@@ -29,9 +29,13 @@ fn it_has_exactly_the_paths_and_actions_of_the_spec() {
         "focus.position",
         "focus.region",
         "framing.auto_zoom",
+        "framing.context_padding",
+        "framing.max_crop",
         "framing.offset.x",
         "framing.offset.y",
         "framing.part",
+        "framing.reference.x",
+        "framing.reference.y",
         "framing.size",
         "framing.zoom_speed",
         "gestures.direction_change",

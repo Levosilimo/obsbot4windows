@@ -242,6 +242,30 @@ pub fn description() -> Description {
             )),
         )
         .setting(
+            "framing.max_crop",
+            w(Setting::number("Maximum framing zoom", 1.0, 4.0)
+                .unit(Unit::Factor)
+                .precision(0.1)),
+        )
+        .setting(
+            "framing.context_padding",
+            w(Setting::number("Framing context padding", 1.0, 3.0)
+                .unit(Unit::Factor)
+                .precision(0.1)),
+        )
+        .setting(
+            "framing.reference.x",
+            w(Setting::number("Subject position x", 0.0, 1.0)
+                .unit(Unit::Fraction)
+                .precision(0.01)),
+        )
+        .setting(
+            "framing.reference.y",
+            w(Setting::number("Subject position y", 0.0, 1.0)
+                .unit(Unit::Fraction)
+                .precision(0.01)),
+        )
+        .setting(
             "gestures.target_lock",
             w(Setting::boolean("Gesture: target lock")),
         )

@@ -93,7 +93,7 @@ pub const GESTURE_LEAVES: [&str; 8] = [
 ];
 
 /// The leaves of the group `framing` and the query each reads back from.
-pub const FRAMING_QUERIES: [(&str, u16); 7] = [
+pub const FRAMING_QUERIES: [(&str, u16); 11] = [
     ("tracking.speed", 0x0984),
     ("framing.auto_zoom", 0x0a84),
     ("framing.size", 0x0b04),
@@ -101,6 +101,10 @@ pub const FRAMING_QUERIES: [(&str, u16); 7] = [
     ("framing.offset.x", 0x0c04),
     ("framing.offset.y", 0x0c84),
     ("framing.part", 0x15c4),
+    ("framing.max_crop", 0x3504),
+    ("framing.context_padding", 0x3584),
+    ("framing.reference.x", 0x3604),
+    ("framing.reference.y", 0x3684),
 ];
 
 fn group(name: &str, tier: Tier, asleep: bool, leaves: &[&str]) -> Group {
@@ -352,7 +356,7 @@ mod tests {
         for (path, s) in &d.settings {
             assert_eq!(seen.contains_key(path), s.readback, "{path}");
         }
-        assert_eq!(seen.len(), 83);
+        assert_eq!(seen.len(), 87);
     }
 
     #[test]

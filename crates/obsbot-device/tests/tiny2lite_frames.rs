@@ -38,6 +38,10 @@ fn ledger_row(leaf: &str) -> Vec<Frame> {
         "framing.offset.x" => one(0x0bc4),
         "framing.offset.y" => one(0x0c44),
         "framing.part" => one(0x1584),
+        "framing.max_crop" => one(0x34c4),
+        "framing.context_padding" => one(0x3544),
+        "framing.reference.x" => one(0x35c4),
+        "framing.reference.y" => one(0x3644),
         "gestures.target_lock" => one(0x30c4),
         "gestures.zoom" => one(0x3144),
         "gestures.zoom_ratio" => one(0x3244),
@@ -347,7 +351,7 @@ fn every_setting_at_its_boundaries_sends_exactly_its_ledger_row() {
         .filter(|(_, s)| s.settable())
         .map(|(p, s)| (p.clone(), s.clone()))
         .collect();
-    assert_eq!(settings.len(), 70, "every writable leaf of 4.3 is driven");
+    assert_eq!(settings.len(), 74, "every writable leaf of 4.3 is driven");
     for (leaf, setting) in settings {
         for value in boundaries(&setting) {
             let (mut cam, log) = model(recorded());

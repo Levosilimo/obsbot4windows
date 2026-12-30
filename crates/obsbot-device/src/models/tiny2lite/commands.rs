@@ -668,6 +668,19 @@ pub fn framing_offset(vertical: bool, offset: f32, seq: u16) -> Result<[u8; FRAM
     let command = if vertical { 0x0c44 } else { 0x0bc4 };
     Ok(frame(TRACKING, command, &offset.to_le_bytes(), seq))
 }
+/// Maximum framing zoom (crop ratio), 1.0–4.0.
+pub fn framing_max_crop(ratio: f32, seq: u16) -> [u8; FRAME_SIZE] {
+    frame(TRACKING, 0x34c4, &ratio.to_le_bytes(), seq)
+}
+/// Framing context padding factor, 1.0–3.0.
+pub fn framing_context_padding(factor: f32, seq: u16) -> [u8; FRAME_SIZE] {
+    frame(TRACKING, 0x3544, &factor.to_le_bytes(), seq)
+}
+/// Subject reference x or y in the frame, 0.0–1.0.
+pub fn framing_reference(vertical: bool, value: f32, seq: u16) -> [u8; FRAME_SIZE] {
+    let command = if vertical { 0x3644 } else { 0x35c4 };
+    frame(TRACKING, command, &value.to_le_bytes(), seq)
+}
 
 #[cfg(test)]
 mod tests;

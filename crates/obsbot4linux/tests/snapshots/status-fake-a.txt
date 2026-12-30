@@ -21,9 +21,13 @@ focus
   region: face
 framing
   auto_zoom: off
+  context_padding: 1×
+  max_crop: 1×
   offset.x: 0
   offset.y: 0
   part: normal
+  reference.x: 0
+  reference.y: 0
   size: long_shot
   zoom_speed: slow
 gestures

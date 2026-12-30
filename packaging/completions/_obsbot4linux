@@ -94,40 +94,42 @@ _obsbot4linux() {
     asleep audio audio.auto_gain audio.enabled audio.in_sleep audio.noise_reduction audio.volume
     available exposure exposure.anti_flicker exposure.compensation exposure.gain exposure.hdr
     exposure.mode exposure.region exposure.time focus focus.mode focus.position focus.region
-    framing framing.auto_zoom framing.offset framing.offset.x framing.offset.y framing.part
-    framing.size framing.zoom_speed gestures gestures.direction_change gestures.dynamic_zoom
-    gestures.target_lock gestures.zoom gestures.zoom_ratio gimbal gimbal.invert gimbal.pan
-    gimbal.tilt hand hand.area hand.area.pan hand.area.tilt hand.move_gimbal hand.return
-    hand.return_after hand.side image image.brightness image.contrast image.frame_rate image.hue
-    image.mirror image.saturation image.sharpness image.white_balance image.white_balance.auto
-    image.white_balance.temperature led led.blink led.brightness on_air on_air.active
-    on_air.apps pending power_on power_on.mode power_on.settings power_on.settings.exposure
-    power_on.settings.exposure.compensation power_on.settings.exposure.mode
-    power_on.settings.exposure.region power_on.settings.focus power_on.settings.focus.mode
-    power_on.settings.focus.region power_on.settings.image power_on.settings.image.contrast
-    power_on.settings.image.hue power_on.settings.image.saturation
-    power_on.settings.image.sharpness power_on.settings.image.white_balance
-    power_on.settings.image.white_balance.auto power_on.settings.image.white_balance.temperature
-    power_on.settings.tracking power_on.settings.tracking.profile power_on.start
-    power_on.start.mode power_on.start.pose power_on.start.source presets sleep sleep.auto
-    sleep.auto.enabled sleep.auto.seconds sleep.background sleep.background_mirror
-    sleep.wake_zoom tracking tracking.mode tracking.profile tracking.speed tracking.target
-    tracking.target.box tracking.target.detected unread usb usb.name views zone zone.area
-    zone.area.pan zone.area.tilt zone.enabled zone.follow zone.return zoom zoom.factor
-    zoom.field_of_view
+    framing framing.auto_zoom framing.context_padding framing.max_crop framing.offset
+    framing.offset.x framing.offset.y framing.part framing.reference framing.reference.x
+    framing.reference.y framing.size framing.zoom_speed gestures gestures.direction_change
+    gestures.dynamic_zoom gestures.target_lock gestures.zoom gestures.zoom_ratio gimbal
+    gimbal.invert gimbal.pan gimbal.tilt hand hand.area hand.area.pan hand.area.tilt
+    hand.move_gimbal hand.return hand.return_after hand.side image image.brightness
+    image.contrast image.frame_rate image.hue image.mirror image.saturation image.sharpness
+    image.white_balance image.white_balance.auto image.white_balance.temperature led led.blink
+    led.brightness on_air on_air.active on_air.apps pending power_on power_on.mode
+    power_on.settings power_on.settings.exposure power_on.settings.exposure.compensation
+    power_on.settings.exposure.mode power_on.settings.exposure.region power_on.settings.focus
+    power_on.settings.focus.mode power_on.settings.focus.region power_on.settings.image
+    power_on.settings.image.contrast power_on.settings.image.hue
+    power_on.settings.image.saturation power_on.settings.image.sharpness
+    power_on.settings.image.white_balance power_on.settings.image.white_balance.auto
+    power_on.settings.image.white_balance.temperature power_on.settings.tracking
+    power_on.settings.tracking.profile power_on.start power_on.start.mode power_on.start.pose
+    power_on.start.source presets sleep sleep.auto sleep.auto.enabled sleep.auto.seconds
+    sleep.background sleep.background_mirror sleep.wake_zoom tracking tracking.mode
+    tracking.profile tracking.speed tracking.target tracking.target.box tracking.target.detected
+    unread usb usb.name views zone zone.area zone.area.pan zone.area.tilt zone.enabled
+    zone.follow zone.return zoom zoom.factor zoom.field_of_view
   )
   local -a describe_names=(
     asleep audio.auto_gain audio.enabled audio.in_sleep audio.noise_reduction audio.volume
     exposure.anti_flicker exposure.compensation exposure.gain exposure.hdr exposure.mode
     exposure.region exposure.time factory_reset focus.mode focus.position focus.region
-    framing.auto_zoom framing.offset.x framing.offset.y framing.part framing.size
-    framing.zoom_speed gestures.direction_change gestures.dynamic_zoom gestures.target_lock
-    gestures.zoom gestures.zoom_ratio gimbal.invert gimbal.move gimbal.pan gimbal.stop
-    gimbal.tilt gimbal.turn hand.area.pan hand.area.tilt hand.area_reset hand.go_return
-    hand.move_gimbal hand.return hand.return_after hand.return_clear hand.return_here hand.side
-    image.brightness image.contrast image.frame_rate image.hue image.mirror image.saturation
-    image.sharpness image.white_balance.auto image.white_balance.temperature led.blink
-    led.brightness on_air.active on_air.apps power_on.go power_on.mode power_on.set_pose
+    framing.auto_zoom framing.context_padding framing.max_crop framing.offset.x framing.offset.y
+    framing.part framing.reference.x framing.reference.y framing.size framing.zoom_speed
+    gestures.direction_change gestures.dynamic_zoom gestures.target_lock gestures.zoom
+    gestures.zoom_ratio gimbal.invert gimbal.move gimbal.pan gimbal.stop gimbal.tilt gimbal.turn
+    hand.area.pan hand.area.tilt hand.area_reset hand.go_return hand.move_gimbal hand.return
+    hand.return_after hand.return_clear hand.return_here hand.side image.brightness
+    image.contrast image.frame_rate image.hue image.mirror image.saturation image.sharpness
+    image.white_balance.auto image.white_balance.temperature led.blink led.brightness
+    on_air.active on_air.apps power_on.go power_on.mode power_on.set_pose
     power_on.settings.exposure.compensation power_on.settings.exposure.mode
     power_on.settings.exposure.region power_on.settings.focus.mode
     power_on.settings.focus.region power_on.settings.image.contrast power_on.settings.image.hue
@@ -146,7 +148,8 @@ _obsbot4linux() {
     audio.auto_gain= audio.enabled= audio.in_sleep= audio.noise_reduction= audio.volume=
     exposure.anti_flicker= exposure.compensation= exposure.gain= exposure.hdr= exposure.mode=
     exposure.region= exposure.time= focus.mode= focus.position= focus.region= framing.auto_zoom=
-    framing.offset.x= framing.offset.y= framing.part= framing.size= framing.zoom_speed=
+    framing.context_padding= framing.max_crop= framing.offset.x= framing.offset.y= framing.part=
+    framing.reference.x= framing.reference.y= framing.size= framing.zoom_speed=
     gestures.direction_change= gestures.dynamic_zoom= gestures.target_lock= gestures.zoom=
     gestures.zoom_ratio= gimbal.invert= hand.area.pan= hand.area.tilt= hand.move_gimbal=
     hand.return_after= hand.side= image.brightness= image.contrast= image.hue= image.mirror=

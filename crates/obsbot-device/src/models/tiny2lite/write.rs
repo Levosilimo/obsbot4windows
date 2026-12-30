@@ -190,6 +190,18 @@ pub fn apply(
             let f = cmd::part_mode(p, link.seq());
             link.send(FRAMED, &f, ctx)
         }
+        "framing.max_crop"
+        | "framing.context_padding"
+        | "framing.reference.x"
+        | "framing.reference.y" => {
+            let value = float(leaf, v)? as f32;
+            let f = match leaf {
+                "framing.max_crop" => cmd::framing_max_crop(value, link.seq()),
+                "framing.context_padding" => cmd::framing_context_padding(value, link.seq()),
+                _ => cmd::framing_reference(leaf == "framing.reference.y", value, link.seq()),
+            };
+            link.send(FRAMED, &f, ctx)
+        }
         "gestures.target_lock"
         | "gestures.zoom"
         | "gestures.dynamic_zoom"

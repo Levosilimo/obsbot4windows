@@ -303,6 +303,9 @@ pub fn framing(leaf: &str, d: &[u8]) -> Option<Value> {
             other => named(&ZOOM_SPEED, other),
         },
         "framing.offset.x" | "framing.offset.y" => rounded(f32_at(d, 0)?, 0.01),
+        "framing.max_crop" => rounded(f32_at(d, 0)?, 0.1),
+        "framing.context_padding" => rounded(f32_at(d, 0)?, 0.1),
+        "framing.reference.x" | "framing.reference.y" => rounded(f32_at(d, 0)?, 0.01),
         "framing.part" => named(&PART, byte?),
         _ => return None,
     })

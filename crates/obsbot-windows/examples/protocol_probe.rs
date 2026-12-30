@@ -1,7 +1,7 @@
 #[cfg(windows)]
 fn main() {
     use obsbot_device::contract::Transport;
-    use obsbot_device::family::frame::{parse_answer, query_frame, query_frame_with};
+    use obsbot_device::family::frame::{frame, parse_answer, query_frame, query_frame_with};
     use obsbot_device::family::link::{Timing, process_sequence};
     use obsbot_windows::xu::TINY2LITE_XU_GUID;
     use std::ffi::c_void;
@@ -556,6 +556,58 @@ fn main() {
             frame[0] = reset[0];
             let reset_result = Transport::xu_set(&mut xu, selector, &frame);
             println!("transfer selector={selector:#04x} reset={reset_result:?}");
+        }
+        unsafe {
+            let _ = MFShutdown();
+        }
+        return;
+    }
+
+    if args.first().map(String::as_str) == Some("setwith") {
+        let receiver = args.get(1).and_then(|value| parse_hex_arg(value));
+        let command = args.get(2).and_then(|value| parse_u16(value));
+        let payload = args.get(3).map(|value| bytes(value)).unwrap_or_default();
+        if let (Some(receiver), Some(command)) = (receiver, command) {
+            let seq = process_sequence().next();
+            let packet = frame(receiver, command, &payload, seq);
+            let sent = Transport::xu_set(&mut xu, 2, &packet);
+            println!(
+                "setwith receiver={receiver:#04x} cmd={command:#06x} payload={} seq={seq:#06x} sent={sent:?}",
+                hex(&payload)
+            );
+            if sent.is_ok() {
+                let mut last = [0u8; 60];
+                let mut answered = false;
+                for attempt in 0..20u8 {
+                    sleep(Timing::CAMERA.reply_gap);
+                    if let Err(error) = Transport::xu_get(&mut xu, 2, &mut last) {
+                        println!("setwith read_failed={error}");
+                        break;
+                    }
+                    if let Some(answer) = parse_answer(&last, seq, command) {
+                        match answer {
+                            obsbot_device::family::frame::Answer::Value(data) => println!(
+                                "setwith answer=value attempt={attempt} len={} hex={}",
+                                data.len(),
+                                hex(data)
+                            ),
+                            obsbot_device::family::frame::Answer::Rejected(code) => {
+                                println!("setwith answer=rejected attempt={attempt} code={code}")
+                            }
+                            obsbot_device::family::frame::Answer::Empty => {
+                                println!("setwith answer=empty attempt={attempt}")
+                            }
+                        }
+                        answered = true;
+                        break;
+                    }
+                }
+                if !answered {
+                    println!("setwith answer=none raw={}", hex(&last));
+                }
+            }
+        } else {
+            println!("setwith needs receiver, command and payload hex");
         }
         unsafe {
             let _ = MFShutdown();

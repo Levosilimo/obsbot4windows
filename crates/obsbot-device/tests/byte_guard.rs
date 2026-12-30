@@ -419,6 +419,27 @@ fn record() -> Vec<String> {
             rec(o, format!("cmd::framing_offset({vertical}, {f})"), b);
         }
     }
+    for f in [1.0f32, 2.0, 4.0, f32::NAN] {
+        rec(
+            o,
+            format!("cmd::framing_max_crop({f})"),
+            cmd::framing_max_crop(f, SEQ),
+        );
+        rec(
+            o,
+            format!("cmd::framing_context_padding({f})"),
+            cmd::framing_context_padding(f, SEQ),
+        );
+    }
+    for vertical in [false, true] {
+        for f in [0.0f32, 0.33, 0.5, 1.0, f32::NAN] {
+            rec(
+                o,
+                format!("cmd::framing_reference({vertical}, {f})"),
+                cmd::framing_reference(vertical, f, SEQ),
+            );
+        }
+    }
     for pan in [-150.5f32, -150.0, 0.0, 150.0, 150.5] {
         for tilt in [-70.5f32, -70.0, 0.0, 90.0, 90.5] {
             rec(

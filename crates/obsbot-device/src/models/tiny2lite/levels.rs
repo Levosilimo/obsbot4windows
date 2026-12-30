@@ -112,6 +112,26 @@ pub const LEVELS: &[Row] = &[
         "measured 2026-10-31 (#98: read back; effect not observed)",
     ),
     row(
+        "framing.max_crop",
+        Level::Measured,
+        "measured 2026-12-30: read back and restored (1.0–4.0)",
+    ),
+    row(
+        "framing.context_padding",
+        Level::Measured,
+        "measured 2026-12-30: read back and restored (1.0–3.0)",
+    ),
+    row(
+        "framing.reference.x",
+        Level::Measured,
+        "measured 2026-12-30: read back and restored (0.0–1.0)",
+    ),
+    row(
+        "framing.reference.y",
+        Level::Measured,
+        "measured 2026-12-30: read back and restored (0.0–1.0)",
+    ),
+    row(
         "gestures.target_lock",
         Level::Captured,
         "capture 04; measured 2026-10-24",
