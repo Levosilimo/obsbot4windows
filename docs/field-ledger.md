@@ -630,3 +630,16 @@ The dropdown menu contained `Auto · 720p · 30 fps · NV12`, `4K · 30 fps · N
 | Published assets | `obsbot4windows-1.7.0-windows-x86_64-setup.exe` 2,296,567 B; `.sig` 461 B; `obsbot4windows-1.7.0-windows-x86_64.zip` 4,049,661 B; `latest.json` 738 B; `SHA256SUMS.txt` 412 B. |
 | Update manifest | `https://github.com/Levosilimo/obsbot4windows/releases/latest/download/latest.json` returns version `1.7.0` with setup URL `releases/download/v1.7.0/obsbot4windows-1.7.0-windows-x86_64-setup.exe`; published 2026-12-30T04:48:31Z. |
 | Upstream Release workflow | Run `52681409838` failed `verify` with `release refused: ... has no check "required" from a ci.yml pull_request run`; this is the existing non-Windows guard, not the Windows release path. |
+
+
+## Windows release v1.7.1 (2026-12-30)
+
+| Item | Result |
+| --- | --- |
+| Fix | `obsbot4windows-gui.exe` compiles as PE Windows GUI subsystem instead of console (`crates/obsbot4windows-gui-native/src/main.rs`). Launching no longer opens a console showing embedded daemon `obsbot4linuxd: device … appeared` lines, and closing a console no longer terminates the GUI/tray. |
+| Tag and commit | Annotated `v1.7.1` on `4caa170` (`chore: release v1.7.1`); workspace/package versions 1.7.1 and CHANGELOG `[1.7.1]`. |
+| Main CI | Run `52768359578` passed `verify` and `package`. |
+| Tag CI and publish | Run `52768881431`: first attempt failed `verify` on the existing `the_watch_stream_recovers_after_the_daemon_restarts` timing flake (`the daemon did not start listening`); rerun passed all jobs and published the release. |
+| Published assets | `obsbot4windows-1.7.1-windows-x86_64-setup.exe` 2,298,604 B; `.sig` 461 B; `obsbot4windows-1.7.1-windows-x86_64.zip` 4,050,795 B; `latest.json` 738 B; `SHA256SUMS.txt` 412 B; published 2026-12-30T14:27:42Z. |
+| Workstation install | Published setup SHA-256 `bce613c2630f2cf60077dcb6a150c0311232fbdba67dbe1b36c9516ed7dc7a50` matched `SHA256SUMS.txt`; silent install updated DisplayVersion 1.7.0 → 1.7.1. |
+| Console check | Installed `obsbot4windows-gui.exe` PE `Subsystem 00000002 (Windows GUI)`; launched PID had only `ObsbotNativeDialogGui`, `tray_icon_app`, `MSCTFIME UI`, `IME` windows (no `ConsoleWindowClass`); status reported Tiny 2 Lite available/awake, tracking static, background black. |
