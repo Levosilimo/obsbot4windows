@@ -164,7 +164,7 @@ fn status_events(events: &Arc<Mutex<Vec<PreviewEvent>>>) -> Vec<PreviewStatus> {
         .unwrap()
         .iter()
         .filter_map(|event| match event {
-            PreviewEvent::Status(status) => Some(status.clone()),
+            PreviewEvent::Status(status) => Some((**status).clone()),
             PreviewEvent::Frame(_) => None,
         })
         .collect()

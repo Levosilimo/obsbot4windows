@@ -210,17 +210,20 @@ or embeds the daemon when none is running.
 
 ### Desktop preview
 
-The desktop app's **Preview** view (Tools → Preview, also on the Overview card) starts a
-live Media Foundation stream only when **Start preview** is pressed and stops it with **Stop
-preview**. The panel shows device/source presence, the negotiated format and frame rate,
-measured FPS, frame count, last-frame age, first-frame time, dropped-for-UI-rate frames and
-errors; a stalled stream keeps the last frame visible with a warning. **Snapshot** saves the
-current decoded frame as a `snapshot-<epoch-ms>.png` in
-`%APPDATA%\dev.levosilimo.obsbot4windows\snapshots` and shows its path, copy button and
-640x480 frame size. Preview does not open at launch, does not wake a sleeping camera, lists
-`on_air.apps` and requires confirmation when another application is using the camera, and
-stops when the window is minimized or hidden, the camera sleeps, or the app quits. It reports
-host delivery health only, not click-to-photon latency.
+The desktop app's **Live Preview** workspace starts a live Media Foundation stream only when
+**Start preview** is pressed and stops it with **Stop preview**; a persistent right-side
+preview dock keeps the same stream visible while you edit settings on other screens. The
+`Format` dropdown offers `Auto` (best available, currently 1280×720 · 30 fps · NV12 on the
+Tiny 2 Lite) and smart quality presets such as 4K · 30 fps, 1080p · 60/30 fps and 720p · 60/30 fps,
+using the camera's native Media Foundation video formats. The panel shows device/source
+presence, the negotiated format and frame rate, measured FPS, frame count, last-frame age,
+first-frame time, dropped-for-UI-rate frames and errors; a stalled stream keeps the last frame
+visible with a warning. **Snapshot** saves the current decoded frame as a
+`snapshot-<epoch-ms>.png` in `%APPDATA%\dev.levosilimo.obsbot4windows\snapshots` and shows its
+path, copy button and frame size. Preview does not open at launch, does not wake a sleeping
+camera, lists `on_air.apps` and requires confirmation when another application is using the
+camera, and stops when the window is minimized or hidden, the camera sleeps, or the app quits.
+It reports host delivery health only, not click-to-photon latency.
 
 ### Desktop gimbal pad
 
@@ -256,9 +259,10 @@ parameter forms**.
   published from `windows.yml` and the live `v1.6.1 -> v1.6.2` updater round-trip was
   verified, while a clean Windows VM install/upgrade/autostart pass and an actual
   150%/200% Windows display-scaling session remain unverified.
-- **Live preview opens the camera only on Start.** Preview uses Media Foundation rather
-  than WebView camera capture, defaults to YUY2 640x480@30 (NV12 1280x720@30 fallback),
-  reports host delivery FPS and stalls rather than click-to-photon latency, asks for
+- **Live preview opens the camera only on Start.** Preview uses Media Foundation, picks
+  `Auto` 1280×720 · 30 fps · NV12 by default and lets you choose smart quality presets from
+  the camera's native formats (including 4K · 30 fps and 1080p · 60 fps) in the `Format`
+  dropdown, reports host delivery FPS and stalls rather than click-to-photon latency, asks for
   confirmation when the daemon reports another app using the camera, refuses while the
   camera is asleep (use Wake first), and stops on minimize, close-to-tray, quit, sleep or
   window hide. Snapshots are PNG files under `%APPDATA%\dev.levosilimo.obsbot4windows\snapshots`.

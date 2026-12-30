@@ -1,6 +1,60 @@
 use super::*;
 
 impl State {
+    fn preview_format_effect(&mut self, key: String) -> Vec<Effect> {
+        self.last_event = if key.is_empty() {
+            "preview format automatic".into()
+        } else {
+            let label = self
+                .preview
+                .formats
+                .iter()
+                .find(|format| format.key() == key)
+                .map(crate::preview::PreviewFormatData::line)
+                .unwrap_or_else(|| key.clone());
+            format!("preview format {label}")
+        };
+        vec![Effect::PreviewSetFormat { key }, Effect::Redraw]
+    }
+
+    fn open_preview_format_menu(&mut self) -> Vec<Effect> {
+        let presets = self.preview.marked_format_presets();
+        if presets.is_empty() {
+            return self.fail_local("preview formats unavailable".into());
+        }
+        let rect = self
+            .hits
+            .iter()
+            .rev()
+            .find(|(hit, _)| *hit == Hit::PreviewFormatMenu)
+            .map(|(_, rect)| *rect)
+            .or_else(|| {
+                self.a11y_hits
+                    .iter()
+                    .rev()
+                    .find(|(hit, _, _)| *hit == Hit::PreviewFormatMenu)
+                    .map(|(_, rect, _)| *rect)
+            })
+            .unwrap_or(RectF::new(0.0, 0.0, 1.0, 1.0));
+        let entries: Vec<ContextEntry> = presets
+            .into_iter()
+            .enumerate()
+            .map(|(index, preset)| ContextEntry {
+                label: preset.label,
+                hit: Hit::PreviewFormatPreset(index),
+            })
+            .collect();
+        self.context_menu = Some(ContextMenuState {
+            target: Hit::PreviewFormatMenu,
+            x: rect.x,
+            y: rect.y + rect.h + 4.0,
+            entries,
+        });
+        self.focus = Some(Hit::ContextMenuItem(0));
+        self.focus_visible = true;
+        vec![Effect::Redraw]
+    }
+
     pub(super) fn apply_hit(&mut self, hit: Hit) -> Vec<Effect> {
         if hit != Hit::Theme
             && hit != Hit::OpenPreview
@@ -207,6 +261,13 @@ impl State {
             Hit::PreviewSnapshot => {
                 self.last_event = "saving preview snapshot".into();
                 return vec![Effect::PreviewSnapshot, Effect::Redraw];
+            }
+            Hit::PreviewFormatMenu => return self.open_preview_format_menu(),
+            Hit::PreviewFormatPreset(index) => {
+                let Some(preset) = self.preview.format_presets().get(index).cloned() else {
+                    return self.fail_local("preview format preset is not available".into());
+                };
+                return self.preview_format_effect(preset.key);
             }
             Hit::OverlayToggle => return self.overlay_toggle(),
             Hit::OverlaySelect(target) => return self.overlay_select_target(target),

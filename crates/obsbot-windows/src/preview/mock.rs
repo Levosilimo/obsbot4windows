@@ -5,6 +5,7 @@ use std::time::Duration;
 
 pub struct MockPreviewSource {
     format: PreviewFormat,
+    requested: String,
     counter: u64,
     frame_interval: Duration,
 }
@@ -13,6 +14,7 @@ impl MockPreviewSource {
     pub fn new() -> Self {
         MockPreviewSource {
             format: PreviewFormat::default(),
+            requested: String::new(),
             counter: 0,
             frame_interval: Duration::from_millis(33),
         }
@@ -64,4 +66,16 @@ impl WindowsPreviewSource for MockPreviewSource {
     }
 
     fn close(&mut self) {}
+
+    fn set_requested_format(&mut self, key: &str) {
+        self.requested = key.to_string();
+    }
+
+    fn available_formats(&self) -> Vec<PreviewFormat> {
+        vec![self.format.clone()]
+    }
+
+    fn default_format_key(&self) -> String {
+        self.format.key()
+    }
 }

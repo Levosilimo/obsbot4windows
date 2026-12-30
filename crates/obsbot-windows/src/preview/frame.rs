@@ -64,7 +64,7 @@ pub fn write_snapshot(
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(crate) fn yuy2_to_rgba(
     data: &[u8],
     width: usize,
@@ -105,7 +105,7 @@ pub(crate) fn yuy2_to_rgba(
     Ok(rgba)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(test)]
 pub(crate) fn nv12_to_rgba(
     data: &[u8],
     width: usize,

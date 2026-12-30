@@ -102,6 +102,23 @@ impl PreviewFormat {
         }
         f64::from(self.frame_rate_num) / f64::from(self.frame_rate_den)
     }
+
+    pub fn key(&self) -> String {
+        format!(
+            "{}x{}@{}/{}:{}",
+            self.width, self.height, self.frame_rate_num, self.frame_rate_den, self.media_type
+        )
+    }
+
+    pub fn label(&self) -> String {
+        format!(
+            "{}×{} · {:.0} fps · {}",
+            self.width,
+            self.height,
+            self.fps(),
+            self.media_type
+        )
+    }
 }
 
 impl Default for PreviewFormat {
@@ -133,7 +150,7 @@ pub struct PreviewFrameEvent {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PreviewEvent {
-    Status(PreviewStatus),
+    Status(Box<PreviewStatus>),
     Frame(PreviewFrameEvent),
 }
 
@@ -142,6 +159,9 @@ pub struct PreviewStatus {
     pub state: PreviewState,
     pub message: Option<String>,
     pub format: Option<PreviewFormat>,
+    pub formats: Vec<PreviewFormat>,
+    pub default_format_key: String,
+    pub requested_format_key: String,
     pub source_opened: bool,
     pub device_present: bool,
     pub frames: u64,
@@ -167,6 +187,16 @@ pub trait WindowsPreviewSource: Send {
     fn open(&mut self) -> Result<PreviewFormat, PreviewError>;
     fn read_frame(&mut self, cancel: &AtomicBool) -> Result<Option<PreviewFrame>, PreviewError>;
     fn close(&mut self);
+
+    fn set_requested_format(&mut self, _key: &str) {}
+
+    fn available_formats(&self) -> Vec<PreviewFormat> {
+        Vec::new()
+    }
+
+    fn default_format_key(&self) -> String {
+        String::new()
+    }
 }
 
 pub type PreviewSourceFactory = Arc<dyn Fn() -> Box<dyn WindowsPreviewSource> + Send + Sync>;

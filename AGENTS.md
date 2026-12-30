@@ -60,13 +60,16 @@ Port-owned crates:
 - `crates/obsbot-windows/src/windows/controls.rs` - `IAMVideoProcAmp`/`IAMCameraControl` backend opened on topology nodes and COM error classification.
 - `crates/obsbot-windows/src/windows/mf.rs` - Media Foundation device activation, topology adapter and MF session.
 - `crates/obsbot-windows/src/preview/mod.rs` - preview module exports.
-- `crates/obsbot-windows/src/preview/types.rs` - preview state, error, format, raw RGBA frame event, status, snapshot types, `WindowsPreviewSource` trait and factory/sink aliases.
+- `crates/obsbot-windows/src/preview/types.rs` - preview state, error, format (with stable key, label and rate normalization), raw RGBA frame event, status including available/default/requested format keys, snapshot types, `WindowsPreviewSource` trait (including optional requested-format and available-format hooks) and factory/sink aliases.
 - `crates/obsbot-windows/src/preview/frame.rs` - YUY2/NV12 to RGBA color conversion, explicit-snapshot PNG encoding and collision-safe snapshot files.
 - `crates/obsbot-windows/src/preview/metrics.rs` - rolling-window FPS sampling and latest-frame replacement/drop tracking.
 - `crates/obsbot-windows/src/preview/mock.rs` - mock preview source for tests and `--fake` development.
-- `crates/obsbot-windows/src/preview/manager.rs` - explicit Start/Stop worker, first-frame timeout, stalled warning, bounded UI-rate raw RGBA frame emission without per-frame PNG work, `is_active` and explicit snapshot access.
+- `crates/obsbot-windows/src/preview/manager.rs` - explicit Start/Stop worker, format selection with active-source restart, first-frame timeout, stalled warning, bounded UI-rate raw RGBA frame emission without per-frame PNG work, `is_active` and explicit snapshot access.
 - `crates/obsbot-windows/src/preview/tests.rs` - preview state-machine, timeout, stall, drop, error, snapshot collision, FPS and YUY2/NV12 tests.
-- `crates/obsbot-windows/src/windows/preview.rs` - Media Foundation `IMFSourceReader` preview transport selecting YUY2 640x480@30 or NV12 1280x720@30 and reporting the negotiated media type.
+- `crates/obsbot-windows/src/windows/preview/mod.rs` - Media Foundation preview source owning the session, device source and reader; opens the camera, enumerates available formats, negotiates RGB32 conversion and exposes the negotiated/available formats.
+- `crates/obsbot-windows/src/windows/preview/format.rs` - Media Foundation device activation, native media-type enumeration, default format ranking (720p30 NV12 preferred), subtype naming and RGB32 pipeline setup.
+- `crates/obsbot-windows/src/windows/preview/reader.rs` - asynchronous `IMFSourceReader` callback mailbox with cancellation, read-sample result handling, flush and close.
+- `crates/obsbot-windows/src/windows/preview/convert.rs` - current RGB32 media-type geometry read and locked-buffer BGRA-to-RGBA frame conversion.
 - `crates/obsbot-windows/src/windows/ds.rs` - DirectShow fallback enumeration, filter binding and topology adapter.
 - `crates/obsbot-windows/tests/xu.rs` - mock KS channel/topology, selector frame, 60-byte, error, stale-answer and path tests.
 - `crates/obsbot-windows/tests/controls.rs` - mock standard-control backend tests for ranges, every V4L2 mapping, flag preservation, automatic-mode refusals, exposure conversion and error classification.
@@ -135,7 +138,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.
 - `crates/obsbot4windows-gui-core/src/status.rs` - prioritized Overview status model derived from connection/device/asleep/on-air/preview/pending/unread/restart/command/self-check state, with severity, explanation and actions.
 - `crates/obsbot4windows-gui-core/src/support.rs` - sanitized support bundle files and bounded stored ZIP archive: manifest, sanitized report, redacted state snapshot, latest check report, events and bounded log tail with device/preset/view/on-air/path redaction.
-- `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview state, format, statistics, snapshot result and frame data shared by the core and platform layers.
+- `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview state, format, format preset list and dropdown label, statistics, snapshot result and frame data shared by the core and platform layers.
 - `crates/obsbot4windows-gui-core/src/painter.rs` - minimal `Painter` trait, `TextStyle` and text alignment contract implemented by backends.
 - `crates/obsbot4windows-gui-core/src/host.rs` - `Host` contract for theme, confirmed preview start, preview stop/snapshot, redraw, clipboard and file dialogs.
 - `crates/obsbot4windows-gui-core/src/view.rs` - view drawing helpers for cards, buttons, pills and text over a mockable painter.
@@ -148,7 +151,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/views/overview.rs` - status-first readiness banner with primary action, quick actions, camera controls, recent activity and status strip; preview and gimbal live in their own workspaces.
 - `crates/obsbot4windows-gui-core/src/views/settings.rs` - dense image settings rows for brightness, frame rate, auto zoom and exposure.
 - `crates/obsbot4windows-gui-core/src/views/preview_dock.rs` - persistent right-side Live preview dock shown on every non-preview screen: compact Start/Stop/Open controls, preview frame with target box and live/stalled format badges, status and hint footer, Hide toggle.
-- `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - Live Preview workspace and preview card with a height-responsive frame, explicit Start/Stop/Snapshot, overlay/target/Apply/Reset/Cancel toolbar, idle/starting/running/stopping/asleep/conflict/unavailable/error states, conflict app names, live/stalled and format badges, FPS/age/drop/first-frame stats and snapshot/error result; when live, draws letterboxed frame overlays (target box, zone/hand rectangles with active handles, pose crosshair, return-pose markers, zoom chip) and feeds the live draft/readback legend.
+- `crates/obsbot4windows-gui-core/src/views/preview_card.rs` - Live Preview workspace and preview card with a height-responsive frame, explicit Start/Stop/Snapshot, overlay/target/Apply/Reset/Cancel toolbar, a compact `Format` dropdown for Auto and smart quality presets, idle/starting/running/stopping/asleep/conflict/unavailable/error states, conflict app names, live/stalled and format badges, FPS/age/drop/first-frame stats and snapshot/error result; when live, draws letterboxed frame overlays (target box, zone/hand rectangles with active handles, pose crosshair, return-pose markers, zoom chip) and feeds the live draft/readback legend.
 - `crates/obsbot4windows-gui-core/src/views/gimbal.rs` - interactive gimbal pad card embedded at the top of the Gimbal panel, with Center/Stop controls.
 - `crates/obsbot4windows-gui-core/src/views/tooltip.rs` - dwell-delayed hover tooltip overlay clamped to the client area.
 - `crates/obsbot4windows-gui-core/src/views/context_menu.rs` - keyboard-navigable right-click context menu overlay with focus and hover state.

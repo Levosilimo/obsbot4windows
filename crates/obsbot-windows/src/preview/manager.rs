@@ -19,6 +19,9 @@ struct Inner {
     state: PreviewState,
     message: Option<String>,
     format: Option<PreviewFormat>,
+    formats: Vec<PreviewFormat>,
+    default_format_key: String,
+    requested_format_key: String,
     source_opened: bool,
     device_present: bool,
     frames: u64,
@@ -39,6 +42,9 @@ impl Inner {
             state: PreviewState::Idle,
             message: None,
             format: None,
+            formats: Vec::new(),
+            default_format_key: String::new(),
+            requested_format_key: String::new(),
             source_opened: false,
             device_present: false,
             frames: 0,
@@ -88,6 +94,9 @@ impl Inner {
             state: self.state,
             message: self.message.clone(),
             format: self.format.clone(),
+            formats: self.formats.clone(),
+            default_format_key: self.default_format_key.clone(),
+            requested_format_key: self.requested_format_key.clone(),
             source_opened: self.source_opened,
             device_present: self.device_present,
             frames: self.frames,
@@ -107,6 +116,7 @@ impl Inner {
 struct Shared {
     config: PreviewConfig,
     inner: Mutex<Inner>,
+    requested_format: Mutex<String>,
 }
 
 pub struct PreviewManager {
@@ -125,6 +135,7 @@ impl PreviewManager {
             shared: Arc::new(Shared {
                 config,
                 inner: Mutex::new(Inner::new()),
+                requested_format: Mutex::new(String::new()),
             }),
             factory,
             emit,
@@ -134,6 +145,31 @@ impl PreviewManager {
     pub fn status(&self) -> PreviewStatus {
         let inner = lock(&self.shared.inner);
         inner.status(Instant::now(), &self.shared.config)
+    }
+
+    pub fn select_format(&self, key: &str) -> PreviewStatus {
+        let key = key.to_string();
+        *lock(&self.shared.requested_format) = key.clone();
+        let active = {
+            let mut inner = lock(&self.shared.inner);
+            inner.requested_format_key = key;
+            inner.worker.is_some()
+                || matches!(
+                    inner.state,
+                    PreviewState::Starting | PreviewState::Running | PreviewState::Stopping
+                )
+        };
+        if active {
+            self.stop();
+            return self.start();
+        }
+        let status = {
+            let mut inner = lock(&self.shared.inner);
+            inner.message = Some("preview format selected".into());
+            inner.status(Instant::now(), &self.shared.config)
+        };
+        self.emit(PreviewEvent::Status(Box::new(status.clone())));
+        status
     }
 
     pub fn is_active(&self) -> bool {
@@ -175,7 +211,7 @@ impl PreviewManager {
                 }
             }
         };
-        self.emit(PreviewEvent::Status(status.clone()));
+        self.emit(PreviewEvent::Status(Box::new(status.clone())));
         status
     }
 
@@ -212,7 +248,7 @@ impl PreviewManager {
             }
         };
         if let Some(status) = stopping {
-            self.emit(PreviewEvent::Status(status));
+            self.emit(PreviewEvent::Status(Box::new(status)));
         }
         if let Some(mut worker) = worker
             && let Some(handle) = worker.handle.take()
@@ -230,7 +266,7 @@ impl PreviewManager {
             }
             inner.status(Instant::now(), &self.shared.config)
         };
-        self.emit(PreviewEvent::Status(final_status.clone()));
+        self.emit(PreviewEvent::Status(Box::new(final_status.clone())));
         final_status
     }
 
@@ -250,7 +286,7 @@ impl PreviewManager {
             }
             inner.status(Instant::now(), &self.shared.config)
         };
-        self.emit(PreviewEvent::Status(status.clone()));
+        self.emit(PreviewEvent::Status(Box::new(status.clone())));
         status
     }
 
@@ -287,7 +323,7 @@ impl PreviewManager {
             inner.conflict_apps = apps;
             inner.status(Instant::now(), &self.shared.config)
         };
-        self.emit(PreviewEvent::Status(status.clone()));
+        self.emit(PreviewEvent::Status(Box::new(status.clone())));
         status
     }
 
@@ -365,8 +401,10 @@ fn worker(
     stop: Arc<AtomicBool>,
 ) {
     let config = shared.config.clone();
+    let requested_format = lock(&shared.requested_format).clone();
     let started = Instant::now();
     let mut source = factory();
+    source.set_requested_format(&requested_format);
     let format = match source.open() {
         Ok(format) => format,
         Err(error) => {
@@ -375,7 +413,7 @@ fn worker(
                 apply_open_error(&mut inner, error);
                 inner.status(Instant::now(), &config)
             };
-            emit(PreviewEvent::Status(status));
+            emit(PreviewEvent::Status(Box::new(status)));
             source.close();
             return;
         }
@@ -384,6 +422,9 @@ fn worker(
         let status = {
             let mut inner = lock(&shared.inner);
             inner.format = Some(format.clone());
+            inner.formats = source.available_formats();
+            inner.default_format_key = source.default_format_key();
+            inner.requested_format_key = requested_format;
             inner.source_opened = true;
             inner.device_present = true;
             inner.message = Some(format!(
@@ -394,7 +435,7 @@ fn worker(
             ));
             inner.status(Instant::now(), &config)
         };
-        emit(PreviewEvent::Status(status));
+        emit(PreviewEvent::Status(Box::new(status)));
     }
     let mut next_ui_emit = Instant::now();
     let mut last_status_emit = Instant::now();
@@ -423,7 +464,7 @@ fn worker(
                 ));
                 inner.status(Instant::now(), &config)
             };
-            emit(PreviewEvent::Status(status));
+            emit(PreviewEvent::Status(Box::new(status)));
             break;
         }
         match source.read_frame(&stop) {
@@ -476,7 +517,7 @@ fn worker(
                     emit(PreviewEvent::Frame(event));
                 }
                 if let Some(status) = status_to_emit {
-                    emit(PreviewEvent::Status(status));
+                    emit(PreviewEvent::Status(Box::new(status)));
                 }
             }
             Ok(None) => {
@@ -494,7 +535,7 @@ fn worker(
                     }
                 };
                 if let Some(status) = status {
-                    emit(PreviewEvent::Status(status));
+                    emit(PreviewEvent::Status(Box::new(status)));
                 }
                 thread::sleep(config.idle_poll);
             }
@@ -504,7 +545,7 @@ fn worker(
                     apply_read_error(&mut inner, error);
                     inner.status(Instant::now(), &config)
                 };
-                emit(PreviewEvent::Status(status));
+                emit(PreviewEvent::Status(Box::new(status)));
                 break;
             }
         }
@@ -528,7 +569,7 @@ fn worker(
         inner.worker = None;
         inner.status(Instant::now(), &config)
     };
-    emit(PreviewEvent::Status(status));
+    emit(PreviewEvent::Status(Box::new(status)));
 }
 
 fn apply_open_error(inner: &mut Inner, error: PreviewError) {

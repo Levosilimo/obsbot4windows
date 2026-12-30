@@ -603,3 +603,14 @@ Read-only framed GET queries against the awake Tiny 2 Lite (`sn:RMOWLHH1131UOJ`,
 | Mask level / media background | none probed | — | only documented selector 6 short commands are SET_CUR writes (`cameraSetMaskLevelU`, `cameraSetBgModeU`/`BgEnableU`/`BgColorU`); no read-only GET wire command exists, so they were not sent |
 
 Final camera state after probing: `tracking.mode=static`, `sleep.background=black`, `on_air.active=false`, gimbal pan `11.7°` (baseline), presets `Preset1`/`Preset2`, pending `{}`.
+
+## Native GUI preview format picker on Tiny 2 Lite (2026-12-30)
+
+The native GUI Live Preview workspace was driven against the awake Tiny 2 Lite (firmware 6.2.5.3, tracking static, preview stopped before the test) through the real daemon on pipe `\\.\pipe\obsbot4windows-m33`. The preview source enumerated the camera's native Media Foundation formats and the new `Format` dropdown offered `Auto` plus the smart quality presets.
+
+- `Auto` default: reported `1280×720 · 30 fps · NV12`, measured 30.0 fps, first frame 231 ms, ~34–41 dropped over ~30–40 s (`oResearch/preview-menu1.png`).
+- `1080p · 60 fps · NV12`: reported `1920×1080 · 60 fps · NV12`, measured 60.0 fps, first frame 1735 ms (`oResearch/preview-menu3.png`).
+- `4K · 30 fps · NV12`: reported `3840×2160 · 30 fps · NV12`, measured 30–31 fps in a short sample, first frame 228 ms, process sample 308 MB working set / 384 MB private (`oResearch/preview-menu5-4k.png`).
+- `Auto` restored: reported `1280×720 · 30 fps · NV12` and streamed live directly; the dropdown check moved back to Auto.
+
+The dropdown menu contained `Auto · 720p · 30 fps · NV12`, `4K · 30 fps · NV12`, `1080p · 60 fps · NV12`, `1080p · 30 fps · NV12`, `720p · 60 fps · NV12`, `720p · 30 fps · NV12`, `640×480 · 30 fps · YUY2` (menu capture `oResearch/preview-menu2.png`); the active entry is check-marked. Earlier manual chip testing also confirmed `1920×1080 · 60 fps · MJPG` (59.8 fps). Final state after `Stop preview`: `available: yes`, `asleep: no`, `tracking.mode=static`, `on_air` false, gimbal untouched, preview stopped; the probe GUI/daemon were stopped afterwards.

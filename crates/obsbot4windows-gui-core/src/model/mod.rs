@@ -374,6 +374,15 @@ impl State {
             Hit::PreviewStart => self.preview_start_gate(),
             Hit::PreviewStop => self.preview_stop_gate(),
             Hit::PreviewSnapshot => self.preview.snapshot_gate().map(str::to_string),
+            Hit::PreviewFormatMenu | Hit::PreviewFormatPreset(_) => {
+                if self.camera_check_active() {
+                    Some("camera check in progress".into())
+                } else if self.preview.formats.is_empty() {
+                    Some("preview formats unavailable".into())
+                } else {
+                    None
+                }
+            }
             Hit::ApplyExposure => self.field_disable_reason("exposure.time").or_else(|| {
                 if self.exposure_dirty() {
                     self.pending_matches_draft("exposure.time", self.exposure_draft)

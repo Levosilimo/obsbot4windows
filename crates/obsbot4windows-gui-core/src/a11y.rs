@@ -173,6 +173,13 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
             _ => "Stop preview".into(),
         },
         Hit::PreviewSnapshot => "Save preview snapshot".into(),
+        Hit::PreviewFormatMenu => format!("Preview format: {}", state.preview.button_label()),
+        Hit::PreviewFormatPreset(index) => state
+            .preview
+            .format_presets()
+            .get(index)
+            .map(|preset| preset.label.clone())
+            .unwrap_or_else(|| format!("Preview format preset {index}")),
         Hit::OverlayToggle => {
             if state.overlay.visible {
                 "Hide preview overlay".into()
@@ -564,6 +571,15 @@ pub fn hit_tooltip(state: &State, hit: Hit) -> String {
             lines.push(hit_name(state, hit));
             if let Some(url) = state.diagnostics.link(index) {
                 lines.push(url.to_string());
+            }
+        }
+        Hit::PreviewFormatMenu | Hit::PreviewFormatPreset(_) => {
+            lines.push(hit_name(state, hit));
+            if hit == Hit::PreviewFormatMenu {
+                lines.push(
+                    "Choose preview resolution and frame rate; Auto picks the best available format"
+                        .into(),
+                );
             }
         }
         Hit::ModalField(_) => {

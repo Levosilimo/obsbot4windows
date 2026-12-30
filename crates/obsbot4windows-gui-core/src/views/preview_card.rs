@@ -107,6 +107,7 @@ impl PreviewCard {
             false,
         );
         Self::toolbar(view, rect);
+        Self::format_row(view, rect);
 
         let frame = Self::frame_rect(rect);
         view.fill_round(frame, RADIUS_CONTROL, view.pal.pad);
@@ -167,8 +168,35 @@ impl PreviewCard {
     }
 
     pub fn frame_rect(rect: RectF) -> RectF {
-        let frame_h = (rect.h - 96.0 - 82.0).max(148.0);
-        RectF::new(rect.x + 16.0, rect.y + 96.0, rect.w - 32.0, frame_h)
+        let frame_h = (rect.h - 124.0 - 82.0).max(148.0);
+        RectF::new(rect.x + 16.0, rect.y + 124.0, rect.w - 32.0, frame_h)
+    }
+
+    fn format_row(view: &mut View<'_>, rect: RectF) {
+        let preview = view.state.preview.clone();
+        let x = rect.x + 16.0;
+        let right = rect.x + rect.w - 16.0;
+        let y = rect.y + 96.0;
+        view.text(
+            RectF::new(x, y + 4.0, 44.0, 16.0),
+            "Format",
+            TextStyle::new(9.0, 600),
+            view.pal.muted,
+            TextAlign::Left,
+        );
+        let button_w = (right - (x + 46.0)).clamp(180.0, 360.0);
+        let label = format!("{} ▾", preview.button_label());
+        let open = view
+            .state
+            .context_menu
+            .as_ref()
+            .is_some_and(|menu| menu.target == Hit::PreviewFormatMenu);
+        view.button(
+            Hit::PreviewFormatMenu,
+            RectF::new(x + 46.0, y, button_w, 24.0),
+            &label,
+            open,
+        );
     }
 
     fn toolbar(view: &mut View<'_>, rect: RectF) {

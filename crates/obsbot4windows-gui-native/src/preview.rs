@@ -34,7 +34,7 @@ impl NativePreview {
         let sink: PreviewEventSink = Arc::new(move |event| {
             match event {
                 PreviewEvent::Status(status) => {
-                    lock(&sink_shared).status = Some(status);
+                    lock(&sink_shared).status = Some((*status).clone());
                 }
                 PreviewEvent::Frame(frame) => {
                     lock(&sink_shared).frame =
@@ -74,6 +74,10 @@ impl NativePreview {
         if self.manager.is_active() {
             let _ = self.manager.stop();
         }
+    }
+
+    pub fn set_format(&self, key: &str) {
+        let _ = self.manager.select_format(key);
     }
 
     pub fn clear_blocked(&self) {
@@ -163,16 +167,23 @@ fn map_state(state: WireState) -> PreviewState {
     }
 }
 
-fn apply_status(preview: &mut PreviewData, status: &PreviewStatus) {
-    preview.state = map_state(status.state);
-    preview.message = status.message.clone();
-    preview.format = status.format.as_ref().map(|format| PreviewFormatData {
+fn map_format(format: &obsbot_windows::preview::PreviewFormat) -> PreviewFormatData {
+    PreviewFormatData {
         width: format.width,
         height: format.height,
         frame_rate_num: format.frame_rate_num,
         frame_rate_den: format.frame_rate_den,
         media_type: format.media_type.clone(),
-    });
+    }
+}
+
+fn apply_status(preview: &mut PreviewData, status: &PreviewStatus) {
+    preview.state = map_state(status.state);
+    preview.message = status.message.clone();
+    preview.format = status.format.as_ref().map(map_format);
+    preview.formats = status.formats.iter().map(map_format).collect();
+    preview.default_format_key = status.default_format_key.clone();
+    preview.requested_format_key = status.requested_format_key.clone();
     preview.frames = status.frames;
     preview.emitted_frames = status.emitted_frames;
     preview.dropped_frames = status.dropped_frames;

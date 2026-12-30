@@ -78,6 +78,12 @@ impl NativeApp {
         self.request_redraw();
     }
 
+    pub(super) fn set_preview_format(&mut self, key: String) {
+        self.preview.set_format(&key);
+        self.log.write(&format!("preview format selected {key:?}"));
+        self.request_redraw();
+    }
+
     pub(super) fn stop_preview(&mut self) {
         if self.preview.is_active() {
             self.preview.stop();

@@ -20,6 +20,8 @@ pub enum Hit {
     PreviewStart,
     PreviewStop,
     PreviewSnapshot,
+    PreviewFormatMenu,
+    PreviewFormatPreset(usize),
     PreviewDockToggle,
     OverlayToggle,
     OverlaySelect(OverlayTarget),
@@ -220,6 +222,9 @@ pub enum Effect {
     },
     PreviewStop,
     PreviewSnapshot,
+    PreviewSetFormat {
+        key: String,
+    },
     SetAutostart(bool),
     CopyText(String),
     OpenUrl(String),

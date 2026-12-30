@@ -108,6 +108,10 @@ impl MockHost {
                 Effect::PreviewStart { confirmed } => self.start_preview(*confirmed),
                 Effect::PreviewStop => self.stop_preview(),
                 Effect::PreviewSnapshot => self.snapshot_preview(),
+                Effect::PreviewSetFormat { key } => {
+                    self.events.push(format!("preview-format:{key}"));
+                    self.request_redraw();
+                }
                 Effect::SetAutostart(enabled) => {
                     self.events.push(format!("autostart:{enabled}"));
                 }
@@ -1207,4 +1211,82 @@ fn preview_dock_stays_visible_and_live_across_panels() {
     select_panel(&mut state, "preview");
     assert!(Layout::for_state(&state).preview_dock.is_none());
     assert_eq!(state.preview.state, PreviewState::Idle);
+}
+
+#[test]
+fn native_ui_preview_format_menu_emits_format_selection() {
+    let layout = Layout::for_client(1180.0, 820.0);
+    let mut state = connected_state(false);
+    select_panel(&mut state, "preview");
+    let format = |width, height, num, media_type: &str| PreviewFormatData {
+        width,
+        height,
+        frame_rate_num: num,
+        frame_rate_den: 1,
+        media_type: media_type.into(),
+    };
+    state.preview.formats = vec![
+        format(1280, 720, 30, "NV12"),
+        format(1280, 720, 60, "NV12"),
+        format(1280, 720, 30, "MJPG"),
+        format(1920, 1080, 60, "NV12"),
+        format(1920, 1080, 30, "MJPG"),
+        format(3840, 2160, 30, "NV12"),
+    ];
+    state.preview.format = Some(format(1280, 720, 30, "NV12"));
+    state.preview.default_format_key = "1280x720@30/1:NV12".into();
+    let mut painter = MockPainter::new();
+    {
+        let mut view = View::new(&mut painter, &mut state);
+        draw_views(&mut view, &layout);
+    }
+    assert!(painter.labels.iter().any(|label| label == "Format"));
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Auto · 1280×720 · 30 fps · NV12"))
+    );
+    assert!(
+        !painter
+            .labels
+            .iter()
+            .any(|label| label == "Auto" || label == "NV12" || label == "FPS")
+    );
+    assert!(
+        state
+            .hits
+            .iter()
+            .any(|(hit, _)| *hit == Hit::PreviewFormatMenu)
+    );
+    let effects = state.activate_hit(Hit::PreviewFormatMenu);
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Redraw))
+    );
+    let menu = state.context_menu.as_ref().expect("format menu");
+    assert_eq!(menu.target, Hit::PreviewFormatMenu);
+    let labels: Vec<&str> = menu
+        .entries
+        .iter()
+        .map(|entry| entry.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        vec![
+            "✓ Auto · 720p · 30 fps · NV12",
+            "4K · 30 fps · NV12",
+            "1080p · 60 fps · NV12",
+            "1080p · 30 fps · MJPG",
+            "720p · 60 fps · NV12",
+            "720p · 30 fps · NV12",
+        ]
+    );
+    let effects = state.activate_hit(Hit::ContextMenuItem(2));
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        Effect::PreviewSetFormat { key } if key == "1920x1080@60/1:NV12"
+    )));
+    assert!(state.context_menu.is_none());
 }
