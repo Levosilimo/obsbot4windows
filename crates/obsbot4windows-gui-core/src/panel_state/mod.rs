@@ -142,6 +142,9 @@ fn stepped_value(
             _ => Some(1.0),
         })
         .unwrap_or(1.0);
+    let step = precision
+        .filter(|precision| *precision > 0.0)
+        .map_or(step, |precision| step.max(precision));
     let raw = current + f64::from(direction) * step;
     let lower = min.unwrap_or(f64::NEG_INFINITY);
     let upper = max.unwrap_or(f64::INFINITY);
@@ -157,4 +160,33 @@ fn round_power(value: f64, precision: Option<f64>) -> f64 {
     let precision = precision.filter(|value| *value > 0.0).unwrap_or(0.01);
     let factor = (1.0 / precision).max(1.0);
     (value * factor).round() / factor
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stepped_value;
+
+    #[test]
+    fn stepping_never_rounds_back_to_the_same_value() {
+        assert_eq!(
+            stepped_value(2.0, 1, Some(1.0), Some(3.0), None, Some(0.1)),
+            2.1
+        );
+        assert_eq!(
+            stepped_value(2.0, -1, Some(1.0), Some(3.0), None, Some(0.1)),
+            1.9
+        );
+        assert_eq!(
+            stepped_value(4.0, -1, Some(1.0), Some(4.0), None, Some(0.1)),
+            3.9
+        );
+        assert_eq!(
+            stepped_value(0.5, 1, Some(0.0), Some(1.0), None, Some(0.01)),
+            0.51
+        );
+        assert_eq!(
+            stepped_value(0.33, 1, Some(0.0), Some(1.0), None, Some(0.01)),
+            0.34
+        );
+    }
 }
