@@ -584,3 +584,22 @@ Real-camera Windows probe verification (release native GUI and CLI on pipe `\.\p
 | Omitted picture params clear the block | Changed live `image.contrast=30`, `saturation=55`; `do preset.set_mode slot=2 mode=normal` (no picture params) then `preset.recall slot=2` left live contrast 30 and saturation 55 unchanged, confirming the all-unset block clears stored picture actions. |
 | GUI More settings editor | Rebuilt and verified on the Windows probe: sectioned scrollable modal (Tracking/Focus/Exposure/White balance/Image/Clear) with radio chips, −/+ steppers, explicit `Not set`, `Keep current` default, wheel scrolling to the bottom, and clean focus/scroll behavior (`37-settings-design4-scrolled.png`). Core tests cover the 14 fields, choice/stepper/keyboard cycling, scrolling to the final Clear row, draft/confirm flow, `preset.set_mode` params including slot/mode/picture fields, card summary and clearing of temporary drafts on cancel. |
 | Restore and final state | Deleted slot 2 (`preset.delete slot=2`), restored live baseline `image.contrast=0`, `saturation=50`, `sharpness=50`, `hue=50`, `tracking.profile=sport`, `exposure.region=face`, `exposure.compensation=9`, `focus.region=global`, `tracking.mode=static`, `sleep.background=black`, gimbal moved to `(11.7°, 14.4°)` vs baseline `(11.6°, 14.4°)`, `on_air.active=false`, pending `{}`, presets `Preset1`/`Preset2` again; camera stayed healthy, preview stopped. |
+
+
+## Tiny 2 Lite read-only capability probes on firmware 6.2.5.3 (2026-12-30, #38)
+
+Read-only framed GET queries against the awake Tiny 2 Lite (`sn:RMOWLHH1131UOJ`, firmware 6.2.5.3, tracking static, sleep background black, preview stopped), using `protocol_probe framed <receiver> <cmd>...`; query type 0x01 only, one command per line, no writes. No candidate family produced a new safely exposed capability, so the description and actions were left unchanged.
+
+| Family | Wire command | Reply | Meaning |
+| --- | --- | --- | --- |
+| Image style / IQ | `0x02 / 0x3802` (`CAM_GET_IQ_IMG_STYLE_MODE`), `0x02 / 0x3882` (`CAM_GET_IQ_PARAMETER`) | rejected code `-3` each | image-style mode and IQ parameter readbacks are not reachable on 6.2.5.3 |
+| Autofocus track mode | `0x02 / 0x35c2` (`CAM_GET_AFC_TYPE`) | value 4 bytes `00000000` | command answers with zero (4-byte int 0); existing `focus.mode` exposes only continuous, so no new selectable mode was confirmed |
+| Scheduled sleep / resume | `0x02 / 0xa382` (`CAM_GET_SCHEDULED_SLEEP_UVC`), `0x02 / 0xa402` (`CAM_GET_SCHEDULED_RESUME_UVC`) | rejected code `-3` each | timed sleep/resume readback is not supported |
+| Target view/zoom | `0x02 / 0xac42` (`CAM_GET_VIRTUAL_TRACK_INFO`), `0x02 / 0xacc2` (`CAM_GET_VIRTUAL_TRACK_GESTURE`), `0x02 / 0xaec2` (`CAM_GET_VIRTUAL_TRACK_ENABLE`) | rejected code `-3` each | virtual-track/target-view readbacks are not supported |
+| AI quick status | `0x04 / 0x0104` (`AI_GET_QUICK_STATUS`) | value 12 bytes `000001010000001e00020000` | quick status baseline only; no new writable field confirmed |
+| Zone auto-select | `0x04 / 0x4e44` (`AI_GET_ZONE_TRACK_AUTO_SELECT`) | value 1 byte `01` | auto-select flag reads enabled, but no paired writable capability was confirmed |
+| AI control parameter | `0x04 / 0x5484` (`AI_GET_CONTROL_PARAMETER`) | no answer | unsupported/header-only silent; no speed/trim/target parameter readback |
+| Target select action | `0x04 / 0x0684` (`AI_SELECT_TARGET`) | no answer | action command returned nothing to a header-only GET; not repeated and no camera setting changed |
+| Mask level / media background | none probed | — | only documented selector 6 short commands are SET_CUR writes (`cameraSetMaskLevelU`, `cameraSetBgModeU`/`BgEnableU`/`BgColorU`); no read-only GET wire command exists, so they were not sent |
+
+Final camera state after probing: `tracking.mode=static`, `sleep.background=black`, `on_air.active=false`, gimbal pan `11.7°` (baseline), presets `Preset1`/`Preset2`, pending `{}`.
