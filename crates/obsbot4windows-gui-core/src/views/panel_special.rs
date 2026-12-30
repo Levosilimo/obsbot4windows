@@ -401,9 +401,8 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
     lines.push((
         "Last error".into(),
         view.state
-            .error
-            .as_ref()
-            .map(|error| abbreviate(error, 140))
+            .error_text()
+            .map(|error| abbreviate(&error, 140))
             .unwrap_or_else(|| "none".into()),
     ));
     lines.push((
@@ -442,7 +441,10 @@ pub fn diagnostics(view: &mut View<'_>, inner: RectF) {
         lines.push(("Snapshot error".into(), error.clone()));
     }
     if let Some(error) = &view.state.preview.message {
-        lines.push(("Preview message".into(), error.clone()));
+        lines.push((
+            "Preview message".into(),
+            crate::errors::friendly_camera_error(error),
+        ));
     }
     let actions: Vec<(Hit, String, f32)> = vec![
         (Hit::DiagnosticsRunCheck, "Run camera check".into(), 160.0),

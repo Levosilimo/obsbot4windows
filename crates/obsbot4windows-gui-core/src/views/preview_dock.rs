@@ -96,17 +96,29 @@ impl PreviewDock {
         let (title, detail, color) = match state {
             PreviewState::Error => (
                 "Preview error",
-                preview.message.clone().unwrap_or_default(),
+                preview
+                    .message
+                    .as_deref()
+                    .map(crate::errors::friendly_camera_error)
+                    .unwrap_or_default(),
                 view.pal.red,
             ),
             PreviewState::Unavailable => (
                 "Preview unavailable",
-                preview.message.clone().unwrap_or_default(),
+                preview
+                    .message
+                    .as_deref()
+                    .map(crate::errors::friendly_camera_error)
+                    .unwrap_or_default(),
                 view.pal.red,
             ),
             PreviewState::Conflict => {
                 let apps = if preview.conflict_apps.is_empty() {
-                    preview.message.clone().unwrap_or_default()
+                    preview
+                        .message
+                        .as_deref()
+                        .map(crate::errors::friendly_camera_error)
+                        .unwrap_or_default()
                 } else {
                     preview.conflict_apps.join(", ")
                 };
@@ -116,7 +128,8 @@ impl PreviewDock {
                 "Camera asleep",
                 preview
                     .message
-                    .clone()
+                    .as_deref()
+                    .map(crate::errors::friendly_camera_error)
                     .unwrap_or_else(|| "Wake the camera before starting the preview.".into()),
                 view.pal.amber,
             ),

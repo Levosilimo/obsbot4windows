@@ -137,6 +137,8 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-core/src/editor.rs` - modal editor and confirm state, component/typed input validation, keyboard editing and parameter building.
 - `crates/obsbot4windows-gui-core/src/shell.rs` - platform-neutral lifecycle helpers: tray state/icons from live state, diagnostics data and sanitized report, window placement encode/decode/clamping, autostart command, close-to-tray lifecycle and allowed project links.
 - `crates/obsbot4windows-gui-core/src/status.rs` - prioritized Overview status model derived from connection/device/asleep/on-air/preview/pending/unread/restart/command/self-check state, with severity, explanation and actions.
+- `crates/obsbot4windows-gui-core/src/preferences.rs` - persisted UI preferences: compact window mode, preview format selection, and pause-preview-when-inactive.
+- `crates/obsbot4windows-gui-core/src/errors.rs` - friendly actionable copy for common camera and preview failures.
 - `crates/obsbot4windows-gui-core/src/support.rs` - sanitized support bundle files and bounded stored ZIP archive: manifest, sanitized report, redacted state snapshot, latest check report, events and bounded log tail with device/preset/view/on-air/path redaction.
 - `crates/obsbot4windows-gui-core/src/preview.rs` - neutral preview state, format, format preset list and dropdown label, statistics, snapshot result and frame data shared by the core and platform layers.
 - `crates/obsbot4windows-gui-core/src/painter.rs` - minimal `Painter` trait, `TextStyle` and text alignment contract implemented by backends.
@@ -169,6 +171,7 @@ Native GUI migration (#28):
 - `crates/obsbot4windows-gui-native/src/app/mod.rs` - native app state and construction, Direct2D paint pass, backend event sync, window sizing, pointer/keyboard input dispatch, Host implementation, clipboard/file dialog hooks and on-air app filtering.
 - `crates/obsbot4windows-gui-native/src/app/editor.rs` - native EDIT overlay sync, settings search/editor text changes, AccessKit adapter updates, UIA action dispatch and `WM_GETOBJECT` handling.
 - `crates/obsbot4windows-gui-native/src/app/preview.rs` - preview sync, device/asleep reconciliation, minimize handling and preview start/stop/snapshot commands.
+- `crates/obsbot4windows-gui-native/src/app/preferences.rs` - native preference persistence and active-window preview pause/resume handling.
 - `crates/obsbot4windows-gui-native/src/app/effects.rs` - effect dispatch for thumbnails/theme/clipboard/URLs/profiles/updates/support bundles, camera-check report persistence and profile open/save dialogs.
 - `crates/obsbot4windows-gui-native/src/app/lifecycle.rs` - tray menu handling, close-to-tray/show/quit/shutdown, autostart changes, window placement persistence and project link launching.
 - `crates/obsbot4windows-gui-native/src/app/shell_actions.rs` - tray sync, diagnostics refresh, tray command queueing and backend command sending.

@@ -15,7 +15,7 @@ impl PreviewWorkspace {
         view.state.scroll_rect = RectF::default();
         view.state.scroll_max = 0.0;
         view.text(
-            RectF::new(x, 12.0, (content_w - 140.0).max(120.0), 30.0),
+            RectF::new(x, 12.0, (content_w - 390.0).max(120.0), 30.0),
             "Live Preview",
             TextStyle::new(21.0, 700),
             view.pal.text,
@@ -44,6 +44,22 @@ impl PreviewWorkspace {
             RectF::new(x + content_w - 94.0 - 8.0 - 108.0, 12.0, 108.0, 28.0),
             dock_label,
             false,
+        );
+        let pause_label = if view.state.pause_preview_inactive {
+            "Pause inactive: On"
+        } else {
+            "Pause inactive: Off"
+        };
+        view.button(
+            Hit::PreviewPauseInactiveToggle,
+            RectF::new(
+                x + content_w - 94.0 - 8.0 - 108.0 - 8.0 - 158.0,
+                12.0,
+                158.0,
+                28.0,
+            ),
+            pause_label,
+            view.state.pause_preview_inactive,
         );
         let card = RectF::new(
             x,
@@ -278,17 +294,29 @@ impl PreviewCard {
         let (title, detail, color) = match state {
             PreviewState::Error => (
                 "Preview error".to_string(),
-                preview.message.clone().unwrap_or_default(),
+                preview
+                    .message
+                    .as_deref()
+                    .map(crate::errors::friendly_camera_error)
+                    .unwrap_or_default(),
                 view.pal.red,
             ),
             PreviewState::Unavailable => (
                 "Preview unavailable".to_string(),
-                preview.message.clone().unwrap_or_default(),
+                preview
+                    .message
+                    .as_deref()
+                    .map(crate::errors::friendly_camera_error)
+                    .unwrap_or_default(),
                 view.pal.red,
             ),
             PreviewState::Conflict => {
                 let apps = if preview.conflict_apps.is_empty() {
-                    preview.message.clone().unwrap_or_default()
+                    preview
+                        .message
+                        .as_deref()
+                        .map(crate::errors::friendly_camera_error)
+                        .unwrap_or_default()
                 } else {
                     preview.conflict_apps.join(", ")
                 };
@@ -298,7 +326,8 @@ impl PreviewCard {
                 "Camera asleep".to_string(),
                 preview
                     .message
-                    .clone()
+                    .as_deref()
+                    .map(crate::errors::friendly_camera_error)
                     .unwrap_or_else(|| "Wake the camera before starting the preview.".into()),
                 view.pal.amber,
             ),
@@ -467,7 +496,7 @@ impl PreviewCard {
             )
         } else if let Some(message) = &preview.message {
             (
-                abbreviate(message, 58),
+                abbreviate(&crate::errors::friendly_camera_error(message), 58),
                 if preview.state == PreviewState::Error
                     || preview.state == PreviewState::Unavailable
                 {

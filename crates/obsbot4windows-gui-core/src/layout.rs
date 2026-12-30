@@ -115,6 +115,7 @@ impl Layout {
         };
         let panel_kind = state.panel().map(|panel| panel.kind);
         let dock_w = (state.preview.available
+            && !state.compact_mode
             && !state.preview_dock_collapsed
             && state.client_w >= PREVIEW_DOCK_MIN_CLIENT_WIDTH
             && panel_kind != Some(crate::panels::PanelKind::Preview))
@@ -203,7 +204,21 @@ mod tests {
         state.preview_dock_collapsed = true;
         assert!(Layout::for_state(&state).preview_dock.is_none());
         state.preview_dock_collapsed = false;
+        state.compact_mode = true;
+        assert!(Layout::for_state(&state).preview_dock.is_none());
+        state.compact_mode = false;
         state.client_w = 960.0;
+        assert!(Layout::for_state(&state).preview_dock.is_none());
+    }
+
+    #[test]
+    fn compact_mode_hides_the_preview_dock_even_at_full_width() {
+        use crate::model::State;
+        let mut state = State::new(false);
+        state.client_w = 1180.0;
+        state.client_h = 820.0;
+        assert!(Layout::for_state(&state).preview_dock.is_some());
+        state.compact_mode = true;
         assert!(Layout::for_state(&state).preview_dock.is_none());
     }
 }

@@ -115,6 +115,10 @@ impl MockHost {
                 Effect::SetAutostart(enabled) => {
                     self.events.push(format!("autostart:{enabled}"));
                 }
+                Effect::PreferencesChanged => self.events.push("preferences-changed".into()),
+                Effect::CompactModeChanged(compact) => {
+                    self.events.push(format!("compact:{compact}"));
+                }
                 Effect::CopyText(text) => self.set_clipboard_text(text),
                 Effect::OpenUrl(url) => self.events.push(format!("url:{url}")),
                 Effect::ExportProfile => self.events.push("export-profile".into()),

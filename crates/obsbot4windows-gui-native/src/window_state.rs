@@ -44,7 +44,17 @@ pub fn window_startup_bounds(paths: &AppPaths) -> StartupBounds {
     } else {
         ((0.0, 0.0), (1920.0, 1040.0))
     };
-    let fitted = placement.clamped(origin, size);
+    let preferences = fs::read_to_string(paths.preferences_file())
+        .map(|text| obsbot4windows_gui_core::preferences::AppPreferences::decode(&text))
+        .unwrap_or_default();
+    let mut fitted = placement.clamped(origin, size);
+    if preferences.compact_mode {
+        fitted.width = fitted.width.min(760.0);
+        fitted.x = fitted.x.clamp(
+            origin.0,
+            (origin.0 + size.0 - fitted.width - 32.0).max(origin.0),
+        );
+    }
     StartupBounds {
         x: (fitted.x * scale).round() as i32,
         y: (fitted.y * scale).round() as i32,

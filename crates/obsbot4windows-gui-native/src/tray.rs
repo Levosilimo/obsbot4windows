@@ -209,28 +209,17 @@ fn build_tray_menu(view: &TrayState, autostart: bool) -> Result<Menu, String> {
 }
 
 fn state_icon(state: TrayIconState) -> Result<Icon, String> {
-    const SIZE: u32 = 16;
-    let (red, green, blue) = match state {
-        TrayIconState::Disconnected => (0x98u8, 0xa2u8, 0xb3u8),
-        TrayIconState::Connected => (0x4cu8, 0x8du8, 0xffu8),
-        TrayIconState::Asleep => (0xe0u8, 0xa8u8, 0x4cu8),
-        TrayIconState::OnAir => (0x45u8, 0xc4u8, 0x8cu8),
-        TrayIconState::Error => (0xe5u8, 0x64u8, 0x5eu8),
-    };
-    let mut pixels = vec![0u8; (SIZE * SIZE * 4) as usize];
-    let center = (SIZE as f32 - 1.0) * 0.5;
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let distance = ((x as f32 - center).powi(2) + (y as f32 - center).powi(2)).sqrt();
-            let alpha = ((center + 0.8 - distance).max(0.0) / 1.4).clamp(0.0, 1.0);
-            if alpha > 0.0 {
-                let index = ((y * SIZE + x) * 4) as usize;
-                pixels[index] = red;
-                pixels[index + 1] = green;
-                pixels[index + 2] = blue;
-                pixels[index + 3] = (alpha * 255.0).round() as u8;
-            }
+    const SIZE: u32 = 32;
+    let pixels: &[u8] = match state {
+        TrayIconState::Disconnected => {
+            include_bytes!("../../../packaging/windows/icon-tray-disconnected.rgba")
         }
-    }
-    Icon::from_rgba(pixels, SIZE, SIZE).map_err(|error| error.to_string())
+        TrayIconState::Connected => {
+            include_bytes!("../../../packaging/windows/icon-tray-connected.rgba")
+        }
+        TrayIconState::Asleep => include_bytes!("../../../packaging/windows/icon-tray-asleep.rgba"),
+        TrayIconState::OnAir => include_bytes!("../../../packaging/windows/icon-tray-onair.rgba"),
+        TrayIconState::Error => include_bytes!("../../../packaging/windows/icon-tray-error.rgba"),
+    };
+    Icon::from_rgba(pixels.to_vec(), SIZE, SIZE).map_err(|error| error.to_string())
 }

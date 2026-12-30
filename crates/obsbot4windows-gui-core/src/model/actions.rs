@@ -124,6 +124,30 @@ impl State {
                 self.dark = !self.dark;
                 return vec![Effect::ThemeChanged(self.dark), Effect::Redraw];
             }
+            Hit::PreviewPauseInactiveToggle => {
+                self.pause_preview_inactive = !self.pause_preview_inactive;
+                self.last_event = if self.pause_preview_inactive {
+                    "pause preview while window is inactive on".into()
+                } else {
+                    "pause preview while window is inactive off".into()
+                };
+                self.record_event(self.last_event.clone());
+                return vec![Effect::PreferencesChanged, Effect::Redraw];
+            }
+            Hit::CompactToggle => {
+                self.compact_mode = !self.compact_mode;
+                self.last_event = if self.compact_mode {
+                    "compact window on".into()
+                } else {
+                    "compact window off".into()
+                };
+                self.record_event(self.last_event.clone());
+                return vec![
+                    Effect::CompactModeChanged(self.compact_mode),
+                    Effect::PreferencesChanged,
+                    Effect::Redraw,
+                ];
+            }
             Hit::Sleep => {
                 let action = if self.asleep { "wake" } else { "sleep" };
                 let effects = self.action_command(action, json!({}));

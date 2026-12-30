@@ -51,6 +51,39 @@ impl State {
         effects
     }
 
+    pub fn pointer_double_click(&mut self, x: f32, y: f32) -> Vec<Effect> {
+        if !self.brightness_slider.contains(x, y) {
+            return Vec::new();
+        }
+        if let Some(reason) = self.field_disable_reason("image.brightness") {
+            return self.fail_local(reason);
+        }
+        let default = self
+            .description
+            .as_ref()
+            .and_then(|description| description.settings.get("image.brightness"))
+            .and_then(|setting| setting.default.as_ref())
+            .and_then(Value::as_f64);
+        let Some(default) = default else {
+            self.last_event = "brightness has no reported default".into();
+            return vec![Effect::Redraw];
+        };
+        if self
+            .brightness_actual()
+            .is_some_and(|actual| (actual - default).abs() < 1e-9)
+            && self.brightness_draft.is_none()
+        {
+            self.last_event = format!("brightness already at default {default}");
+            return vec![Effect::Redraw];
+        }
+        self.brightness_draft = Some(default);
+        self.last_event = format!("reset brightness to default {default}");
+        self.command_effect(UiCommand::Set {
+            path: "image.brightness".into(),
+            value: number(default),
+        })
+    }
+
     pub fn tooltip_tick(&mut self, now_ms: u64) -> Vec<Effect> {
         if self.drag.is_some() || self.context_menu.is_some() {
             self.tooltip = None;

@@ -23,6 +23,7 @@ use obsbot4windows_gui_core::theme::Palette;
 use obsbot4windows_gui_core::view::View;
 use obsbot4windows_gui_core::views::draw_views;
 use serde_json::json;
+use std::fs;
 use std::path::PathBuf;
 use std::ptr;
 use std::sync::{Arc, Mutex};
@@ -49,6 +50,7 @@ use windows::core::w;
 mod editor;
 mod effects;
 mod lifecycle;
+mod preferences;
 mod preview;
 mod shell_actions;
 mod updater;
@@ -109,6 +111,10 @@ pub struct NativeApp {
     state: State,
     preview: NativePreview,
     preview_device_block: Option<PreviewState>,
+    preferences: obsbot4windows_gui_core::preferences::AppPreferences,
+    window_active: bool,
+    auto_paused_preview: bool,
+    full_width_px: Option<i32>,
     endpoint: PathBuf,
     fake: Option<Vec<String>>,
     backend_shared: Arc<Mutex<Vec<BackendEvent>>>,
@@ -144,6 +150,10 @@ impl NativeApp {
         state.set_system_theme(dark);
         state.set_high_contrast(high_contrast);
         state.preview.available = preview_enabled;
+        let preferences = preferences::load_preferences(&paths);
+        state.pause_preview_inactive = preferences.pause_preview_inactive;
+        state.compact_mode = preferences.compact_mode;
+        state.preview.requested_format_key = preferences.preview_format.clone().unwrap_or_default();
         let mock_preview = fake.is_some();
         let a11y_queue = Arc::new(Mutex::new(Vec::new()));
         let a11y = Adapter::new(
@@ -155,6 +165,10 @@ impl NativeApp {
             },
         );
         let edit = crate::ime::EditChrome::new(hwnd);
+        let preview = NativePreview::new(hwnd, mock_preview, paths.snapshots_dir());
+        if let Some(key) = preferences.preview_format.as_deref() {
+            preview.set_format(key);
+        }
         Self {
             hwnd,
             a11y: Some(a11y),
@@ -164,8 +178,12 @@ impl NativeApp {
             target,
             dwrite,
             state,
-            preview: NativePreview::new(hwnd, mock_preview, paths.snapshots_dir()),
+            preview,
             preview_device_block: None,
+            preferences,
+            window_active: true,
+            auto_paused_preview: false,
+            full_width_px: None,
             endpoint,
             fake,
             backend_shared: Arc::new(Mutex::new(Vec::new())),
@@ -276,6 +294,7 @@ impl NativeApp {
             self.dispatch_effects(&pending);
         }
         self.reconcile_preview();
+        self.maybe_resume_auto_paused_preview();
         if self.quit_pending && !self.state.preview_stop_pending() {
             self.quit_pending = false;
             self.finish_quit();
@@ -400,6 +419,12 @@ impl NativeApp {
 
     pub fn pointer_up(&mut self) {
         let effects = self.state.pointer_up();
+        self.dispatch_effects(&effects);
+    }
+
+    pub fn pointer_double_click(&mut self, x: f32, y: f32) {
+        self.state.set_clock_ms(platform::now_ms());
+        let effects = self.state.pointer_double_click(x, y);
         self.dispatch_effects(&effects);
     }
 

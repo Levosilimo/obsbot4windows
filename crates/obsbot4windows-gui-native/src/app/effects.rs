@@ -31,6 +31,8 @@ impl NativeApp {
                 Effect::PreviewStop => self.stop_preview(),
                 Effect::PreviewSnapshot => self.snapshot_preview(),
                 Effect::PreviewSetFormat { key } => self.set_preview_format(key.clone()),
+                Effect::PreferencesChanged => self.on_preferences_changed(),
+                Effect::CompactModeChanged(compact) => self.on_compact_mode_changed(*compact),
                 Effect::SetAutostart(enabled) => self.set_autostart(*enabled),
                 Effect::CopyText(text) => {
                     self.set_clipboard_text(text);

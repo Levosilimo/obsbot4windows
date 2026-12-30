@@ -157,6 +157,20 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
                 "Hide preview dock".into()
             }
         }
+        Hit::PreviewPauseInactiveToggle => {
+            if state.pause_preview_inactive {
+                "Pause preview while inactive: On".into()
+            } else {
+                "Pause preview while inactive: Off".into()
+            }
+        }
+        Hit::CompactToggle => {
+            if state.compact_mode {
+                "Use full window".into()
+            } else {
+                "Use compact window".into()
+            }
+        }
         Hit::OpenGimbal => "Open gimbal pad".into(),
         Hit::PreviewStart => match state.preview.state {
             crate::preview::PreviewState::Conflict => "Start anyway".into(),
@@ -513,10 +527,12 @@ pub fn hit_tooltip(state: &State, hit: Hit) -> String {
         }
         Hit::BrightnessSlider => {
             if let Some(field) = state.field("image.brightness") {
-                lines.push(format!("{} \u{00b7} {}", field.label, field.field_detail()));
+                lines.push(field.label.to_string());
+                lines.push(field.field_detail());
             } else {
                 lines.push(hit_name(state, hit));
             }
+            lines.push("Double-click resets to the camera default; use Left and Right to adjust, Enter to apply".into());
         }
         Hit::AutoZoom | Hit::FrameRate(_) | Hit::ApplyBrightness | Hit::ApplyExposure => {
             let path = match hit {
@@ -582,6 +598,12 @@ pub fn hit_tooltip(state: &State, hit: Hit) -> String {
                 );
             }
         }
+        Hit::PreviewPauseInactiveToggle => {
+            lines.push("Release the camera while another window is focused and resume preview when this window is active again".into());
+        }
+        Hit::CompactToggle => {
+            lines.push("Hides the preview dock and narrows the window for side-by-side use".into());
+        }
         Hit::ModalField(_) => {
             lines.push(hit_name(state, hit));
             if let Some(description) = hit_description(state, hit) {
@@ -598,7 +620,7 @@ fn hit_description(state: &State, hit: Hit) -> Option<String> {
     match hit {
         Hit::BrightnessSlider => state.field("image.brightness").map(|field| {
             format!(
-                "{}; use Left and Right to adjust, Enter to apply",
+                "{}; double-click resets to the camera default; use Left and Right to adjust, Enter to apply",
                 field.field_detail()
             )
         }),
@@ -655,6 +677,7 @@ fn hit_role(state: &State, hit: Hit) -> Role {
         Hit::ContextMenuItem(_) => Role::MenuItem,
         Hit::SettingsSearch => Role::TextInput,
         Hit::SettingsModifiedOnly => Role::CheckBox,
+        Hit::PreviewPauseInactiveToggle | Hit::CompactToggle => Role::CheckBox,
         Hit::OverlayToggle => Role::CheckBox,
         Hit::OverlaySelect(_) => Role::RadioButton,
         Hit::OverlayGrip(_) => Role::Slider,
@@ -721,6 +744,8 @@ fn hit_toggled(state: &State, hit: Hit) -> Option<bool> {
             .and_then(|field| field.boolean()),
         Hit::JogToggle => Some(state.jog_mode),
         Hit::SettingsModifiedOnly => Some(state.settings_modified_only),
+        Hit::PreviewPauseInactiveToggle => Some(state.pause_preview_inactive),
+        Hit::CompactToggle => Some(state.compact_mode),
         Hit::OverlayToggle => Some(state.overlay.visible),
         Hit::TrackingMode(index) => state
             .tracking_modes

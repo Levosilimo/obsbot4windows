@@ -51,6 +51,9 @@ impl NativeApp {
     }
 
     pub(super) fn request_preview_stop(&mut self, after: Option<UiCommand>) {
+        if self.window_active {
+            self.auto_paused_preview = false;
+        }
         let effects = self.state.request_preview_stop(after);
         self.dispatch_effects(&effects);
         self.sync_preview();
@@ -58,6 +61,7 @@ impl NativeApp {
     }
 
     pub(super) fn start_preview(&mut self, confirmed: bool) {
+        self.auto_paused_preview = false;
         if let Some(reason) = self.state.preview_start_gate() {
             self.state.error = Some(reason.clone());
             self.state.last_event = reason;
@@ -80,6 +84,8 @@ impl NativeApp {
 
     pub(super) fn set_preview_format(&mut self, key: String) {
         self.preview.set_format(&key);
+        self.preferences.preview_format = Some(key.clone()).filter(|key| !key.is_empty());
+        self.save_preferences();
         self.log.write(&format!("preview format selected {key:?}"));
         self.request_redraw();
     }

@@ -35,17 +35,18 @@ use windows::Win32::UI::HiDpi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GWLP_USERDATA, GetClientRect, GetCursorPos,
-    GetMessageW, GetWindowLongPtrW, IDC_ARROW, KillTimer, LoadCursorW, MINMAXINFO, MSG,
+    CS_DBLCLKS, CreateIconFromResourceEx, CreateWindowExW, DefWindowProcW, DispatchMessageW,
+    GWLP_USERDATA, GetClientRect, GetCursorPos, GetMessageW, GetWindowLongPtrW, ICON_BIG,
+    ICON_SMALL, IDC_ARROW, KillTimer, LR_DEFAULTCOLOR, LoadCursorW, MINMAXINFO, MSG,
     PostQuitMessage, RegisterClassExW, SIZE_MINIMIZED, SPI_GETHIGHCONTRAST, SW_SHOW,
     SW_SHOWMAXIMIZED, SWP_NOACTIVATE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    SystemParametersInfoW, TranslateMessage, WINDOW_EX_STYLE, WM_CHAR, WM_CLOSE, WM_COMMAND,
-    WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND, WM_EXITSIZEMOVE,
-    WM_GETMINMAXINFO, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_RBUTTONDOWN, WM_SETFOCUS,
-    WM_SETTINGCHANGE, WM_SIZE, WM_THEMECHANGED, WM_TIMER, WNDCLASSEXW, WS_CLIPCHILDREN,
-    WS_OVERLAPPEDWINDOW,
+    SendMessageW, SetForegroundWindow, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    SystemParametersInfoW, TranslateMessage, WINDOW_EX_STYLE, WM_ACTIVATE, WM_CHAR, WM_CLOSE,
+    WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
+    WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_GETOBJECT, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT,
+    WM_RBUTTONDOWN, WM_SETFOCUS, WM_SETICON, WM_SETTINGCHANGE, WM_SIZE, WM_THEMECHANGED, WM_TIMER,
+    WNDCLASSEXW, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
 };
 use windows::core::w;
 
@@ -137,6 +138,7 @@ pub fn run(
         let class_name = crate::instance::MAIN_CLASS;
         let window_class = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            style: CS_DBLCLKS,
             lpfnWndProc: Some(wndproc),
             hInstance: instance.into(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
@@ -163,6 +165,7 @@ pub fn run(
             Err(error) => startup_failure(&log, &format!("window creation failed: {error}")),
         };
         apply_theme(window, dark);
+        apply_window_icons(window, &log);
         let factory: ID2D1Factory = match D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)
         {
             Ok(factory) => factory,
@@ -252,6 +255,36 @@ unsafe fn create_target(
         presentOptions: D2D1_PRESENT_OPTIONS_NONE,
     };
     unsafe { factory.CreateHwndRenderTarget(&properties, &window_properties) }
+}
+
+unsafe fn apply_window_icons(hwnd: HWND, log: &AppLog) {
+    const VER: u32 = 0x0003_0000;
+    let big = include_bytes!("../../../packaging/windows/icon-app-256.png");
+    let small = include_bytes!("../../../packaging/windows/icon-app-32.png");
+    unsafe {
+        match CreateIconFromResourceEx(big, true, VER, 256, 256, LR_DEFAULTCOLOR) {
+            Ok(icon) => {
+                let _ = SendMessageW(
+                    hwnd,
+                    WM_SETICON,
+                    Some(WPARAM(ICON_BIG as usize)),
+                    Some(LPARAM(icon.0 as isize)),
+                );
+            }
+            Err(error) => log.write(&format!("window icon failed: {error}")),
+        }
+        match CreateIconFromResourceEx(small, true, VER, 32, 32, LR_DEFAULTCOLOR) {
+            Ok(icon) => {
+                let _ = SendMessageW(
+                    hwnd,
+                    WM_SETICON,
+                    Some(WPARAM(ICON_SMALL as usize)),
+                    Some(LPARAM(icon.0 as isize)),
+                );
+            }
+            Err(error) => log.write(&format!("small window icon failed: {error}")),
+        }
+    }
 }
 
 pub unsafe fn apply_theme(hwnd: HWND, dark: bool) {
@@ -346,6 +379,10 @@ unsafe extern "system" fn wndproc(
                 }
                 DefWindowProcW(window, message, wparam, lparam)
             }
+            WM_ACTIVATE => {
+                app.on_window_active((wparam.0 & 0xffff) as u32 != 0);
+                LRESULT(0)
+            }
             WM_SETTINGCHANGE | WM_THEMECHANGED => {
                 app.refresh_system_preferences();
                 DefWindowProcW(window, message, wparam, lparam)
@@ -426,6 +463,11 @@ unsafe extern "system" fn wndproc(
             }
             WM_LBUTTONUP => {
                 app.pointer_up();
+                LRESULT(0)
+            }
+            WM_LBUTTONDBLCLK => {
+                let (x, y) = pointer_position(lparam, app.scale());
+                app.pointer_double_click(x, y);
                 LRESULT(0)
             }
             WM_KEYDOWN => {

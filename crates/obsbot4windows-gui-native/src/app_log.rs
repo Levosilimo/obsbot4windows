@@ -28,6 +28,10 @@ impl AppPaths {
         self.root.join("window.json")
     }
 
+    pub fn preferences_file(&self) -> PathBuf {
+        self.root.join("preferences.json")
+    }
+
     pub fn snapshots_dir(&self) -> PathBuf {
         self.root.join("snapshots")
     }
@@ -129,6 +133,7 @@ mod tests {
         let paths = AppPaths::discover();
         assert!(paths.log_file().ends_with("logs/obsbot4windows-gui.log"));
         assert!(paths.window_file().ends_with("window.json"));
+        assert!(paths.preferences_file().ends_with("preferences.json"));
         assert!(paths.snapshots_dir().ends_with("snapshots"));
         assert!(paths.thumbnails_dir().ends_with("thumbnails"));
         assert!(paths.support_dir().ends_with("support"));

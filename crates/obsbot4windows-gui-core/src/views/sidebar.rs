@@ -133,7 +133,7 @@ impl Sidebar {
             );
         }
         Self::device_card(view, height);
-        Self::theme_button(view, height);
+        Self::footer_buttons(view, height);
     }
 
     fn content_height(
@@ -340,41 +340,50 @@ impl Sidebar {
         );
     }
 
-    fn theme_button(view: &mut View<'_>, height: f32) {
-        let rect = RectF::new(12.0, height - 36.0, 196.0, 26.0);
-        let hovered = view.is_hover(Hit::Theme);
-        let bg = if hovered {
-            view.pal.hover
+    fn footer_buttons(view: &mut View<'_>, height: f32) {
+        let y = height - 36.0;
+        let theme_rect = RectF::new(12.0, y, 96.0, 26.0);
+        let compact_rect = RectF::new(112.0, y, 96.0, 26.0);
+        let theme_label = if view.state.dark {
+            "Dark theme"
         } else {
-            view.pal.subtle
+            "Light theme"
         };
-        view.fill_round(
-            RectF::new(rect.x, rect.y, rect.w, rect.h),
-            RADIUS_CONTROL,
-            bg,
+        Self::footer_button(view, theme_rect, Hit::Theme, theme_label, false);
+        let compact_label = if view.state.compact_mode {
+            "Full window"
+        } else {
+            "Compact"
+        };
+        Self::footer_button(
+            view,
+            compact_rect,
+            Hit::CompactToggle,
+            compact_label,
+            view.state.compact_mode,
         );
-        let label = if view.state.dark {
-            "Theme: Dark"
+    }
+
+    fn footer_button(view: &mut View<'_>, rect: RectF, hit: Hit, label: &str, active: bool) {
+        let hovered = view.is_hover(hit);
+        let (bg, text) = if active {
+            (view.pal.accent_soft, view.pal.accent)
+        } else if hovered {
+            (view.pal.hover, view.pal.text)
         } else {
-            "Theme: Light"
+            (view.pal.subtle, view.pal.text)
         };
+        view.fill_round(rect, RADIUS_CONTROL, bg);
         view.text(
-            RectF::new(rect.x + 12.0, rect.y + 5.0, 140.0, 18.0),
+            RectF::new(rect.x, rect.y + 6.0, rect.w, 18.0),
             label,
-            TextStyle::new(11.0, 600),
-            view.pal.text,
-            TextAlign::Left,
-        );
-        view.text(
-            RectF::new(rect.x + rect.w - 34.0, rect.y + 5.0, 22.0, 18.0),
-            "L",
             TextStyle::new(10.5, 600),
-            view.pal.muted,
-            TextAlign::Right,
+            text,
+            TextAlign::Center,
         );
-        view.a11y_hit(Hit::Theme, rect, false);
-        view.focus_ring(Hit::Theme, rect, RADIUS_CONTROL);
-        view.hit(Hit::Theme, rect);
+        view.a11y_hit(hit, rect, false);
+        view.focus_ring(hit, rect, RADIUS_CONTROL);
+        view.hit(hit, rect);
     }
 }
 

@@ -102,6 +102,8 @@ pub struct State {
     pub preview: PreviewData,
     pub preview_stop_plan: Option<PreviewStopPlan>,
     pub preview_dock_collapsed: bool,
+    pub pause_preview_inactive: bool,
+    pub compact_mode: bool,
     pub overlay: OverlayState,
     pub update: UpdateData,
     pub panels: Vec<PanelData>,
@@ -206,6 +208,8 @@ impl State {
             preview: PreviewData::default(),
             preview_stop_plan: None,
             preview_dock_collapsed: false,
+            pause_preview_inactive: true,
+            compact_mode: false,
             overlay: OverlayState::default(),
             update: UpdateData::default(),
             panels: crate::panels::panel_defs(None),
@@ -257,6 +261,18 @@ impl State {
             ConnectionState::Disconnected(message) => Some(message.as_str()),
             _ => None,
         }
+    }
+
+    pub fn error_text(&self) -> Option<String> {
+        self.error
+            .as_deref()
+            .map(crate::errors::friendly_camera_error)
+    }
+
+    pub fn tray_error_text(&self) -> Option<String> {
+        self.tray_error
+            .as_deref()
+            .map(crate::errors::friendly_camera_error)
     }
 
     pub fn device_model(&self) -> Option<&str> {
@@ -348,7 +364,9 @@ impl State {
             | Hit::OpenPreview
             | Hit::OpenGimbal
             | Hit::JogToggle
-            | Hit::PreviewDockToggle => None,
+            | Hit::PreviewDockToggle
+            | Hit::PreviewPauseInactiveToggle
+            | Hit::CompactToggle => None,
             Hit::Sleep => {
                 let action = if self.asleep { "wake" } else { "sleep" };
                 self.action_disable_reason(action).or_else(|| {

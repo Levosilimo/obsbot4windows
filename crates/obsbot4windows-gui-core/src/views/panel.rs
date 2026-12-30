@@ -55,8 +55,8 @@ impl PanelView {
             (_, actions) if actions > 0 => format!("{actions} actions"),
             _ => String::new(),
         };
-        let status = if let Some(error) = &view.state.error {
-            format!("Error: {}", crate::model::abbreviate(error, 70))
+        let status = if let Some(error) = view.state.error_text() {
+            format!("Error: {}", crate::model::abbreviate(&error, 70))
         } else if let Some(draft) = view.state.last_draft_summary() {
             format!("Draft: {}", crate::model::abbreviate(&draft, 70))
         } else if counts.is_empty() {
@@ -64,7 +64,7 @@ impl PanelView {
         } else {
             format!("{} · {counts}", view.state.connection_label())
         };
-        let status_color: Color = if view.state.error.is_some() {
+        let status_color: Color = if view.state.error_text().is_some() {
             view.pal.red
         } else {
             view.pal.muted

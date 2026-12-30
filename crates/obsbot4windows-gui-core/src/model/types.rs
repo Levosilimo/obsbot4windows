@@ -23,6 +23,8 @@ pub enum Hit {
     PreviewFormatMenu,
     PreviewFormatPreset(usize),
     PreviewDockToggle,
+    PreviewPauseInactiveToggle,
+    CompactToggle,
     OverlayToggle,
     OverlaySelect(OverlayTarget),
     OverlayGrip(OverlayHandle),
@@ -225,6 +227,8 @@ pub enum Effect {
     PreviewSetFormat {
         key: String,
     },
+    PreferencesChanged,
+    CompactModeChanged(bool),
     SetAutostart(bool),
     CopyText(String),
     OpenUrl(String),

@@ -64,7 +64,7 @@ pub fn status_items(state: &State) -> Vec<StatusItem> {
             ConnectionState::Disconnected(message) => vec![item(
                 StatusSeverity::Error,
                 "Daemon disconnected",
-                abbreviate(message, 120),
+                abbreviate(&crate::errors::friendly_camera_error(message), 120),
                 Some(("Refresh state", Hit::Refresh)),
             )],
             ConnectionState::Connected => Vec::new(),
@@ -72,19 +72,19 @@ pub fn status_items(state: &State) -> Vec<StatusItem> {
     }
 
     let mut items = Vec::new();
-    if let Some(error) = &state.error {
+    if let Some(error) = state.error_text() {
         items.push(item(
             StatusSeverity::Error,
             "Last operation failed",
-            abbreviate(error, 120),
+            abbreviate(&error, 120),
             None,
         ));
     }
-    if let Some(error) = &state.tray_error {
+    if let Some(error) = state.tray_error_text() {
         items.push(item(
             StatusSeverity::Error,
             "Tray command failed",
-            abbreviate(error, 120),
+            abbreviate(&error, 120),
             None,
         ));
     }
@@ -330,7 +330,8 @@ fn preview_items(state: &State) -> Vec<StatusItem> {
                 state
                     .preview
                     .message
-                    .clone()
+                    .as_deref()
+                    .map(crate::errors::friendly_camera_error)
                     .unwrap_or_else(|| "Another application is holding the camera.".into())
             } else {
                 format!(
@@ -349,11 +350,12 @@ fn preview_items(state: &State) -> Vec<StatusItem> {
             StatusSeverity::Error,
             "Preview failed",
             abbreviate(
-                state
+                &state
                     .preview
                     .message
                     .as_deref()
-                    .unwrap_or("The preview could not run."),
+                    .map(crate::errors::friendly_camera_error)
+                    .unwrap_or_else(|| "The preview could not run.".into()),
                 120,
             ),
             Some(("Open preview", Hit::OpenPreview)),
@@ -394,7 +396,12 @@ fn command_item(command: &CommandSummary) -> StatusItem {
             format!(
                 "{}: {}",
                 abbreviate(&command.target, 48),
-                abbreviate(command.message.as_deref().unwrap_or("error"), 88)
+                abbreviate(
+                    &crate::errors::friendly_camera_error(
+                        command.message.as_deref().unwrap_or("error")
+                    ),
+                    88
+                )
             ),
             None,
         )
