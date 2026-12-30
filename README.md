@@ -255,7 +255,7 @@ parameter forms**.
 - **Installer and GUI hardware matrix.** The desktop settings, actions, gating, live pose,
   on-air, sleep/wake, tray, accessibility and live preview rows were measured on the owned
   Tiny 2 Lite after a USB replug and are recorded in `docs/decisions.md` and
-  `docs/field-ledger.md`; the Windows releases `v1.6.0`, `v1.6.1`, `v1.6.2` and `v1.7.0` are
+  `docs/field-ledger.md`; the Windows releases `v1.6.0`, `v1.6.1`, `v1.6.2`, `v1.7.0` and `v1.7.1` are
   published from `windows.yml` and the live `v1.6.1 -> v1.6.2` updater round-trip was
   verified, while a clean Windows VM install/upgrade/autostart pass and an actual
   150%/200% Windows display-scaling session remain unverified.
