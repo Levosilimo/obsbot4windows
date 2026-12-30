@@ -101,6 +101,7 @@ pub struct State {
     pub gimbal_pad: RectF,
     pub preview: PreviewData,
     pub preview_stop_plan: Option<PreviewStopPlan>,
+    pub preview_dock_collapsed: bool,
     pub overlay: OverlayState,
     pub update: UpdateData,
     pub panels: Vec<PanelData>,
@@ -204,6 +205,7 @@ impl State {
             gimbal_pad: RectF::default(),
             preview: PreviewData::default(),
             preview_stop_plan: None,
+            preview_dock_collapsed: false,
             overlay: OverlayState::default(),
             update: UpdateData::default(),
             panels: crate::panels::panel_defs(None),
@@ -341,7 +343,12 @@ impl State {
                 };
                 self.action_disable_reason(action)
             }
-            Hit::Theme | Hit::Refresh | Hit::OpenPreview | Hit::OpenGimbal | Hit::JogToggle => None,
+            Hit::Theme
+            | Hit::Refresh
+            | Hit::OpenPreview
+            | Hit::OpenGimbal
+            | Hit::JogToggle
+            | Hit::PreviewDockToggle => None,
             Hit::Sleep => {
                 let action = if self.asleep { "wake" } else { "sleep" };
                 self.action_disable_reason(action).or_else(|| {
@@ -408,6 +415,9 @@ impl State {
     }
 
     pub fn preview_start_gate(&self) -> Option<String> {
+        if self.camera_check_active() {
+            return Some("camera check in progress".into());
+        }
         if !self.preview.available {
             return Some("preview is disabled by --no-preview".into());
         }
@@ -430,6 +440,9 @@ impl State {
     }
 
     pub fn preview_stop_gate(&self) -> Option<String> {
+        if self.camera_check_active() {
+            return Some("camera check in progress".into());
+        }
         if self.preview.is_active() || self.preview.state.is_blocked() {
             None
         } else {

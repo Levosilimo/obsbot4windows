@@ -12,6 +12,7 @@ impl State {
                 | Hit::ModalClearField(_)
                 | Hit::Nav(_)
                 | Hit::NavGroupToggle(_)
+                | Hit::PreviewDockToggle
         ) && let Some(reason) = self.hit_disabled_reason(hit)
         {
             return self.fail_local(reason);
@@ -28,6 +29,15 @@ impl State {
                     }
                     self.refresh_panel_lists();
                 }
+                vec![Effect::Redraw]
+            }
+            Hit::PreviewDockToggle => {
+                self.preview_dock_collapsed = !self.preview_dock_collapsed;
+                self.last_event = if self.preview_dock_collapsed {
+                    "preview dock hidden".into()
+                } else {
+                    "preview dock shown".into()
+                };
                 vec![Effect::Redraw]
             }
             Hit::NavGroupToggle(index) => {

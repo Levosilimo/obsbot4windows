@@ -1,5 +1,8 @@
 use crate::model::RectF;
-use crate::theme::{CARD_GAP, CONTENT_RIGHT_MARGIN, CONTENT_X};
+use crate::theme::{
+    CARD_GAP, CONTENT_RIGHT_MARGIN, CONTENT_X, PREVIEW_DOCK_HEIGHT, PREVIEW_DOCK_MIN_CLIENT_WIDTH,
+    PREVIEW_DOCK_WIDTH,
+};
 
 fn estimate_mode_rows(modes: &[String], card_w: f32) -> usize {
     if modes.is_empty() {
@@ -27,6 +30,7 @@ pub struct Layout {
     pub settings: RectF,
     pub strip: RectF,
     pub content: RectF,
+    pub preview_dock: Option<RectF>,
     pub header_actions: [RectF; 4],
     pub content_w: f32,
     pub client_h: f32,
@@ -40,11 +44,26 @@ impl Layout {
     }
 
     pub fn for_modes(client_w: f32, client_h: f32, modes: &[String]) -> Self {
-        Self::for_modes_health(client_w, client_h, modes, 216.0)
+        Self::for_modes_health(client_w, client_h, modes, 216.0, None)
     }
 
-    fn for_modes_health(client_w: f32, client_h: f32, modes: &[String], health_h: f32) -> Self {
-        let content_w = (client_w - CONTENT_X - CONTENT_RIGHT_MARGIN).max(200.0);
+    fn for_modes_health(
+        client_w: f32,
+        client_h: f32,
+        modes: &[String],
+        health_h: f32,
+        dock_w: Option<f32>,
+    ) -> Self {
+        let dock_reserved = dock_w.map(|width| width + CARD_GAP).unwrap_or(0.0);
+        let content_w = (client_w - CONTENT_X - CONTENT_RIGHT_MARGIN - dock_reserved).max(200.0);
+        let preview_dock = dock_w.map(|width| {
+            RectF::new(
+                CONTENT_X + content_w + CARD_GAP,
+                12.0,
+                width,
+                PREVIEW_DOCK_HEIGHT.min((client_h - 24.0).max(200.0)),
+            )
+        });
         let single_row = content_w >= 620.0;
         let strip_y = if single_row { 50.0 } else { 114.0 };
         let content_top = if single_row { 104.0 } else { 168.0 };
@@ -79,6 +98,7 @@ impl Layout {
             settings: RectF::new(CONTENT_X, settings_y, content_w, settings_h),
             strip,
             content: RectF::new(CONTENT_X, content_top, content_w, content_viewport_h),
+            preview_dock,
             header_actions,
             content_w,
             client_h,
@@ -93,11 +113,18 @@ impl Layout {
             2 => 181.0,
             _ => 216.0,
         };
+        let panel_kind = state.panel().map(|panel| panel.kind);
+        let dock_w = (state.preview.available
+            && !state.preview_dock_collapsed
+            && state.client_w >= PREVIEW_DOCK_MIN_CLIENT_WIDTH
+            && panel_kind != Some(crate::panels::PanelKind::Preview))
+        .then_some(PREVIEW_DOCK_WIDTH);
         Self::for_modes_health(
             state.client_w,
             state.client_h,
             &state.tracking_modes,
             health_h,
+            dock_w,
         )
     }
 
@@ -146,5 +173,37 @@ mod tests {
         let wide = Layout::for_client(960.0, 680.0);
         assert!(!wide.stacked);
         assert!(wide.quick.h < layout.quick.h);
+    }
+
+    #[test]
+    fn native_ui_preview_dock_reserves_right_rail_on_non_preview_screens() {
+        use crate::model::{Hit, State};
+        let mut state = State::new(false);
+        state.client_w = 1180.0;
+        state.client_h = 820.0;
+        let layout = Layout::for_state(&state);
+        let dock = layout.preview_dock.expect("dock visible on overview");
+        assert_eq!(dock.w, crate::theme::PREVIEW_DOCK_WIDTH);
+        assert!(layout.content.x + layout.content.w <= dock.x);
+        assert!(dock.x + dock.w <= state.client_w - crate::theme::CONTENT_RIGHT_MARGIN + 0.5);
+        assert!(layout.content_w < Layout::for_client(1180.0, 820.0).content_w);
+        let preview_index = state
+            .panels
+            .iter()
+            .position(|panel| panel.kind == crate::panels::PanelKind::Preview)
+            .expect("preview panel");
+        state.apply_panel_hit(Hit::Nav(preview_index));
+        let preview_layout = Layout::for_state(&state);
+        assert!(preview_layout.preview_dock.is_none());
+        assert_eq!(
+            preview_layout.content_w,
+            Layout::for_client(1180.0, 820.0).content_w
+        );
+        state.apply_panel_hit(Hit::Nav(0));
+        state.preview_dock_collapsed = true;
+        assert!(Layout::for_state(&state).preview_dock.is_none());
+        state.preview_dock_collapsed = false;
+        state.client_w = 960.0;
+        assert!(Layout::for_state(&state).preview_dock.is_none());
     }
 }

@@ -6,6 +6,7 @@ pub mod panel;
 pub mod panel_fields;
 pub mod panel_special;
 pub mod preview_card;
+pub mod preview_dock;
 pub mod settings;
 pub mod sidebar;
 pub mod tooltip;
@@ -54,6 +55,9 @@ pub fn draw_views(view: &mut View<'_>, layout: &Layout) {
         }
         PanelKind::Preview => preview_card::PreviewWorkspace::draw(view, layout),
         _ => panel::PanelView::draw(view, layout),
+    }
+    if layout.preview_dock.is_some() {
+        preview_dock::PreviewDock::draw(view, layout);
     }
     modal::ModalView::draw(view, layout);
     context_menu::ContextMenuView::draw(view);

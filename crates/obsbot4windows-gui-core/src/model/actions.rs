@@ -13,6 +13,7 @@ impl State {
             hit,
             Hit::Nav(_)
                 | Hit::NavGroupToggle(_)
+                | Hit::PreviewDockToggle
                 | Hit::OverviewReset
                 | Hit::FieldToggle(_)
                 | Hit::FieldChoice(_, _)
@@ -311,6 +312,7 @@ impl State {
             | Hit::CardThumbnail(_, _)
             | Hit::CardClearThumbnails
             | Hit::CardAdvancedToggle
+            | Hit::PreviewDockToggle
             | Hit::ModalChoice(_, _)
             | Hit::ModalStep(_, _)
             | Hit::ModalClearField(_) => return self.apply_panel_hit(hit),

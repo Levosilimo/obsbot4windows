@@ -34,6 +34,17 @@ impl PreviewWorkspace {
             "Refresh",
             false,
         );
+        let dock_label = if view.state.preview_dock_collapsed {
+            "Show dock"
+        } else {
+            "Hide dock"
+        };
+        view.button(
+            Hit::PreviewDockToggle,
+            RectF::new(x + content_w - 94.0 - 8.0 - 108.0, 12.0, 108.0, 28.0),
+            dock_label,
+            false,
+        );
         let card = RectF::new(
             x,
             86.0,
@@ -47,23 +58,31 @@ impl PreviewWorkspace {
 pub struct PreviewCard;
 
 impl PreviewCard {
-    pub fn draw(view: &mut View<'_>, rect: RectF) {
-        let state = view.state.preview.state;
-        view.card(rect, "Camera preview", Some(state.label()));
-        let actions = RectF::new(rect.x + 16.0, rect.y + 38.0, rect.w - 32.0, 26.0);
-        let button_w = (actions.w - 16.0) / 3.0;
-        let start_label = match state {
+    pub fn start_label(state: PreviewState) -> &'static str {
+        match state {
             PreviewState::Conflict => "Start anyway",
             PreviewState::Error | PreviewState::Unavailable => "Retry",
             _ => "Start",
-        };
-        let stop_label = match state {
+        }
+    }
+
+    pub fn stop_label(state: PreviewState) -> &'static str {
+        match state {
             PreviewState::Conflict
             | PreviewState::Asleep
             | PreviewState::Unavailable
             | PreviewState::Error => "Cancel",
             _ => "Stop",
-        };
+        }
+    }
+
+    pub fn draw(view: &mut View<'_>, rect: RectF) {
+        let state = view.state.preview.state;
+        view.card(rect, "Camera preview", Some(state.label()));
+        let actions = RectF::new(rect.x + 16.0, rect.y + 38.0, rect.w - 32.0, 26.0);
+        let button_w = (actions.w - 16.0) / 3.0;
+        let start_label = Self::start_label(state);
+        let stop_label = Self::stop_label(state);
         view.button(
             Hit::PreviewStart,
             RectF::new(actions.x, actions.y, button_w, actions.h),
@@ -370,7 +389,7 @@ impl PreviewCard {
         }
     }
 
-    fn live_badge(view: &mut View<'_>, frame: RectF, stalled: bool) {
+    pub(super) fn live_badge(view: &mut View<'_>, frame: RectF, stalled: bool) {
         let live = RectF::new(frame.x + 10.0, frame.y + 10.0, 68.0, 22.0);
         let (bg, color, label) = if stalled {
             (view.pal.red_soft, view.pal.red, "STALLED")
@@ -388,7 +407,7 @@ impl PreviewCard {
         );
     }
 
-    fn format_badge(view: &mut View<'_>, frame: RectF, format: &str) {
+    pub(super) fn format_badge(view: &mut View<'_>, frame: RectF, format: &str) {
         let info = RectF::new(frame.x + 10.0, frame.y + frame.h - 32.0, 196.0, 22.0);
         view.fill_round(info, RADIUS_CONTROL, view.pal.sidebar);
         view.text(

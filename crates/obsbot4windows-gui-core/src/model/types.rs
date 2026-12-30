@@ -20,6 +20,7 @@ pub enum Hit {
     PreviewStart,
     PreviewStop,
     PreviewSnapshot,
+    PreviewDockToggle,
     OverlayToggle,
     OverlaySelect(OverlayTarget),
     OverlayGrip(OverlayHandle),

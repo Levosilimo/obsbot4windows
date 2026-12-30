@@ -19,7 +19,12 @@ impl ModalView {
             Color(0xD4D9E1)
         };
         view.fill_round(
-            RectF::new(0.0, 0.0, layout.content_w + 244.0, layout.client_h),
+            RectF::new(
+                0.0,
+                0.0,
+                view.state.client_w.max(layout.content_w + 244.0),
+                layout.client_h,
+            ),
             RADIUS_NONE,
             scrim,
         );

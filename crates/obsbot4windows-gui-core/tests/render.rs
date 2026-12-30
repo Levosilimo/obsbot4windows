@@ -1141,3 +1141,70 @@ fn narrow_layout_scrolls_sidebar_and_overview_by_pointer_region() {
             .any(|(_, value, _, _)| value == "Overview")
     );
 }
+
+#[test]
+fn preview_dock_stays_visible_and_live_across_panels() {
+    let mut state = connected_state(false);
+    state.client_w = 1180.0;
+    state.client_h = 820.0;
+    state.preview.state = PreviewState::Running;
+    state.preview.pixels = vec![1, 2, 3, 4];
+    state.preview.size = (640, 480);
+    state.preview.seq = 9;
+    state.preview.frames = 4;
+    state.preview.measured_fps = 30.0;
+    let panels: Vec<(usize, String)> = state
+        .panels
+        .iter()
+        .enumerate()
+        .filter(|(_, panel)| panel.kind != obsbot4windows_gui_core::panels::PanelKind::Preview)
+        .map(|(index, panel)| (index, panel.id.clone()))
+        .collect();
+    for (index, id) in panels {
+        state.apply_panel_hit(Hit::Nav(index));
+        state.scroll = 0.0;
+        let layout = Layout::for_state(&state);
+        let dock = layout
+            .preview_dock
+            .unwrap_or_else(|| panic!("dock missing on {id}"));
+        assert!(layout.content.x + layout.content.w <= dock.x);
+        let mut painter = MockPainter::new();
+        {
+            let mut view = View::new(&mut painter, &mut state);
+            draw_views(&mut view, &layout);
+        }
+        assert!(painter.frames >= 1, "preview frame not drawn on {id}");
+        assert!(
+            painter.labels.iter().any(|label| label == "Live preview"),
+            "dock title missing on {id}"
+        );
+        assert!(
+            painter.labels.iter().any(|label| label == "Open"),
+            "dock open action missing on {id}"
+        );
+        assert_eq!(state.preview.state, PreviewState::Running);
+        assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::OpenPreview));
+        assert!(state.hits.iter().any(|(hit, _)| *hit == Hit::PreviewStop));
+        assert!(
+            state
+                .hits
+                .iter()
+                .any(|(hit, _)| *hit == Hit::PreviewDockToggle)
+        );
+    }
+    select_panel(&mut state, "overview");
+    let layout = Layout::for_state(&state);
+    assert!(layout.preview_dock.is_some());
+    state.activate_hit(Hit::PreviewDockToggle);
+    assert!(state.preview_dock_collapsed);
+    assert!(Layout::for_state(&state).preview_dock.is_none());
+    state.activate_hit(Hit::PreviewDockToggle);
+    assert!(!state.preview_dock_collapsed);
+    assert!(Layout::for_state(&state).preview_dock.is_some());
+    state.preview.state = PreviewState::Idle;
+    let effects = state.activate_hit(Hit::PreviewStart);
+    assert!(effects.contains(&Effect::PreviewStart { confirmed: false }));
+    select_panel(&mut state, "preview");
+    assert!(Layout::for_state(&state).preview_dock.is_none());
+    assert_eq!(state.preview.state, PreviewState::Idle);
+}

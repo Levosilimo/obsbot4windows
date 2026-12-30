@@ -150,6 +150,13 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::ExposurePlus => "Increase exposure time".into(),
         Hit::Refresh => "Refresh state".into(),
         Hit::OpenPreview => "Open preview".into(),
+        Hit::PreviewDockToggle => {
+            if state.preview_dock_collapsed {
+                "Show preview dock".into()
+            } else {
+                "Hide preview dock".into()
+            }
+        }
         Hit::OpenGimbal => "Open gimbal pad".into(),
         Hit::PreviewStart => match state.preview.state {
             crate::preview::PreviewState::Conflict => "Start anyway".into(),
