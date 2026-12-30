@@ -618,3 +618,15 @@ The native GUI Live Preview workspace was driven against the awake Tiny 2 Lite (
 - `Auto` restored: reported `1280×720 · 30 fps · NV12` and streamed live directly; the dropdown check moved back to Auto.
 
 The dropdown menu contained `Auto · 720p · 30 fps · NV12`, `4K · 30 fps · NV12`, `1080p · 60 fps · NV12`, `1080p · 30 fps · NV12`, `720p · 60 fps · NV12`, `720p · 30 fps · NV12`, `640×480 · 30 fps · YUY2` (menu capture `oResearch/preview-menu2.png`); the active entry is check-marked. Earlier manual chip testing also confirmed `1920×1080 · 60 fps · MJPG` (59.8 fps). Final state after `Stop preview`: `available: yes`, `asleep: no`, `tracking.mode=static`, `on_air` false, gimbal untouched, preview stopped; the probe GUI/daemon were stopped afterwards.
+
+
+## Windows release v1.7.0 (2026-12-30)
+
+| Item | Result |
+| --- | --- |
+| Tag and commit | Annotated `v1.7.0` on `c6bc219` (`chore: release v1.7.0`); workspace version, `Cargo.lock`, `packaging/arch/PKGBUILD` pkgver and `CHANGELOG.md` all 1.7.0. |
+| Main CI before tagging | Windows workflow run `52680991117` passed `changes`, `verify`, `package`; `release` skipped on main. |
+| Tag CI and publish | Windows workflow run `52681409771` passed `changes`, `verify`, `package`, `release`; GitHub release `v1.7.0` is published (not draft, not prerelease). |
+| Published assets | `obsbot4windows-1.7.0-windows-x86_64-setup.exe` 2,296,567 B; `.sig` 461 B; `obsbot4windows-1.7.0-windows-x86_64.zip` 4,049,661 B; `latest.json` 738 B; `SHA256SUMS.txt` 412 B. |
+| Update manifest | `https://github.com/Levosilimo/obsbot4windows/releases/latest/download/latest.json` returns version `1.7.0` with setup URL `releases/download/v1.7.0/obsbot4windows-1.7.0-windows-x86_64-setup.exe`; published 2026-12-30T04:48:31Z. |
+| Upstream Release workflow | Run `52681409838` failed `verify` with `release refused: ... has no check "required" from a ci.yml pull_request run`; this is the existing non-Windows guard, not the Windows release path. |
