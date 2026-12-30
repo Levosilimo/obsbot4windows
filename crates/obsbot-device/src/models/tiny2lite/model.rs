@@ -178,7 +178,15 @@ impl Camera for Tiny2Lite {
         state: &State,
         ctx: &Ctx,
     ) -> Result<Option<Params>> {
-        act::act(&mut self.link, &mut self.memory, action, params, state, ctx)
+        act::act(
+            &mut self.link,
+            &mut self.memory,
+            &self.description,
+            action,
+            params,
+            state,
+            ctx,
+        )
     }
 
     fn touched(&self, target: Target<'_>) -> Vec<String> {

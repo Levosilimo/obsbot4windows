@@ -679,6 +679,7 @@ impl State {
         self.card_outcomes.clear();
         self.last_card_outcome = None;
         self.card_modes.clear();
+        self.card_pictures.clear();
         let preserved_effects = std::mem::take(&mut self.pending_effects);
         self.device = None;
         self.description = None;

@@ -10,6 +10,7 @@
 use crate::error::{Error, Result};
 use crate::family::frame::{FRAME_SIZE, frame, query_frame_with};
 use crate::models::tiny2lite::commands::gimbal_angles_ok;
+use crate::models::tiny2lite::settings_block;
 
 const RECEIVER: u8 = 0x04;
 pub const SLOTS: u8 = 3;
@@ -196,17 +197,18 @@ pub fn preset_mode_byte(mode: &str) -> Option<u8> {
 /// frame (measured 2026-12-04), and it cannot be read back without arming the firmware's zone
 /// Static flag (`0x3dc4`), so the model never reads it.
 pub fn actions(slot: u8, mode: u8, seq: u16) -> Result<[u8; FRAME_SIZE]> {
+    actions_with_block(slot, settings_block::preset_base(mode), seq)
+}
+
+/// The actions block of a preset with an explicit 40-byte block from [`settings_block`].
+pub fn actions_with_block(
+    slot: u8,
+    block: [u8; settings_block::LEN],
+    seq: u16,
+) -> Result<[u8; FRAME_SIZE]> {
     check_slot(slot)?;
     let mut data = (slot as u32).to_le_bytes().to_vec();
-    data.push(mode);
-    data.extend_from_slice(&[0xff; 7]);
-    data.push(0x80);
-    data.extend_from_slice(&[0xff; 7]);
-    data.extend_from_slice(&[0x00; 4]);
-    data.extend_from_slice(&[0xff; 4]);
-    data.push(0x00);
-    data.extend_from_slice(&[0xff; 8]);
-    data.extend_from_slice(&[0x00; 7]);
+    data.extend_from_slice(&block);
     Ok(frame(RECEIVER, 0x3d84, &data, seq))
 }
 

@@ -465,7 +465,7 @@ pub const LEVELS: &[Row] = &[
     row(
         "do:preset.set_mode",
         Level::Measured,
-        "measured 2026-12-04 (#105: static, normal, close_up and keep on recall; no reply); RC live check 2026-12-04 (upper_body, headless, lower_body, group applied on recall)",
+        "measured 2026-12-04 (#105: static, normal, close_up and keep on recall; no reply); RC live check 2026-12-04 (upper_body, headless, lower_body, group applied on recall); picture params measured 2026-12-30 (#37: profile, focus/exposure regions and compensation, contrast/saturation/sharpness/hue applied on recall; `clear`/omitted picture params clear the block)",
     ),
     row("do:view.save", Level::Captured, "capture 11"),
     row("do:view.go", Level::Measured, "measured 2026-10-31 (#100)"),

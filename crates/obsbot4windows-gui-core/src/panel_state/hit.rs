@@ -7,6 +7,9 @@ impl State {
             Hit::ModalConfirm
                 | Hit::ModalCancel
                 | Hit::ModalField(_)
+                | Hit::ModalChoice(_, _)
+                | Hit::ModalStep(_, _)
+                | Hit::ModalClearField(_)
                 | Hit::Nav(_)
                 | Hit::NavGroupToggle(_)
         ) && let Some(reason) = self.hit_disabled_reason(hit)
@@ -286,6 +289,7 @@ impl State {
                     && index < editor.fields.len()
                 {
                     editor.focus = index;
+                    editor.scroll_focus = Some(index);
                     let end = editor.fields[index].text.chars().count();
                     editor.fields[index].caret = end;
                     self.focus = Some(Hit::ModalField(index));
@@ -293,6 +297,9 @@ impl State {
                 }
                 vec![Effect::Redraw]
             }
+            Hit::ModalChoice(index, option) => self.modal_choice(index, option),
+            Hit::ModalStep(index, direction) => self.modal_step(index, direction),
+            Hit::ModalClearField(index) => self.modal_clear_field(index),
             Hit::CardSaveCurrent(_)
             | Hit::CardRecall(_, _)
             | Hit::CardRename(_, _)

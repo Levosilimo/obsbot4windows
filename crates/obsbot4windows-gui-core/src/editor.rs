@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 pub enum EditorTarget {
     Setting { path: String },
     Param { action: String, param: String },
+    Params { action: String },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +21,7 @@ pub struct EditorField {
     pub step: Option<f64>,
     pub precision: Option<f64>,
     pub unit: Option<String>,
+    pub choices: Vec<String>,
     pub max_len: Option<u32>,
     pub ascii: bool,
     pub optional: bool,
@@ -36,6 +38,9 @@ pub struct EditorState {
     pub fields: Vec<EditorField>,
     pub focus: usize,
     pub error: Option<String>,
+    pub scroll: f32,
+    pub scroll_max: f32,
+    pub scroll_focus: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +77,7 @@ impl EditorField {
             step: component.step,
             precision: component.precision,
             unit: component.unit.clone(),
+            choices: Vec::new(),
             max_len: None,
             ascii: false,
             optional,
@@ -166,6 +172,11 @@ impl EditorState {
                 step: field.step,
                 precision: field.precision,
                 unit: field.unit.clone(),
+                choices: if !field.writable_values.is_empty() {
+                    field.writable_values.clone()
+                } else {
+                    field.values.clone()
+                },
                 max_len: field.max_len,
                 ascii: field.ascii,
                 optional: false,
@@ -198,6 +209,9 @@ impl EditorState {
             fields,
             focus: 0,
             error: None,
+            scroll: 0.0,
+            scroll_max: 0.0,
+            scroll_focus: None,
         };
         state.place_carets();
         state
@@ -214,6 +228,11 @@ impl EditorState {
                 step: param.step,
                 precision: param.precision,
                 unit: param.unit.clone(),
+                choices: if !param.writable_values.is_empty() {
+                    param.writable_values.clone()
+                } else {
+                    param.values.clone()
+                },
                 max_len: param.max_len,
                 ascii: param.ascii,
                 optional: param.optional,
@@ -246,9 +265,69 @@ impl EditorState {
             fields,
             focus: 0,
             error: None,
+            scroll: 0.0,
+            scroll_max: 0.0,
+            scroll_focus: None,
         };
         state.place_carets();
         state
+    }
+
+    pub fn for_params<'a>(
+        action: &str,
+        params: impl Iterator<Item = (&'a str, &'a ParamView)>,
+        title: &str,
+        message: &str,
+    ) -> Self {
+        let fields = params
+            .map(|(name, param)| {
+                let text = String::new();
+                if param.components.is_empty() {
+                    EditorField {
+                        key: name.to_string(),
+                        label: param.label.clone(),
+                        kind: param.kind,
+                        min: param.min,
+                        max: param.max,
+                        step: param.step,
+                        precision: param.precision,
+                        unit: param.unit.clone(),
+                        choices: if !param.writable_values.is_empty() {
+                            param.writable_values.clone()
+                        } else {
+                            param.values.clone()
+                        },
+                        max_len: param.max_len,
+                        ascii: param.ascii,
+                        optional: param.optional,
+                        nullable: param.nullable || param.writable_null,
+                        text,
+                        caret: 0,
+                    }
+                } else {
+                    EditorField::from_component(
+                        &param.components[0],
+                        FieldKind::Number,
+                        param.optional,
+                        param.nullable || param.writable_null,
+                        text,
+                    )
+                }
+            })
+            .collect();
+        Self {
+            title: title.into(),
+            message: message.into(),
+            target: EditorTarget::Params {
+                action: action.to_string(),
+            },
+            fields,
+            focus: 0,
+            error: None,
+            scroll: 0.0,
+            scroll_max: 0.0,
+            scroll_focus: None,
+        }
     }
 
     fn place_carets(&mut self) {
@@ -283,7 +362,7 @@ impl EditorState {
     pub fn build(&self) -> Result<Option<Value>, String> {
         match self.target {
             EditorTarget::Setting { .. } => self.build_value(false),
-            EditorTarget::Param { .. } => {
+            EditorTarget::Param { .. } | EditorTarget::Params { .. } => {
                 let all_blank = self.fields.iter().all(|field| field.text.trim().is_empty());
                 if all_blank && self.fields.iter().any(|field| field.optional) {
                     return Ok(None);
@@ -606,6 +685,176 @@ fn validate_param(param: &ParamView, value: &Value) -> Result<Value, String> {
 }
 
 impl crate::model::State {
+    pub(crate) fn modal_choice(&mut self, index: usize, option: usize) -> Vec<Effect> {
+        let Some(ModalState::Editor(editor)) = self.modal.as_mut() else {
+            return vec![Effect::Redraw];
+        };
+        if !matches!(editor.target, EditorTarget::Params { .. }) {
+            return vec![Effect::Redraw];
+        }
+        let Some(field) = editor.fields.get_mut(index) else {
+            return vec![Effect::Redraw];
+        };
+        let text = match field.kind {
+            crate::binding::FieldKind::Bool if field.key == "clear" => {
+                if option == usize::MAX {
+                    String::new()
+                } else {
+                    "on".to_string()
+                }
+            }
+            crate::binding::FieldKind::Bool => match option {
+                0 => "on".to_string(),
+                1 => "off".to_string(),
+                _ => String::new(),
+            },
+            crate::binding::FieldKind::Enum => {
+                if option == usize::MAX {
+                    String::new()
+                } else {
+                    field.choices.get(option).cloned().unwrap_or_default()
+                }
+            }
+            _ => return vec![Effect::Redraw],
+        };
+        field.text = text;
+        field.caret = field.text.chars().count();
+        editor.focus = index;
+        editor.scroll_focus = Some(index);
+        editor.error = None;
+        self.focus = Some(Hit::ModalField(index));
+        self.focus_visible = true;
+        vec![Effect::Redraw]
+    }
+
+    pub(crate) fn modal_clear_field(&mut self, index: usize) -> Vec<Effect> {
+        let Some(ModalState::Editor(editor)) = self.modal.as_mut() else {
+            return vec![Effect::Redraw];
+        };
+        if !matches!(editor.target, EditorTarget::Params { .. }) {
+            return vec![Effect::Redraw];
+        }
+        let Some(field) = editor.fields.get_mut(index) else {
+            return vec![Effect::Redraw];
+        };
+        if field.optional || field.nullable {
+            field.text.clear();
+            field.caret = 0;
+            editor.focus = index;
+            editor.error = None;
+            self.focus = Some(Hit::ModalField(index));
+            self.focus_visible = true;
+        }
+        vec![Effect::Redraw]
+    }
+
+    pub(crate) fn modal_step(&mut self, index: usize, direction: i8) -> Vec<Effect> {
+        let Some(ModalState::Editor(editor)) = self.modal.as_mut() else {
+            return vec![Effect::Redraw];
+        };
+        if !matches!(editor.target, EditorTarget::Params { .. }) {
+            return vec![Effect::Redraw];
+        }
+        let Some(field) = editor.fields.get_mut(index) else {
+            return vec![Effect::Redraw];
+        };
+        if field.kind != crate::binding::FieldKind::Number {
+            return vec![Effect::Redraw];
+        }
+        let step = field.step.unwrap_or(1.0);
+        let current = field.text.trim().parse::<f64>().ok();
+        let next = match current {
+            Some(value) => value + f64::from(direction) * step,
+            None if direction > 0 => field.min.unwrap_or(0.0),
+            None => field.max.unwrap_or(0.0),
+        };
+        let mut next = next;
+        if let Some(min) = field.min {
+            next = next.max(min);
+        }
+        if let Some(max) = field.max {
+            next = next.min(max);
+        }
+        field.text = format_number(next, field.precision);
+        field.caret = field.text.chars().count();
+        editor.focus = index;
+        editor.scroll_focus = Some(index);
+        editor.error = None;
+        self.focus = Some(Hit::ModalField(index));
+        self.focus_visible = true;
+        vec![Effect::Redraw]
+    }
+
+    pub(crate) fn modal_cycle_choice(&mut self, index: usize, direction: i8) -> Vec<Effect> {
+        let Some(ModalState::Editor(editor)) = self.modal.as_ref() else {
+            return vec![Effect::Redraw];
+        };
+        let Some(field) = editor.fields.get(index) else {
+            return vec![Effect::Redraw];
+        };
+        let options: Vec<String> = match field.kind {
+            crate::binding::FieldKind::Enum => field.choices.clone(),
+            crate::binding::FieldKind::Bool if field.key == "clear" => vec!["on".into()],
+            crate::binding::FieldKind::Bool => vec!["on".into(), "off".into()],
+            _ => return vec![Effect::Redraw],
+        };
+        let current = if field.text.trim().is_empty() {
+            None
+        } else if field.kind == crate::binding::FieldKind::Bool && field.key != "clear" {
+            match field.text.as_str() {
+                "on" | "true" => Some("on"),
+                "off" | "false" => Some("off"),
+                _ => None,
+            }
+        } else {
+            Some(field.text.as_str())
+        };
+        let mut options: Vec<Option<String>> = options.into_iter().map(Some).collect();
+        if field.optional || field.nullable {
+            options.push(None);
+        }
+        let current_pos = options
+            .iter()
+            .position(|option| match (option.as_deref(), current) {
+                (Some(a), Some(b)) => a == b,
+                (None, None) => true,
+                _ => false,
+            });
+        let len = options.len();
+        if len == 0 {
+            return vec![Effect::Redraw];
+        }
+        let next_pos = match current_pos {
+            Some(pos) => {
+                if direction > 0 {
+                    (pos + 1) % len
+                } else {
+                    (pos + len - 1) % len
+                }
+            }
+            None => {
+                if direction > 0 {
+                    0
+                } else {
+                    len - 1
+                }
+            }
+        };
+        let text = options[next_pos].clone().unwrap_or_default();
+        let Some(ModalState::Editor(editor)) = self.modal.as_mut() else {
+            return vec![Effect::Redraw];
+        };
+        if let Some(field) = editor.fields.get_mut(index) {
+            field.text = text;
+            field.caret = field.text.chars().count();
+            editor.focus = index;
+            editor.error = None;
+            self.focus = Some(Hit::ModalField(index));
+            self.focus_visible = true;
+        }
+        vec![Effect::Redraw]
+    }
+
     fn close_editor_modal(&mut self) {
         self.modal = None;
         self.restore_focus();
@@ -669,6 +918,44 @@ impl crate::model::State {
             .cloned()
         {
             fill_editor_from_value(&mut editor, &existing);
+        }
+        self.focus_restore = self.focus;
+        self.focus = Some(Hit::ModalField(0));
+        self.focus_visible = true;
+        self.modal = Some(ModalState::Editor(editor));
+        vec![Effect::Redraw]
+    }
+
+    pub fn open_action_params_editor(&mut self, action: &str) -> Vec<Effect> {
+        let Some(view) = self.action(action).cloned() else {
+            return self.fail_local_public(format!("{action} is unavailable"));
+        };
+        const ORDER: [&str; 14] = [
+            "mode",
+            "tracking_profile",
+            "focus_mode",
+            "focus_region",
+            "exposure_mode",
+            "exposure_region",
+            "exposure_compensation",
+            "white_balance_auto",
+            "white_balance_temperature",
+            "contrast",
+            "saturation",
+            "sharpness",
+            "hue",
+            "clear",
+        ];
+        let mut editor = EditorState::for_params(
+            action,
+            ORDER
+                .iter()
+                .filter_map(|name| view.params.get(*name).map(|p| (*name, p))),
+            "Preset recall settings",
+            "Set the tracking mode and picture settings applied when this preset is recalled. Blank picture fields are not set.",
+        );
+        if let Some(existing) = self.action_drafts.get(action).cloned() {
+            fill_editor_from_value(&mut editor, &Value::Object(existing.into_iter().collect()));
         }
         self.focus_restore = self.focus;
         self.focus = Some(Hit::ModalField(0));
@@ -768,6 +1055,55 @@ impl crate::model::State {
                     }
                 }
             }
+            EditorTarget::Params { action } => {
+                let Some(view) = self.action(action).cloned() else {
+                    self.close_editor_modal();
+                    return vec![Effect::Redraw];
+                };
+                let form: BTreeMap<String, Value> = match value {
+                    Some(Value::Object(map)) => map.into_iter().collect(),
+                    Some(other) => {
+                        if let Some(ModalState::Editor(active)) = self.modal.as_mut() {
+                            active.error = Some(format!("expected parameters, got {other}"));
+                        }
+                        return vec![Effect::Redraw];
+                    }
+                    None => BTreeMap::new(),
+                };
+                let previous = self.action_drafts.get(action).cloned().unwrap_or_default();
+                let mut drafts = previous.clone();
+                for field in &editor.fields {
+                    drafts.remove(&field.key);
+                }
+                for (key, value) in &form {
+                    drafts.insert(key.clone(), value.clone());
+                }
+                match build_action_params(action, &drafts, &view.params) {
+                    Ok(value) => {
+                        let mut stored = previous;
+                        for field in &editor.fields {
+                            if let Some(v) = value.get(&field.key) {
+                                stored.insert(field.key.clone(), v.clone());
+                            } else {
+                                stored.remove(&field.key);
+                            }
+                        }
+                        self.action_drafts.insert(action.clone(), stored);
+                        self.close_editor_modal();
+                        if let Some(effects) = self.card_editor_committed(action, "params") {
+                            return effects;
+                        }
+                        vec![Effect::Redraw]
+                    }
+                    Err(message) => {
+                        self.action_drafts.insert(action.clone(), previous);
+                        if let Some(ModalState::Editor(active)) = self.modal.as_mut() {
+                            active.error = Some(message);
+                        }
+                        vec![Effect::Redraw]
+                    }
+                }
+            }
         }
     }
 
@@ -807,6 +1143,9 @@ fn fill_editor_from_value(editor: &mut EditorState, value: &Value) {
                     Value::Number(number) => {
                         format_number(number.as_f64().unwrap_or(0.0), field.precision)
                     }
+                    Value::String(text) => text.clone(),
+                    Value::Bool(flag) => flag.to_string(),
+                    Value::Null => String::new(),
                     other => other.to_string(),
                 };
                 field.caret = field.text.chars().count();

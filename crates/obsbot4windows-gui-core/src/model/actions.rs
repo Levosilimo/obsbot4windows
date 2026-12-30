@@ -310,7 +310,10 @@ impl State {
             | Hit::CardSetMode(_, _)
             | Hit::CardThumbnail(_, _)
             | Hit::CardClearThumbnails
-            | Hit::CardAdvancedToggle => return self.apply_panel_hit(hit),
+            | Hit::CardAdvancedToggle
+            | Hit::ModalChoice(_, _)
+            | Hit::ModalStep(_, _)
+            | Hit::ModalClearField(_) => return self.apply_panel_hit(hit),
         }
         vec![Effect::Redraw]
     }

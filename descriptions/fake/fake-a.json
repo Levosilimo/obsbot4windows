@@ -1848,8 +1848,122 @@
       "asleep": "ignored"
     },
     "preset.set_mode": {
-      "label": "Set the tracking mode a preset applies on recall",
+      "label": "Set a preset's recall actions",
       "params": {
+        "clear": {
+          "type": "bool",
+          "label": "Clear picture settings on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "optional": true
+        },
+        "contrast": {
+          "type": "number",
+          "label": "Contrast on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "precision": 1,
+          "optional": true
+        },
+        "exposure_compensation": {
+          "type": "number",
+          "label": "Exposure compensation on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 18,
+          "step": 1,
+          "precision": 1,
+          "optional": true
+        },
+        "exposure_mode": {
+          "type": "enum",
+          "label": "Exposure on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "values": [
+            "auto",
+            "manual"
+          ],
+          "writable": [
+            "auto"
+          ],
+          "optional": true
+        },
+        "exposure_region": {
+          "type": "enum",
+          "label": "Exposure metering on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "values": [
+            "face",
+            "global"
+          ],
+          "writable": [
+            "face",
+            "global"
+          ],
+          "optional": true
+        },
+        "focus_mode": {
+          "type": "enum",
+          "label": "Focus on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "values": [
+            "continuous",
+            "manual"
+          ],
+          "writable": [
+            "continuous"
+          ],
+          "optional": true
+        },
+        "focus_region": {
+          "type": "enum",
+          "label": "Focus region on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "values": [
+            "face",
+            "global"
+          ],
+          "writable": [
+            "face",
+            "global"
+          ],
+          "optional": true
+        },
+        "hue": {
+          "type": "number",
+          "label": "Hue on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "precision": 1,
+          "optional": true
+        },
         "mode": {
           "type": "enum",
           "label": "Tracking mode applied on recall (cannot be read back)",
@@ -1878,6 +1992,32 @@
             "keep"
           ]
         },
+        "saturation": {
+          "type": "number",
+          "label": "Saturation on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "precision": 1,
+          "optional": true
+        },
+        "sharpness": {
+          "type": "number",
+          "label": "Sharpness on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 0,
+          "max": 100,
+          "step": 1,
+          "precision": 1,
+          "optional": true
+        },
         "slot": {
           "type": "number",
           "label": "Preset slot",
@@ -1888,6 +2028,46 @@
           "min": 0,
           "max": 2,
           "step": 1
+        },
+        "tracking_profile": {
+          "type": "enum",
+          "label": "Tracking profile on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "values": [
+            "standard",
+            "sport"
+          ],
+          "writable": [
+            "standard",
+            "sport"
+          ],
+          "optional": true
+        },
+        "white_balance_auto": {
+          "type": "bool",
+          "label": "Automatic white balance on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "optional": true
+        },
+        "white_balance_temperature": {
+          "type": "number",
+          "label": "White balance temperature on recall",
+          "readonly": false,
+          "nullable": false,
+          "readback": true,
+          "no_effect": false,
+          "min": 2000,
+          "max": 10000,
+          "step": 100,
+          "unit": "K",
+          "precision": 1,
+          "optional": true
         }
       },
       "asleep": "unknown"

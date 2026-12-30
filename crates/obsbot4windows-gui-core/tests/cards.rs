@@ -494,6 +494,125 @@ fn rename_delete_and_mode_confirmations_produce_readback_outcomes() {
 }
 
 #[test]
+fn more_settings_editor_sends_picture_settings_and_summarizes_the_card() {
+    let mut state = default_state();
+    state.card_modes.insert("preset:0".into(), "normal".into());
+    state.activate_hit(Hit::CardSetMode(CardKind::Preset, 0));
+    assert!(matches!(state.modal, Some(ModalState::Editor(_))));
+    state.activate_hit(Hit::ModalField(9));
+    state.set_editor_text("60".into());
+    state.editor_commit();
+    let Some(ModalState::Confirm { details, .. }) = state.modal.clone() else {
+        panic!("expected confirmation");
+    };
+    assert!(details.iter().any(|d| d.contains("contrast 60")));
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    let cmd = command(&effects);
+    let UiCommand::Act { action, params } = cmd.clone() else {
+        panic!("expected act");
+    };
+    assert_eq!(action, "preset.set_mode");
+    assert_eq!(params["slot"], json!(0));
+    assert!(params["slot"].is_u64());
+    assert_eq!(params["mode"], json!("normal"));
+    assert_eq!(params["contrast"], json!(60));
+    assert!(params.get("threshold").is_none());
+    assert!(params.get("clear").is_none());
+    state.apply_command_finished(&cmd, Ok(()));
+    assert_eq!(
+        state.card_pictures.get("preset:0").map(String::as_str),
+        Some("contrast 60")
+    );
+    assert_eq!(
+        state.card_modes.get("preset:0").map(String::as_str),
+        Some("normal")
+    );
+}
+
+#[test]
+fn more_settings_scroll_reaches_clear_at_the_bottom() {
+    let mut state = default_state();
+    state.card_modes.insert("preset:0".into(), "normal".into());
+    state.activate_hit(Hit::CardSetMode(CardKind::Preset, 0));
+    render(&mut state);
+    let max_scroll = match &state.modal {
+        Some(ModalState::Editor(editor)) => editor.scroll_max,
+        _ => panic!("expected editor"),
+    };
+    assert!(max_scroll > 64.0, "max scroll was {max_scroll}");
+    let effects = state.scroll_by(max_scroll + 1000.0);
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Redraw))
+    );
+    let painter = render(&mut state);
+    assert!(
+        painter
+            .labels
+            .iter()
+            .any(|label| label.contains("Clear picture settings"))
+    );
+}
+
+#[test]
+fn more_settings_choice_chips_steppers_and_keyboard_cycle_fields() {
+    let mut state = default_state();
+    state.card_modes.insert("preset:0".into(), "normal".into());
+    state.activate_hit(Hit::CardSetMode(CardKind::Preset, 0));
+    let field_text = |state: &State, index: usize| -> String {
+        match &state.modal {
+            Some(ModalState::Editor(editor)) => editor.fields[index].text.clone(),
+            _ => panic!("expected editor"),
+        }
+    };
+    assert_eq!(field_text(&state, 0), "normal");
+    state.key_input(0x27);
+    assert_eq!(field_text(&state, 0), "upper_body");
+    let upper_body = match &state.modal {
+        Some(ModalState::Editor(editor)) => editor.fields[0]
+            .choices
+            .iter()
+            .position(|choice| choice == "upper_body")
+            .expect("upper_body choice"),
+        _ => panic!("expected editor"),
+    };
+    state.activate_hit(Hit::ModalChoice(0, upper_body));
+    assert_eq!(field_text(&state, 0), "upper_body");
+    state.activate_hit(Hit::ModalField(7));
+    state.activate_hit(Hit::ModalChoice(7, 1));
+    assert_eq!(field_text(&state, 7), "off");
+    state.activate_hit(Hit::ModalClearField(7));
+    assert_eq!(field_text(&state, 7), "");
+    state.activate_hit(Hit::ModalChoice(7, 1));
+    state.activate_hit(Hit::ModalField(9));
+    state.activate_hit(Hit::ModalStep(9, 1));
+    assert_eq!(field_text(&state, 9), "0");
+    state.activate_hit(Hit::ModalStep(9, 1));
+    assert_eq!(field_text(&state, 9), "1");
+    state.activate_hit(Hit::ModalClearField(9));
+    assert_eq!(field_text(&state, 9), "");
+    state.activate_hit(Hit::ModalField(9));
+    state.set_editor_text("60".into());
+    state.activate_hit(Hit::ModalField(2));
+    state.activate_hit(Hit::ModalChoice(2, 0));
+    state.activate_hit(Hit::ModalField(3));
+    state.activate_hit(Hit::ModalChoice(3, 0));
+    state.editor_commit();
+    let effects = state.activate_hit(Hit::ModalConfirm);
+    let cmd = command(&effects);
+    let UiCommand::Act { action, params } = cmd else {
+        panic!("expected act");
+    };
+    assert_eq!(action, "preset.set_mode");
+    assert_eq!(params["mode"], json!("upper_body"));
+    assert_eq!(params["focus_mode"], json!("continuous"));
+    assert_eq!(params["focus_region"], json!("face"));
+    assert_eq!(params["white_balance_auto"], json!(false));
+    assert_eq!(params["contrast"], json!(60));
+}
+
+#[test]
 fn recall_waits_for_settle_and_reports_reached_or_mismatch_with_numbers() {
     let mut state = default_state();
     state.set_clock_ms(1000);

@@ -15,15 +15,33 @@ use crate::models::tiny2lite::decode;
 use crate::models::tiny2lite::model::Memory;
 use crate::models::tiny2lite::plan::{FRAMED, GIMBAL, SHORT, TRACKING};
 use crate::models::tiny2lite::presets::{self, MAX_ZOOM, Pose};
-use crate::models::tiny2lite::{transfer, write};
+use crate::models::tiny2lite::{settings_block, transfer, write};
 use obsbot_proto::validate::Refusal;
-use obsbot_proto::{ErrorCode, Params, State};
+use obsbot_proto::{Description, ErrorCode, Params, State};
 use serde_json::{Value, json};
 use std::thread::sleep;
 use std::time::Instant;
 
 /// The speeds of `zoom.move` (field ledger: slow 10, medium 30, fast 50).
 pub const ZOOM_MOVE_SPEED: [(&str, i32); 3] = [("slow", 10), ("medium", 30), ("fast", 50)];
+
+/// The picture-setting action params of `preset.set_mode` and their shared settings-block
+/// leaf names, in block order.
+pub const PRESET_PICTURE_PARAMS: [(&str, &str); 10] = [
+    ("tracking_profile", "power_on.settings.tracking.profile"),
+    ("focus_mode", "power_on.settings.focus.mode"),
+    ("focus_region", "power_on.settings.focus.region"),
+    ("exposure_mode", "power_on.settings.exposure.mode"),
+    ("exposure_region", "power_on.settings.exposure.region"),
+    (
+        "exposure_compensation",
+        "power_on.settings.exposure.compensation",
+    ),
+    ("contrast", "power_on.settings.image.contrast"),
+    ("saturation", "power_on.settings.image.saturation"),
+    ("sharpness", "power_on.settings.image.sharpness"),
+    ("hue", "power_on.settings.image.hue"),
+];
 
 /// The highest tilt a `gimbal.move` with `speed` is sent to (U-9, the rule of spec 9.3: the range
 /// narrowed to the measured one). Measured with a speed: tilt 80 arrives (#98); tilt 89 at
@@ -99,6 +117,45 @@ pub fn check(action: &str, params: &Params, state: &State) -> std::result::Resul
                         "the direction of a turn needs this flag, which is not read yet",
                     );
                 }
+            }
+        }
+        "preset.set_mode" => {
+            let picture_given = PRESET_PICTURE_PARAMS.iter().any(|(p, _)| has(p))
+                || has("white_balance_auto")
+                || has("white_balance_temperature");
+            if params.get("clear").and_then(Value::as_bool) == Some(true) && picture_given {
+                return refuse(
+                    ErrorCode::Conflict,
+                    "clear",
+                    "clear cannot be combined with picture settings",
+                );
+            }
+            if has("focus_region")
+                && params.get("focus_mode").and_then(Value::as_str) != Some("continuous")
+            {
+                return refuse(
+                    ErrorCode::Conflict,
+                    "focus_region",
+                    "focus_region requires focus_mode = continuous",
+                );
+            }
+            if (has("exposure_region") || has("exposure_compensation"))
+                && params.get("exposure_mode").and_then(Value::as_str) != Some("auto")
+            {
+                return refuse(
+                    ErrorCode::Conflict,
+                    "exposure_region",
+                    "exposure_region and exposure_compensation require exposure_mode = auto",
+                );
+            }
+            if has("white_balance_temperature")
+                && params.get("white_balance_auto").and_then(Value::as_bool) != Some(false)
+            {
+                return refuse(
+                    ErrorCode::Conflict,
+                    "white_balance_temperature",
+                    "white_balance_temperature requires white_balance_auto = false",
+                );
             }
         }
         _ => {}
@@ -275,6 +332,7 @@ fn start_pose(
 pub fn act(
     link: &mut Link,
     memory: &mut Memory,
+    desc: &Description,
     action: &str,
     params: &Params,
     state: &State,
@@ -373,7 +431,73 @@ pub fn act(
             // one frame, no reply from the camera (measured 2026-12-04): `send` waits for none
             let slot = u8_param(action, params, "slot")?;
             let byte = mode_param(action, params)?;
-            let f = built(presets::actions(slot, byte, link.seq()))?;
+            let picture_given = PRESET_PICTURE_PARAMS
+                .iter()
+                .any(|(p, _)| params.contains_key(*p))
+                || params.contains_key("white_balance_auto")
+                || params.contains_key("white_balance_temperature");
+            let block = if params.get("clear").and_then(Value::as_bool) == Some(true)
+                || !picture_given
+            {
+                settings_block::preset_base(byte)
+            } else {
+                let mut block = settings_block::preset_base(byte);
+                let mut patch = Vec::new();
+                for (param, leaf) in PRESET_PICTURE_PARAMS {
+                    if let Some(v) = params.get(param) {
+                        patch.extend(settings_block::start_setting(leaf, v)?);
+                    }
+                }
+                if let Some(auto) = params.get("white_balance_auto").and_then(Value::as_bool) {
+                    let temperature = if auto {
+                        None
+                    } else {
+                        let from =
+                            |v: Option<&Value>| v.and_then(Value::as_f64).map(|x| x.round() as u16);
+                        Some(
+                            from(params.get("white_balance_temperature"))
+                                .or_else(|| {
+                                    from(memory.live.get("image.white_balance.temperature"))
+                                })
+                                .or_else(|| from(state.at("image.white_balance.temperature")))
+                                .or_else(|| {
+                                    from(
+                                        desc.settings
+                                            .get("image.white_balance.temperature")
+                                            .and_then(|s| s.default.as_ref()),
+                                    )
+                                })
+                                .unwrap_or(5000),
+                        )
+                    };
+                    patch.extend(settings_block::white_balance_patch(auto, temperature));
+                }
+                settings_block::patch(&mut block, &patch).ok_or_else(|| {
+                    CameraError::Io("not sent: preset picture settings outside the block".into())
+                })?;
+                let mut fill = Vec::new();
+                for (param, leaf) in [
+                    ("focus_mode", "power_on.settings.focus.mode"),
+                    ("exposure_mode", "power_on.settings.exposure.mode"),
+                ] {
+                    if let Some(v) = params.get(param) {
+                        fill.extend(settings_block::whole_group(
+                            desc,
+                            &memory.live,
+                            leaf,
+                            v,
+                            &block,
+                            &patch,
+                        )?);
+                    }
+                }
+                patch.extend(fill);
+                settings_block::patch(&mut block, &patch).ok_or_else(|| {
+                    CameraError::Io("not sent: preset picture settings outside the block".into())
+                })?;
+                block
+            };
+            let f = built(presets::actions_with_block(slot, block, link.seq()))?;
             send(link, f)?;
         }
         "preset.recall" => {

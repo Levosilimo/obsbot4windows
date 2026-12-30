@@ -42,7 +42,14 @@ _obsbot4linux_values() {
     'power_on.settings.tracking.profile') reply=(null sport standard) ;;
     'power_on.start.mode') reply=(normal unset upper_body) ;;
     'preset.save mode') reply=(close_up group headless lower_body normal static upper_body) ;;
+    'preset.set_mode clear') reply=(false off on true) ;;
+    'preset.set_mode exposure_mode') reply=(auto) ;;
+    'preset.set_mode exposure_region') reply=(face global) ;;
+    'preset.set_mode focus_mode') reply=(continuous) ;;
+    'preset.set_mode focus_region') reply=(face global) ;;
     'preset.set_mode mode') reply=(close_up group headless keep lower_body normal static upper_body) ;;
+    'preset.set_mode tracking_profile') reply=(sport standard) ;;
+    'preset.set_mode white_balance_auto') reply=(false off on true) ;;
     'sleep.auto.enabled') reply=(false off on true) ;;
     'sleep.background') reply=(black image) ;;
     'sleep.background_mirror') reply=(false off on true) ;;
@@ -68,7 +75,7 @@ _obsbot4linux_params() {
     'preset.recall') reply=(slot= speed=) ;;
     'preset.rename') reply=(name= slot=) ;;
     'preset.save') reply=(mode= name= pose= slot=) ;;
-    'preset.set_mode') reply=(mode= slot=) ;;
+    'preset.set_mode') reply=(clear= contrast= exposure_compensation= exposure_mode= exposure_region= focus_mode= focus_region= hue= mode= saturation= sharpness= slot= tracking_profile= white_balance_auto= white_balance_temperature=) ;;
     'sleep.background.download') reply=(path= slot=) ;;
     'sleep.background.upload') reply=(path= slot=) ;;
     'view.delete') reply=(id=) ;;

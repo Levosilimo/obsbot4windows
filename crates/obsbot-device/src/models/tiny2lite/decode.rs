@@ -14,6 +14,9 @@
 
 use crate::contract::OnAir;
 use crate::models::tiny2lite::presets::{self, Pose};
+pub use crate::models::tiny2lite::settings_block::{
+    REGION, START_EXPOSURE, START_FOCUS, START_IMAGE, START_PROFILE, start, start_settings,
+};
 use obsbot_proto::Usb;
 use obsbot_proto::Values;
 use obsbot_proto::values::{number, raw, rounded};
@@ -65,9 +68,6 @@ pub const NOISE_REDUCTION: [(&str, u8); 4] =
     [("off", 0), ("weak", 1), ("medium", 2), ("strong", 3)];
 /// `exposure.anti_flicker`: UVC power line frequency 0–2, status 0x03 (a 3 reads `raw:3`, U-25).
 pub const ANTI_FLICKER: [(&str, u8); 3] = [("off", 0), ("50hz", 1), ("60hz", 2)];
-/// `exposure.region` (short `03 01 <v>`, status 0x07) and `focus.region` (framed `0x3602`,
-/// status 0x0d).
-pub const REGION: [(&str, u8); 2] = [("global", 0), ("face", 1)];
 /// `sleep.background`: short `0e 02 00 <v>`, status 0x1b (`own_image` only reads).
 pub const SLEEP_BACKGROUND: [(&str, u8); 3] = [("black", 0), ("image", 1), ("own_image", 3)];
 /// `hand.side`: framed `0x2244`, `0x0104` byte 2.
@@ -85,50 +85,6 @@ pub const START_MODE: [(&str, u8); 4] = [
     ("close_up", 0x02),
     ("unset", 0xfe),
 ];
-/// `power_on.settings.tracking.profile`: block byte 1. Not the live encoding of
-/// `tracking.profile` (there sport is 2): the block has no headroom, and sport is 1 (capture
-/// 08b: 0; measured 2026-12-05: 1 applied as sport at power-on).
-pub const START_PROFILE: [(&str, u8); 2] = [("standard", 0), ("sport", 1)];
-/// `power_on.settings.focus.mode`: block byte 2 (1 continuous: capture 08b, measured
-/// 2026-12-05; 0 manual focus at bytes 4-5: Inferred, read name only, never measured).
-pub const START_FOCUS: [(&str, u8); 2] = [("manual", 0), ("continuous", 1)];
-/// `power_on.settings.exposure.mode`: block byte 6 (1 auto: capture 08b, measured 2026-12-05;
-/// 0 manual exposure at bytes 9-12: Inferred, read name only, never measured).
-pub const START_EXPOSURE: [(&str, u8); 2] = [("manual", 0), ("auto", 1)];
-/// The bytes of the initial-state block that hold the start picture settings (#89), as the
-/// camera's handler reads them: a group's first byte `ff` is "not set".
-pub mod start {
-    pub const PROFILE: usize = 1;
-    pub const FOCUS: usize = 2;
-    pub const FOCUS_REGION: usize = 3;
-    pub const EXPOSURE: usize = 6;
-    pub const EXPOSURE_REGION: usize = 7;
-    pub const COMPENSATION: usize = 8;
-    pub const WHITE_BALANCE: usize = 13;
-    pub const TEMPERATURE: usize = 14;
-    /// contrast, saturation, sharpness, hue, one byte each
-    pub const IMAGE: usize = 20;
-    /// "not set" of every group but the exposure compensation
-    pub const UNSET: u8 = 0xff;
-    /// "not set" of the exposure compensation (byte 8)
-    pub const UNSET_COMPENSATION: u8 = 0x80;
-    /// byte 13: the manual white balance (the temperature at bytes 14-15 applies)
-    pub const WB_MANUAL: u8 = 5;
-    /// byte 13: the automatic white balance (Inferred, read name only: never measured)
-    pub const WB_AUTO: u8 = 0;
-    /// the highest exposure compensation (the live leaf's range, 0..18)
-    pub const COMPENSATION_MAX: u8 = 18;
-    /// the highest contrast, saturation, sharpness and hue the handler takes
-    pub const IMAGE_MAX: u8 = 100;
-}
-/// The four image leaves of the start picture settings, in block order from [`start::IMAGE`].
-pub const START_IMAGE: [&str; 4] = [
-    "power_on.settings.image.contrast",
-    "power_on.settings.image.saturation",
-    "power_on.settings.image.sharpness",
-    "power_on.settings.image.hue",
-];
-
 /// The name of `v` in `table`, else `raw:<v>`.
 pub fn named(table: &[(&str, u8)], v: u8) -> Value {
     table
@@ -504,96 +460,6 @@ pub fn power_on(source: &[u8], block: &[u8]) -> Option<Values> {
     v.insert("power_on.start.mode".into(), named(&START_MODE, block[0]));
     v.extend(start_settings(block));
     Some(v)
-}
-
-/// A byte of the block that is "not set" at `ff`, else its name in `table`.
-fn unset_or(table: &[(&str, u8)], b: u8) -> Value {
-    if b == start::UNSET {
-        Value::Null
-    } else {
-        named(table, b)
-    }
-}
-
-/// A number byte of the block: `ff` not set, up to `max` the number, else `raw:<n>`.
-fn unset_or_number(b: u8, max: u8) -> Value {
-    match b {
-        start::UNSET => Value::Null,
-        n if n <= max => number(f64::from(n)),
-        other => raw(i64::from(other)),
-    }
-}
-
-/// The start picture settings (`power_on.settings.*`, #89) from the initial-state block (at
-/// least 24 bytes), each `null` while not set. A value the camera only reads under another
-/// byte is `null` without it, as the camera's handler skips it: the focus region needs the
-/// continuous focus (byte 2 = 1), the exposure region and compensation the automatic exposure
-/// (byte 6 = 1), the temperature the manual white balance (byte 13 = 5).
-pub fn start_settings(block: &[u8]) -> Values {
-    use start::*;
-    let mut v = Values::new();
-    let mut put = |path: &str, value: Value| {
-        v.insert(path.to_string(), value);
-    };
-    put(
-        "power_on.settings.tracking.profile",
-        unset_or(&START_PROFILE, block[PROFILE]),
-    );
-    put(
-        "power_on.settings.focus.mode",
-        unset_or(&START_FOCUS, block[FOCUS]),
-    );
-    put(
-        "power_on.settings.focus.region",
-        if block[FOCUS] == 1 {
-            named(&REGION, block[FOCUS_REGION])
-        } else {
-            Value::Null
-        },
-    );
-    put(
-        "power_on.settings.exposure.mode",
-        unset_or(&START_EXPOSURE, block[EXPOSURE]),
-    );
-    let auto_exposure = block[EXPOSURE] == 1;
-    put(
-        "power_on.settings.exposure.region",
-        if auto_exposure {
-            named(&REGION, block[EXPOSURE_REGION])
-        } else {
-            Value::Null
-        },
-    );
-    put(
-        "power_on.settings.exposure.compensation",
-        if auto_exposure {
-            unset_or_number(block[COMPENSATION], COMPENSATION_MAX)
-        } else {
-            Value::Null
-        },
-    );
-    put(
-        "power_on.settings.image.white_balance.auto",
-        match block[WHITE_BALANCE] {
-            UNSET => Value::Null,
-            WB_AUTO => Value::Bool(true),
-            WB_MANUAL => Value::Bool(false),
-            other => raw(i64::from(other)),
-        },
-    );
-    put(
-        "power_on.settings.image.white_balance.temperature",
-        if block[WHITE_BALANCE] == WB_MANUAL {
-            let k = u16::from_le_bytes([block[TEMPERATURE], block[TEMPERATURE + 1]]);
-            number(f64::from(k))
-        } else {
-            Value::Null
-        },
-    );
-    for (i, leaf) in START_IMAGE.iter().enumerate() {
-        put(leaf, unset_or_number(block[IMAGE + i], IMAGE_MAX));
-    }
-    v
 }
 
 /// One item of `views` from the answers to `0x1504` (name) and `0x1444` (pose) for `id`.

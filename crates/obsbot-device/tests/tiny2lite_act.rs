@@ -346,6 +346,86 @@ fn a_preset_mode_is_one_actions_frame_for_its_slot() {
 }
 
 #[test]
+fn a_preset_actions_block_carries_the_picture_settings() {
+    let settings = json!({
+        "slot": 0,
+        "mode": "upper_body",
+        "tracking_profile": "sport",
+        "focus_mode": "continuous",
+        "focus_region": "global",
+        "exposure_mode": "auto",
+        "exposure_region": "face",
+        "exposure_compensation": 12,
+        "contrast": 60,
+        "saturation": 40,
+        "sharpness": 70,
+        "hue": 45
+    });
+    let (_, frames, data) = run("preset.set_mode", settings, &state());
+    assert_eq!(frames, [framed(0x3d84)]);
+    let mut want = block(0, 0x01);
+    want[4 + 1] = 1;
+    want[4 + 2] = 1;
+    want[4 + 3] = 0;
+    want[4 + 6] = 1;
+    want[4 + 7] = 1;
+    want[4 + 8] = 12;
+    want[4 + 20] = 60;
+    want[4 + 21] = 40;
+    want[4 + 22] = 70;
+    want[4 + 23] = 45;
+    assert_eq!(data, [want]);
+}
+
+#[test]
+fn a_preset_actions_block_encodes_white_balance_and_clear() {
+    let (_, _, data) = run(
+        "preset.set_mode",
+        json!({"slot": 0, "mode": "normal", "white_balance_auto": false, "white_balance_temperature": 4000}),
+        &state(),
+    );
+    let mut want = block(0, 0x00);
+    want[4 + 13] = 5;
+    want[4 + 14] = 0xa0;
+    want[4 + 15] = 0x0f;
+    assert_eq!(data, [want]);
+    let (_, _, cleared) = run(
+        "preset.set_mode",
+        json!({"slot": 0, "mode": "normal", "clear": true}),
+        &state(),
+    );
+    assert_eq!(cleared, [block(0, 0x00)]);
+}
+
+#[test]
+fn a_preset_actions_block_refuses_conflicting_picture_params() {
+    let cam = model(recorded()).0;
+    let refused = |p: Value, path: &str| {
+        let err = cam
+            .check("preset.set_mode", &params(p), &state())
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Conflict);
+        assert_eq!(err.path.as_deref(), Some(path));
+    };
+    refused(
+        json!({"slot": 0, "mode": "normal", "clear": true, "contrast": 50}),
+        "clear",
+    );
+    refused(
+        json!({"slot": 0, "mode": "normal", "focus_region": "face"}),
+        "focus_region",
+    );
+    refused(
+        json!({"slot": 0, "mode": "normal", "exposure_compensation": 9}),
+        "exposure_region",
+    );
+    refused(
+        json!({"slot": 0, "mode": "normal", "white_balance_temperature": 4000}),
+        "white_balance_temperature",
+    );
+}
+
+#[test]
 fn a_preset_mode_is_refused_for_a_slot_that_holds_no_preset() {
     // the camera takes a write to a missing preset without a word and keeps nothing: the model
     // knows the list, so it refuses before any frame

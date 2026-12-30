@@ -676,12 +676,86 @@ pub fn description() -> Description {
         )
         .action(
             "preset.set_mode",
-            Action::new(
-                "Set the tracking mode a preset applies on recall",
-                Asleep::Unknown,
-            )
-            .param("slot", slot())
-            .param("mode", preset_mode(true)),
+            Action::new("Set a preset's recall actions", Asleep::Unknown)
+                .param("slot", slot())
+                .param("mode", preset_mode(true))
+                .param(
+                    "tracking_profile",
+                    Setting::enumeration("Tracking profile on recall", &["standard", "sport"])
+                        .optional(),
+                )
+                .param(
+                    "focus_mode",
+                    Setting::enumeration("Focus on recall", &["continuous", "manual"])
+                        .writable_only(&["continuous"])
+                        .optional(),
+                )
+                .param(
+                    "focus_region",
+                    Setting::enumeration("Focus region on recall", &["face", "global"]).optional(),
+                )
+                .param(
+                    "exposure_mode",
+                    Setting::enumeration("Exposure on recall", &["auto", "manual"])
+                        .writable_only(&["auto"])
+                        .optional(),
+                )
+                .param(
+                    "exposure_region",
+                    Setting::enumeration("Exposure metering on recall", &["face", "global"])
+                        .optional(),
+                )
+                .param(
+                    "exposure_compensation",
+                    Setting::number("Exposure compensation on recall", 0.0, 18.0)
+                        .step(1.0)
+                        .precision(1.0)
+                        .optional(),
+                )
+                .param(
+                    "white_balance_auto",
+                    Setting::boolean("Automatic white balance on recall").optional(),
+                )
+                .param(
+                    "white_balance_temperature",
+                    Setting::number("White balance temperature on recall", 2000.0, 10_000.0)
+                        .step(100.0)
+                        .unit(Unit::Kelvin)
+                        .precision(1.0)
+                        .optional(),
+                )
+                .param(
+                    "contrast",
+                    Setting::number("Contrast on recall", 0.0, 100.0)
+                        .step(1.0)
+                        .precision(1.0)
+                        .optional(),
+                )
+                .param(
+                    "saturation",
+                    Setting::number("Saturation on recall", 0.0, 100.0)
+                        .step(1.0)
+                        .precision(1.0)
+                        .optional(),
+                )
+                .param(
+                    "sharpness",
+                    Setting::number("Sharpness on recall", 0.0, 100.0)
+                        .step(1.0)
+                        .precision(1.0)
+                        .optional(),
+                )
+                .param(
+                    "hue",
+                    Setting::number("Hue on recall", 0.0, 100.0)
+                        .step(1.0)
+                        .precision(1.0)
+                        .optional(),
+                )
+                .param(
+                    "clear",
+                    Setting::boolean("Clear picture settings on recall").optional(),
+                ),
         )
         .action(
             "preset.recall",

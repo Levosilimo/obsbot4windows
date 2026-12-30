@@ -12,6 +12,7 @@ pub mod plan;
 pub mod presets;
 pub mod read;
 pub mod send_table;
+pub mod settings_block;
 pub mod transfer;
 pub mod v4l2;
 pub mod write;

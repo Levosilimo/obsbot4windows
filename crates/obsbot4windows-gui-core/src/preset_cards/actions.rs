@@ -18,6 +18,38 @@ pub fn card_mode_key(key: u32) -> String {
     format!("preset:{key}")
 }
 
+pub fn picture_summary(params: &Value) -> Option<String> {
+    const LABELS: [(&str, &str); 12] = [
+        ("tracking_profile", "tracking profile"),
+        ("focus_mode", "focus mode"),
+        ("focus_region", "focus region"),
+        ("exposure_mode", "exposure mode"),
+        ("exposure_region", "exposure region"),
+        ("exposure_compensation", "exposure compensation"),
+        ("white_balance_auto", "automatic white balance"),
+        ("white_balance_temperature", "white balance"),
+        ("contrast", "contrast"),
+        ("saturation", "saturation"),
+        ("sharpness", "sharpness"),
+        ("hue", "hue"),
+    ];
+    let mut parts = Vec::new();
+    if params.get("clear") == Some(&Value::Bool(true)) {
+        parts.push("clear picture settings".to_string());
+    }
+    for (key, label) in LABELS {
+        if let Some(value) = params.get(key) {
+            let text = match value {
+                Value::Bool(flag) => flag.to_string(),
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            parts.push(format!("{label} {text}"));
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
 pub fn card_mode_target(
     state: &crate::model::State,
     kind: CardKind,
@@ -184,12 +216,15 @@ impl crate::model::State {
         self.action_drafts.remove(action);
         let mut drafts = BTreeMap::new();
         drafts.insert(kind.key_param().into(), number(f64::from(key)));
-        if let Some(mode) = self.card_modes.get(&card_mode_key(key)) {
-            drafts.insert("mode".into(), Value::String(mode.clone()));
-        }
+        let mode = self
+            .card_modes
+            .get(&card_mode_key(key))
+            .cloned()
+            .unwrap_or_else(|| "keep".into());
+        drafts.insert("mode".into(), Value::String(mode));
         self.action_drafts.insert(action.into(), drafts);
         self.pending_card_editor = Some(CardEditorFlow::SetMode { kind, key });
-        self.open_param_editor(action, "mode")
+        self.open_action_params_editor(action)
     }
 
     pub fn open_card_delete(&mut self, kind: CardKind, key: u32) -> Vec<Effect> {
@@ -248,7 +283,7 @@ impl crate::model::State {
     }
 
     pub fn card_editor_committed(&mut self, action: &str, param: &str) -> Option<Vec<Effect>> {
-        if param != "name" && param != "mode" {
+        if param != "name" && param != "mode" && param != "params" {
             return None;
         }
         let flow = self.pending_card_editor.clone()?;
@@ -264,7 +299,8 @@ impl crate::model::State {
                 self.open_card_rename_confirm(kind, key)
             }
             CardEditorFlow::SetMode { kind, key }
-                if kind.set_mode_action() == Some(action) && param == "mode" =>
+                if kind.set_mode_action() == Some(action)
+                    && (param == "mode" || param == "params") =>
             {
                 self.pending_card_editor = None;
                 self.open_card_set_mode_confirm(kind, key)
@@ -459,19 +495,23 @@ impl crate::model::State {
                 params: value.clone(),
             },
         };
+        let mut details = vec![
+            format!("{}: {key}", kind.key_param()),
+            format!("Tracking mode on recall: {mode}"),
+        ];
+        if let Some(summary) = picture_summary(&value) {
+            details.push(format!("Picture settings on recall: {summary}"));
+        }
+        details.push("Recall settings are stored by the camera and cannot be read back.".into());
         self.show_card_confirm(
-            "Set preset tracking mode".into(),
+            "Preset recall settings".into(),
             format!(
-                "Set {} \"{}\" to apply tracking mode \"{mode}\" on recall?",
+                "Save the recall settings for {} \"{}\"?",
                 kind.singular().to_lowercase(),
                 card.display_name()
             ),
-            vec![
-                format!("{}: {key}", kind.key_param()),
-                "Mode is stored by the camera and cannot be read back.".into(),
-                "The next recall will report the live tracking mode as readback evidence.".into(),
-            ],
-            "Set mode",
+            details,
+            "Save settings",
             false,
             pending,
         )
@@ -606,6 +646,15 @@ impl crate::model::State {
                                 if let Some(mode) = &pending.target_mode {
                                     self.card_modes.insert(card_mode_key(slot), mode.clone());
                                 }
+                                let summary = match &pending.command {
+                                    UiCommand::Act { params, .. } => picture_summary(params),
+                                    _ => None,
+                                };
+                                if let Some(summary) = summary {
+                                    self.card_pictures.insert(card_mode_key(slot), summary);
+                                } else {
+                                    self.card_pictures.remove(&card_mode_key(slot));
+                                }
                             } else {
                                 status = CardOutcomeStatus::Mismatch;
                                 detail = format!(
@@ -713,6 +762,7 @@ impl crate::model::State {
                 );
                 if let Some(key) = key {
                     self.card_modes.remove(&card_mode_key(key));
+                    self.card_pictures.remove(&card_mode_key(key));
                     self.card_outcomes.remove(&outcome_key(kind, key));
                 }
             }
@@ -731,6 +781,17 @@ impl crate::model::State {
                         "preset {} will apply tracking mode \"{mode}\" on recall (mode cannot be read back)",
                         key + 1
                     );
+                }
+                let summary = match &pending.command {
+                    UiCommand::Act { params, .. } => picture_summary(params),
+                    _ => None,
+                };
+                if let Some(summary) = summary {
+                    self.card_pictures
+                        .insert(card_mode_key(key), summary.clone());
+                    detail.push_str(&format!(" · {summary}"));
+                } else {
+                    self.card_pictures.remove(&card_mode_key(key));
                 }
                 status = CardOutcomeStatus::ModeSet;
             }

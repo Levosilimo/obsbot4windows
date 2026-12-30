@@ -25,6 +25,7 @@ use windows::core::{PCWSTR, w};
 static ORIGINAL_EDIT_PROC: AtomicIsize = AtomicIsize::new(0);
 
 const EM_SETSEL: u32 = 0x00B1;
+const WM_MOUSEWHEEL: u32 = 0x020A;
 const EN_CHANGE: u32 = 0x0300;
 const VK_RETURN: u32 = 0x0D;
 const VK_ESCAPE: u32 = 0x1B;
@@ -338,6 +339,11 @@ unsafe extern "system" fn edit_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     unsafe {
+        if message == WM_MOUSEWHEEL {
+            let parent = GetParent(window).unwrap_or_default();
+            let _ = SendMessageW(parent, message, Some(wparam), Some(lparam));
+            return LRESULT(0);
+        }
         if message == WM_KEYDOWN {
             let key = wparam.0 as u32;
             if key == VK_RETURN || key == VK_ESCAPE || key == VK_TAB {

@@ -359,7 +359,7 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         Hit::CardDelete(kind, key) => {
             format!("Delete {} {}", kind.singular().to_lowercase(), key + 1)
         }
-        Hit::CardSetMode(_, key) => format!("Set tracking mode for preset {}", key + 1),
+        Hit::CardSetMode(_, key) => format!("More settings for preset {}", key + 1),
         Hit::CardThumbnail(kind, key) => format!(
             "Capture thumbnail for {} {}",
             kind.singular().to_lowercase(),
@@ -367,6 +367,58 @@ pub(crate) fn hit_name(state: &State, hit: Hit) -> String {
         ),
         Hit::CardClearThumbnails => "Clear cached thumbnails".into(),
         Hit::CardAdvancedToggle => "Toggle advanced actions".into(),
+        Hit::ModalChoice(index, option) => {
+            if let Some(ModalState::Editor(editor)) = &state.modal
+                && let Some(field) = editor.fields.get(index)
+            {
+                let choice = if option == usize::MAX {
+                    "Not set".to_string()
+                } else if field.kind == FieldKind::Bool {
+                    if field.key == "clear" {
+                        "Clear".to_string()
+                    } else if option == 0 {
+                        "On".to_string()
+                    } else {
+                        "Off".to_string()
+                    }
+                } else {
+                    field
+                        .choices
+                        .get(option)
+                        .map(|value| crate::views::modal::choice_label(value))
+                        .unwrap_or_else(|| "Choice".into())
+                };
+                format!("{}: {choice}", crate::views::modal::field_title(field))
+            } else {
+                "Choice".into()
+            }
+        }
+        Hit::ModalStep(index, direction) => {
+            let label = match &state.modal {
+                Some(ModalState::Editor(editor)) => editor
+                    .fields
+                    .get(index)
+                    .map(crate::views::modal::field_title)
+                    .unwrap_or_else(|| "Value".into()),
+                _ => "Value".into(),
+            };
+            if direction > 0 {
+                format!("Increase {label}")
+            } else {
+                format!("Decrease {label}")
+            }
+        }
+        Hit::ModalClearField(index) => {
+            let label = match &state.modal {
+                Some(ModalState::Editor(editor)) => editor
+                    .fields
+                    .get(index)
+                    .map(crate::views::modal::field_title)
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            format!("Clear {label}")
+        }
     }
 }
 
@@ -574,7 +626,7 @@ fn hit_role(state: &State, hit: Hit) -> Role {
     match hit {
         Hit::FieldToggle(_) | Hit::AutoZoom | Hit::JogToggle => Role::CheckBox,
         Hit::FieldChoice(_, _) | Hit::FrameRate(_) | Hit::TrackingMode(_) => Role::RadioButton,
-        Hit::ActionChoice(_, _, _) => Role::RadioButton,
+        Hit::ActionChoice(_, _, _) | Hit::ModalChoice(_, _) => Role::RadioButton,
         Hit::BrightnessSlider | Hit::GimbalPad => Role::Slider,
         Hit::DiagnosticsOpenLink(_) => Role::Link,
         Hit::ContextMenuItem(_) => Role::MenuItem,
@@ -664,6 +716,35 @@ fn hit_toggled(state: &State, hit: Hit) -> Option<bool> {
         Hit::OverlaySelect(target) => Some(state.overlay.target == target),
         Hit::SettingsScopeCommon => Some(!state.settings_scope_all),
         Hit::SettingsScopeAll => Some(state.settings_scope_all),
+        Hit::ModalChoice(index, option) => {
+            let Some(ModalState::Editor(editor)) = &state.modal else {
+                return None;
+            };
+            let field = editor.fields.get(index)?;
+            let selected = match field.kind {
+                FieldKind::Bool if field.key == "clear" => {
+                    if option == usize::MAX {
+                        field.text.trim().is_empty()
+                    } else {
+                        matches!(field.text.as_str(), "on" | "true")
+                    }
+                }
+                FieldKind::Bool => match option {
+                    0 => matches!(field.text.as_str(), "on" | "true"),
+                    1 => matches!(field.text.as_str(), "off" | "false"),
+                    _ => field.text.trim().is_empty(),
+                },
+                FieldKind::Enum => {
+                    if option == usize::MAX {
+                        field.text.trim().is_empty()
+                    } else {
+                        field.choices.get(option).is_some_and(|c| *c == field.text)
+                    }
+                }
+                _ => false,
+            };
+            Some(selected)
+        }
         _ => None,
     }
 }
@@ -712,7 +793,12 @@ fn controls_visible(state: &State, hit: Hit) -> bool {
             ),
             _ => matches!(
                 hit,
-                Hit::ModalConfirm | Hit::ModalCancel | Hit::ModalField(_)
+                Hit::ModalConfirm
+                    | Hit::ModalCancel
+                    | Hit::ModalField(_)
+                    | Hit::ModalChoice(_, _)
+                    | Hit::ModalStep(_, _)
+                    | Hit::ModalClearField(_)
             ),
         }
     } else {

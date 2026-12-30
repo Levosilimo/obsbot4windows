@@ -130,6 +130,7 @@ impl State {
             };
             if next < field_count {
                 editor.focus = next;
+                editor.scroll_focus = Some(next);
                 self.focus = Some(Hit::ModalField(next));
             } else if next == field_count {
                 self.focus = Some(Hit::ModalCancel);

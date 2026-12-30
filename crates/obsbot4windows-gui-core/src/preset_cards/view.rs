@@ -1,6 +1,6 @@
 use crate::model::{Hit, RectF};
 use crate::painter::{TextAlign, TextStyle};
-use crate::preset_cards::actions::card_mode_target;
+use crate::preset_cards::actions::{card_mode_key, card_mode_target};
 use crate::preset_cards::data::{CARD_THUMBNAIL_LIMIT, CardKind, StoredCard, parse_cards};
 use crate::preset_cards::types::{CardOutcome, CardOutcomeStatus};
 use crate::theme::{RADIUS_CARD, RADIUS_CONTROL};
@@ -225,11 +225,16 @@ fn draw_card(view: &mut View<'_>, rect: RectF, kind: CardKind, card: &StoredCard
         view.pal.text,
         TextAlign::Left,
     );
-    let mode_text = match card_mode_target(view.state, kind, card) {
+    let mut mode_text = match card_mode_target(view.state, kind, card) {
         Some(mode) if card.mode.is_some() => format!("Stored tracking mode: {mode}"),
         Some(mode) => format!("Tracking mode (local): {mode} · camera does not report it"),
         None => "Tracking mode: not reported by camera".into(),
     };
+    if kind == CardKind::Preset
+        && let Some(summary) = view.state.card_pictures.get(&card_mode_key(card.key))
+    {
+        mode_text.push_str(&format!(" · {summary}"));
+    }
     view.text(
         RectF::new(text_x, rect.y + 54.0, text_w, 18.0),
         &crate::model::abbreviate(&mode_text, 96),
@@ -272,7 +277,7 @@ fn draw_card(view: &mut View<'_>, rect: RectF, kind: CardKind, card: &StoredCard
     let recall_w = 82.0;
     let rename_w = 78.0;
     let delete_w = 72.0;
-    let set_mode_w = if kind == CardKind::Preset { 96.0 } else { 0.0 };
+    let set_mode_w = if kind == CardKind::Preset { 118.0 } else { 0.0 };
     let mut bx = rect.x + 12.0;
     view.button(
         Hit::CardRecall(kind, card.key),
@@ -303,7 +308,7 @@ fn draw_card(view: &mut View<'_>, rect: RectF, kind: CardKind, card: &StoredCard
         view.button(
             Hit::CardSetMode(kind, card.key),
             RectF::new(bx, button_y, set_mode_w, btn_h),
-            "Set mode",
+            "More settings…",
             false,
         );
         bx += set_mode_w + gap;

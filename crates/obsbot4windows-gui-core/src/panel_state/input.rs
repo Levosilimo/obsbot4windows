@@ -2,6 +2,14 @@ use super::*;
 
 impl State {
     pub fn scroll_by(&mut self, delta: f32) -> Vec<Effect> {
+        if let Some(ModalState::Editor(editor)) = self.modal.as_mut() {
+            let next = (editor.scroll + delta).clamp(0.0, editor.scroll_max.max(0.0));
+            if (next - editor.scroll).abs() > 0.01 {
+                editor.scroll = next;
+                return vec![Effect::Redraw];
+            }
+            return Vec::new();
+        }
         if self.profile_modal().is_some() {
             let lines = (delta / 24.0).round() as i32;
             if lines != 0 {
@@ -33,6 +41,10 @@ impl State {
     pub fn char_input(&mut self, ch: char) -> Vec<Effect> {
         if let Some(ModalState::Editor(editor)) = self.modal.as_mut()
             && self.focus == Some(Hit::ModalField(editor.focus))
+            && !(matches!(editor.target, crate::editor::EditorTarget::Params { .. })
+                && editor
+                    .focused()
+                    .is_some_and(|field| field.kind != crate::binding::FieldKind::Number))
             && let Some(field) = editor.focused_mut()
         {
             field.insert_char(ch);
@@ -69,6 +81,10 @@ impl State {
     pub fn paste_text(&mut self, text: &str) -> Vec<Effect> {
         if let Some(ModalState::Editor(editor)) = self.modal.as_mut()
             && self.focus == Some(Hit::ModalField(editor.focus))
+            && !(matches!(editor.target, crate::editor::EditorTarget::Params { .. })
+                && editor
+                    .focused()
+                    .is_some_and(|field| field.kind != crate::binding::FieldKind::Number))
             && let Some(field) = editor.focused_mut()
         {
             field.insert_text(text);
@@ -158,74 +174,111 @@ impl State {
                 }
                 _ => Vec::new(),
             },
-            Some(ModalState::Editor(mut editor)) => match key {
-                0x1B => self.cancel_modal(),
-                0x0D => {
-                    if self.focus == Some(Hit::ModalCancel) {
-                        self.cancel_modal()
-                    } else {
+            Some(ModalState::Editor(mut editor)) => {
+                if matches!(editor.target, crate::editor::EditorTarget::Params { .. })
+                    && matches!(key, 0x08 | 0x23 | 0x24 | 0x2E)
+                    && editor
+                        .focused()
+                        .is_some_and(|field| field.kind != crate::binding::FieldKind::Number)
+                {
+                    self.modal = Some(ModalState::Editor(editor));
+                    return vec![Effect::Redraw];
+                }
+                if matches!(editor.target, crate::editor::EditorTarget::Params { .. })
+                    && matches!(key, 0x25..=0x28)
+                    && editor.fields.get(editor.focus).is_some_and(|field| {
+                        matches!(
+                            field.kind,
+                            crate::binding::FieldKind::Bool | crate::binding::FieldKind::Enum
+                        )
+                    })
+                {
+                    let index = editor.focus;
+                    let direction = if key == 0x25 || key == 0x26 { -1 } else { 1 };
+                    self.modal = Some(ModalState::Editor(editor));
+                    return self.modal_cycle_choice(index, direction);
+                }
+                match key {
+                    0x1B => self.cancel_modal(),
+                    0x0D => {
+                        if self.focus == Some(Hit::ModalCancel) {
+                            self.cancel_modal()
+                        } else {
+                            self.modal = Some(ModalState::Editor(editor));
+                            self.editor_commit()
+                        }
+                    }
+                    0x20 if matches!(self.focus, Some(Hit::ModalConfirm | Hit::ModalCancel)) => {
+                        if self.focus == Some(Hit::ModalCancel) {
+                            self.cancel_modal()
+                        } else {
+                            self.modal = Some(ModalState::Editor(editor));
+                            self.editor_commit()
+                        }
+                    }
+                    0x09 => self.move_focus(shift),
+                    0x08 => {
+                        if let Some(field) = editor.focused_mut() {
+                            field.backspace();
+                        }
+                        editor.error = None;
                         self.modal = Some(ModalState::Editor(editor));
-                        self.editor_commit()
+                        vec![Effect::Redraw]
                     }
-                }
-                0x20 if matches!(self.focus, Some(Hit::ModalConfirm | Hit::ModalCancel)) => {
-                    if self.focus == Some(Hit::ModalCancel) {
-                        self.cancel_modal()
-                    } else {
+                    0x2E => {
+                        if let Some(field) = editor.focused_mut() {
+                            field.delete();
+                        }
+                        editor.error = None;
                         self.modal = Some(ModalState::Editor(editor));
-                        self.editor_commit()
+                        vec![Effect::Redraw]
+                    }
+                    0x25 => {
+                        if let Some(field) = editor.focused_mut() {
+                            field.move_left();
+                        }
+                        self.modal = Some(ModalState::Editor(editor));
+                        vec![Effect::Redraw]
+                    }
+                    0x27 => {
+                        if let Some(field) = editor.focused_mut() {
+                            field.move_right();
+                        }
+                        self.modal = Some(ModalState::Editor(editor));
+                        vec![Effect::Redraw]
+                    }
+                    0x24 => {
+                        if let Some(field) = editor.focused_mut() {
+                            field.home();
+                        }
+                        self.modal = Some(ModalState::Editor(editor));
+                        vec![Effect::Redraw]
+                    }
+                    0x23 => {
+                        if let Some(field) = editor.focused_mut() {
+                            field.end();
+                        }
+                        self.modal = Some(ModalState::Editor(editor));
+                        vec![Effect::Redraw]
+                    }
+                    0x21 => {
+                        let delta = -(editor.scroll_max / 4.0).max(64.0);
+                        editor.scroll = (editor.scroll + delta).max(0.0);
+                        self.modal = Some(ModalState::Editor(editor));
+                        vec![Effect::Redraw]
+                    }
+                    0x22 => {
+                        let delta = (editor.scroll_max / 4.0).max(64.0);
+                        editor.scroll = (editor.scroll + delta).min(editor.scroll_max);
+                        self.modal = Some(ModalState::Editor(editor));
+                        vec![Effect::Redraw]
+                    }
+                    _ => {
+                        self.modal = Some(ModalState::Editor(editor));
+                        vec![Effect::Redraw]
                     }
                 }
-                0x09 => self.move_focus(shift),
-                0x08 => {
-                    if let Some(field) = editor.focused_mut() {
-                        field.backspace();
-                    }
-                    editor.error = None;
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
-                0x2E => {
-                    if let Some(field) = editor.focused_mut() {
-                        field.delete();
-                    }
-                    editor.error = None;
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
-                0x25 => {
-                    if let Some(field) = editor.focused_mut() {
-                        field.move_left();
-                    }
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
-                0x27 => {
-                    if let Some(field) = editor.focused_mut() {
-                        field.move_right();
-                    }
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
-                0x24 => {
-                    if let Some(field) = editor.focused_mut() {
-                        field.home();
-                    }
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
-                0x23 => {
-                    if let Some(field) = editor.focused_mut() {
-                        field.end();
-                    }
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
-                _ => {
-                    self.modal = Some(ModalState::Editor(editor));
-                    vec![Effect::Redraw]
-                }
-            },
+            }
             Some(ModalState::Confirm { .. }) => match key {
                 0x0D | 0x20 => {
                     let focus = self.focus;

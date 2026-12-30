@@ -17,8 +17,8 @@ use crate::models::tiny2lite::decode::{self, byte_of};
 use crate::models::tiny2lite::model::Memory;
 use crate::models::tiny2lite::plan::{FRAMED, SHORT, TRACKING};
 use crate::models::tiny2lite::presets;
+pub use crate::models::tiny2lite::settings_block::{GROUPS, start_setting, whole_group};
 use obsbot_proto::Description;
-use obsbot_proto::validate::{Fit, check_value};
 use serde_json::Value;
 use std::thread::sleep;
 use std::time::Instant;
@@ -107,142 +107,6 @@ fn stored_area_max(link: &mut Link, leaf: &str, ctx: &Ctx) -> Result<f64> {
     let d = link.query(FRAMED, TRACKING, command, ctx)?;
     decode::f32_at(&d, word)
         .ok_or_else(|| CameraError::NoAnswer(format!("query {command:#06x}: no stored area bound")))
-}
-
-/// The bytes of the initial-state block that a start picture setting (#89) writes: (offset,
-/// byte) pairs, only that leaf's own bytes (a mode's write adds the rest of its group,
-/// [`whole_group`]). `null` writes the group's "not set": `ff`, and for the exposure group
-/// `ff` at byte 6 and `80` at byte 8 (capture 08). The tracking profile has the block's own
-/// encoding (sport is 1 there, 2 live), never the live encoder's. The white balance group is
-/// only cleared (`null`): a manual one at 5000 K made the camera apply none of the start
-/// settings (1.5.0-rc.2 check), so no value of it is written.
-pub fn start_setting(leaf: &str, v: &Value) -> Result<Vec<(usize, u8)>> {
-    use decode::start::*;
-    let enum_or_unset = |table: &[(&str, u8)], at: usize| -> Result<Vec<(usize, u8)>> {
-        if v.is_null() {
-            return Ok(vec![(at, UNSET)]);
-        }
-        Ok(vec![(at, byte(table, leaf, v)?)])
-    };
-    let small = |max: u8| -> Result<u8> {
-        u8::try_from(int(leaf, v)?)
-            .ok()
-            .filter(|n| *n <= max)
-            .ok_or_else(|| wrong(leaf, v))
-    };
-    match leaf {
-        "power_on.settings.tracking.profile" => enum_or_unset(&decode::START_PROFILE, PROFILE),
-        "power_on.settings.focus.mode" => enum_or_unset(&decode::START_FOCUS, FOCUS),
-        "power_on.settings.focus.region" => {
-            Ok(vec![(FOCUS_REGION, byte(&decode::REGION, leaf, v)?)])
-        }
-        "power_on.settings.exposure.mode" => {
-            if v.is_null() {
-                Ok(vec![(EXPOSURE, UNSET), (COMPENSATION, UNSET_COMPENSATION)])
-            } else {
-                Ok(vec![(EXPOSURE, byte(&decode::START_EXPOSURE, leaf, v)?)])
-            }
-        }
-        "power_on.settings.exposure.region" => {
-            Ok(vec![(EXPOSURE_REGION, byte(&decode::REGION, leaf, v)?)])
-        }
-        "power_on.settings.exposure.compensation" => {
-            Ok(vec![(COMPENSATION, small(COMPENSATION_MAX)?)])
-        }
-        "power_on.settings.image.white_balance.auto" if v.is_null() => {
-            Ok(vec![(WHITE_BALANCE, UNSET)])
-        }
-        _ => {
-            let i = decode::START_IMAGE
-                .iter()
-                .position(|l| *l == leaf)
-                .ok_or_else(|| wrong(leaf, v))?;
-            let b = if v.is_null() {
-                UNSET
-            } else {
-                small(IMAGE_MAX)?
-            };
-            Ok(vec![(IMAGE + i, b)])
-        }
-    }
-}
-
-/// A start setting's mode and the leaves of its group that the camera's handler reads only
-/// under it, each with the live leaf whose value fills it ([`whole_group`]).
-pub const GROUPS: [(&str, &[(&str, &str)]); 2] = [
-    (
-        "power_on.settings.focus.mode",
-        &[("power_on.settings.focus.region", "focus.region")],
-    ),
-    (
-        "power_on.settings.exposure.mode",
-        &[
-            ("power_on.settings.exposure.region", "exposure.region"),
-            (
-                "power_on.settings.exposure.compensation",
-                "exposure.compensation",
-            ),
-        ],
-    ),
-];
-
-/// The bytes a start setting's mode `leaf` = `v` adds to its own `patch` of `block` (the block
-/// read by `0x3e84`), so that the stored group is whole: the camera applies a set mode with
-/// its dependent bytes as they are, and an exposure group with byte 7 `ff` made it apply
-/// region 255 and skip the rest of the block (measured in the 1.5.0-rc.1 check, 2026-12-05).
-/// A dependent that already holds a value its leaf can have stays; any other (the group's
-/// "not set" included) takes the camera's live value of the matching live leaf, from
-/// `live`, the model's last reads, else that leaf's default in `desc`, in the block's
-/// encoding ([`start_setting`]). Neither known: refused, the block is not written. A
-/// dependent in the same patch comes after its mode (`requires`) and writes its own bytes
-/// over the filled ones. A null mode and the other leaves add nothing.
-pub fn whole_group(
-    desc: &Description,
-    live: &obsbot_proto::Values,
-    leaf: &str,
-    v: &Value,
-    block: &[u8],
-    patch: &[(usize, u8)],
-) -> Result<Vec<(usize, u8)>> {
-    let Some((_, dependents)) = GROUPS.iter().find(|(mode, _)| *mode == leaf) else {
-        return Ok(Vec::new());
-    };
-    if v.is_null() {
-        return Ok(Vec::new());
-    }
-    // the block as this write stores it, read as the camera's handler reads it
-    let mut next = block.to_vec();
-    for (at, b) in patch {
-        if let Some(x) = next.get_mut(*at) {
-            *x = *b;
-        }
-    }
-    if next.len() < decode::start::IMAGE + decode::START_IMAGE.len() {
-        return Err(CameraError::NoAnswer(
-            "query 0x3e84: the initial-state block is short".into(),
-        ));
-    }
-    let stored = decode::start_settings(&next);
-    let mut fill = Vec::new();
-    for (dependent, from) in *dependents {
-        let setting = &desc.settings[*dependent];
-        let usable = |x: &Value| !x.is_null() && check_value(setting, x, Fit::Write).is_ok();
-        if stored.get(*dependent).is_some_and(usable) {
-            continue;
-        }
-        let value = live
-            .get(*from)
-            .filter(|x| usable(x))
-            .or_else(|| desc.settings[*from].default.as_ref().filter(|x| usable(x)))
-            .ok_or_else(|| {
-                CameraError::Io(format!(
-                    "not sent: {leaf} stores its group whole and takes {dependent} from the \
-                     camera's {from}, which is not known; set {from} first, in the same patch or in a command of its own"
-                ))
-            })?;
-        fill.extend(start_setting(dependent, value)?);
-    }
-    Ok(fill)
 }
 
 /// The initial-state block by `0x3e84`. The camera does not answer `0x3e44`, so the read after
